@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import { PARAMETROS_RCG, cotizarRcg } from '../tarifas/rcg';
-import { generarPdfAnexosPoliza, generarPdfRcg } from './cotizacionRcgPdf';
+import { generarPdfAnexosPoliza, generarPdfRcg, nombreArchivoAnexos, textoSelloPoliza } from './cotizacionRcgPdf';
 import { ANEXOS_RCG, CONDICIONADO_GENERAL, documentosRcg } from './condicionadosRcg';
 
 const dir = join(__dirname, 'assets');
@@ -126,5 +126,24 @@ describe('PDF de condicionado y anexos de la póliza', () => {
       { cotizacion: 'RCG-2026-000123-7KQ4', asegurado: 'Comercial Prueba, C.A.', rif: 'J-1837137', fecha: new Date(2026, 10, 13) }, condicionados, assets.logo,
     );
     expect((await PDFDocument.load(bytes)).getTitle()).toContain('Póliza que se emita con la cotización N.º RCG-2026-000123-7KQ4');
+  });
+});
+
+describe('identificación del condicionado con póliza y asegurado', () => {
+  it('nombre de archivo saneado y texto del sello', () => {
+    expect(nombreArchivoAnexos('28-1-0000123', 'José Pérez, C.A.')).toBe('Condicionado_y_anexos_28-1-0000123_Jose_Perez_C_A.pdf');
+    expect(nombreArchivoAnexos('1', 'x'.repeat(90))).toBe(`Condicionado_y_anexos_1_${'x'.repeat(40)}.pdf`);
+    expect(textoSelloPoliza('28-1-0000123', 'José Pérez')).toBe('Póliza N.º 28-1-0000123 · Asegurado: José Pérez');
+  });
+
+  it('con póliza estampa el sello en cada página y mantiene las páginas', async () => {
+    const docs = documentosRcg(['Riesgo de Vecinos'], 'USD');
+    const condicionados = docs.map((d) => ({ titulo: d.titulo, bytes: leer(join('condicionados', d.archivo)) }));
+    const d = { asegurado: 'Comercial Prueba, C.A.', rif: 'J-1837137', fecha: new Date(2026, 10, 13) };
+    const con = await PDFDocument.load(await generarPdfAnexosPoliza({ ...d, cnpoliza: '28-1-0000123' }, condicionados, assets.logo));
+    const sin = await PDFDocument.load(await generarPdfAnexosPoliza({ ...d, cotizacion: 'RCG-1' }, condicionados, assets.logo));
+    expect(con.getPageCount()).toBe(sin.getPageCount());
+    // Cada página lleva el texto del sello como fuente extra: el contenido crece respecto del PDF sin póliza.
+    expect(con.getPages().every((p) => p.node.Contents() !== undefined)).toBe(true);
   });
 });

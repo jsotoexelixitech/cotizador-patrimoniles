@@ -80,6 +80,20 @@ const limpiar = (s: unknown) => String(s ?? '')
   .replace(/[^\x20-\x7e\xa0-\xff–—‘’“”•…€]/g, '')
   ;
 
+/** Nombre de archivo saneado (sin acentos ni caracteres raros, espacios → _, largo acotado). */
+const parteNombre = (v: unknown, max: number, conGuion = false) => String(v ?? '')
+  .normalize('NFD').replace(/\p{M}/gu, '')
+  .replace(conGuion ? /[^A-Za-z0-9-]+/g : /[^A-Za-z0-9]+/g, '_')
+  .replace(/^_+|_+$/g, '').slice(0, max).replace(/_+$/g, '');
+
+/** Condicionado_y_anexos_<póliza>_<Nombre_Asegurado>.pdf */
+export const nombreArchivoAnexos = (cnpoliza: string, asegurado: string) =>
+  `${['Condicionado_y_anexos', parteNombre(cnpoliza, 24, true), parteNombre(asegurado, 40)].filter(Boolean).join('_')}.pdf`;
+
+/** «Póliza N.º <cnpoliza> · Asegurado: <nombre>» que va al pie de cada página del condicionado. */
+export const textoSelloPoliza = (cnpoliza: string, asegurado: string) =>
+  limpiar(`Póliza N.º ${cnpoliza} · Asegurado: ${asegurado}`);
+
 const importe = (n: number) => Number(n).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fechaCorta = (d: Date) => d.toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -561,6 +575,15 @@ export async function generarPdfAnexosPoliza(
   constanciaRecepcion(doc, d, condicionados.map((x) => x.titulo), regular, bold, logo, {
     encabezado: ref, pie: 'Constancia de recepción - forma parte de la póliza.',
   });
+  if (d.cnpoliza) {
+    const sello = textoSelloPoliza(d.cnpoliza, d.asegurado);
+    for (const pg of doc.getPages()) {
+      const { width } = pg.getSize();
+      const util = width - 40;
+      const size = Math.max(5, Math.min(7, (7 * util) / regular.widthOfTextAtSize(sello, 7)));
+      pg.drawText(sello, { x: Math.max(20, (width - regular.widthOfTextAtSize(sello, size)) / 2), y: 14, size, font: regular, color: rgb(0.25, 0.25, 0.25) });
+    }
+  }
   doc.setTitle(`Condicionado y anexos - ${ref} - ${limpiar(d.asegurado)}`);
   doc.setAuthor('La Mundial de Seguros, C.A.');
   return doc.save();
