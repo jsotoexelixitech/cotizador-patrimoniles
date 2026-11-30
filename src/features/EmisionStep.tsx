@@ -659,10 +659,10 @@ export function EnviarPolizaCorreo({ emision, prima, docs, producto, tomador, ur
       if (docs.length) {
         setMensaje('Armando el condicionado y los anexos…');
         const { cargarCondicionados } = await import('../pdf/condicionadosRcg');
-        const { cargarLogoRcg, generarPdfAnexosPoliza } = await import('../pdf/cotizacionRcgPdf');
+        const { cargarLogoRcg, generarPdfAnexosPoliza, nombreArchivoAnexos } = await import('../pdf/cotizacionRcgPdf');
         const [condicionados, logo] = await Promise.all([cargarCondicionados(docs), cargarLogoRcg()]);
         const pdf = await generarPdfAnexosPoliza({ cnpoliza: emision.cnpoliza, asegurado: t.nombre, rif: t.rif, fecha: new Date() }, condicionados, logo);
-        anexos = { pdf, nombreArchivo: `Condicionado_y_anexos_${emision.cnpoliza}.pdf` };
+        anexos = { pdf, nombreArchivo: nombreArchivoAnexos(emision.cnpoliza, t.nombre) };
       }
       let pdfSolicitud: AdjuntoPdf | null = null;
       if (solicitud) {
