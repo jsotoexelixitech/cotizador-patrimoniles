@@ -37,6 +37,8 @@ import { productorActual } from '../store/sesionStore';
 import { adicionalesRc, solicitudDeAsistente } from '../solicitudes/desdeEmision';
 import type { DatosSolicitud } from '../solicitudes/solicitudes';
 import { SolicitudesParaFirmar } from './SolicitudesFirma';
+import { RepresentanteDelTomador } from './RepresentanteLegalBloque';
+import { faltantesRepresentante } from '../solicitudes/representante';
 
 /** Lo que la emisión directa sabe de la solicitud; el resto sale del asistente (tomador, riesgo, intermediario). */
 type SolicitudEmision = Omit<Parameters<typeof solicitudDeAsistente>[1], 'cnpoliza' | 'fecha'>;
@@ -500,6 +502,7 @@ function EmitirPlan({ docs }: { docs: DocumentoRcg[] }) {
   const plan = planes.find((p) => p.cplan === s.planSel);
   const cobCot = useCotizacionCoberturas();
   const { comun: c, contrato: k, rcg } = s;
+  const faltaRepresentante = faltantesRepresentante(c.tipoDoc, { nombre: c.representanteNombre, cedula: c.representanteCedula });
 
   const emitirAhora = async () => {
     if (!plan) return;
@@ -548,13 +551,15 @@ function EmitirPlan({ docs }: { docs: DocumentoRcg[] }) {
           <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={pep} onChange={(e) => setPep(e.target.checked)} />
           El tomador es persona políticamente expuesta (PEP).
         </label>
+        <RepresentanteDelTomador />
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
           El tomador declara que la información es veraz y acepta los Términos y Condiciones.
         </label>
         {error && <Aviso tono="error">{error}</Aviso>}
         <div className="flex flex-wrap items-center gap-3">
-          <Button variant="primary" size="lg" disabled={!habilitada || !acepta || !plan || emitiendo} onClick={() => void emitirAhora()}>
+          <Button variant="primary" size="lg" disabled={!habilitada || !acepta || !plan || emitiendo || faltaRepresentante.length > 0} onClick={() => void emitirAhora()}
+            title={faltaRepresentante.join(' ') || undefined}>
             {emitiendo ? <Loader2 size={15} className="animate-spin" /> : <FileCheck2 size={15} />}
             {emitiendo ? 'Emitiendo…' : 'Emitir en Sis2000 QA'}
           </Button>
@@ -752,13 +757,13 @@ function EmitirCombo({ numero, docs }: { numero: string; docs: DocumentoRcg[] })
   // Ramos 27/28/37 (tarifa oficial del cotizador) o primas de Técnico: prima informada, nest-api modo cotizador, no recalcula.
   const oficial = r?.oficial ?? null;
   const informada = !!r && (!!oficial || conPrimaTecnica(r.cot));
-  const faltan = faltantesEmisionCombo({
+  const faltan = [...faltantesRepresentante(c.tipoDoc, { nombre: c.representanteNombre, cedula: c.representanteCedula }), ...faltantesEmisionCombo({
     cramo, cplan, apartamento: c.apartamento, valida: !!r?.valida, documento: c.documento,
     sinTarifa: r ? coberturasSinTarifa(r.catalogo, r.cot) : [],
     primaTotal: r?.cot.prima_total,
     direccion: c.ubicacion,
     otraMoneda: r ? coberturasOtraMoneda(r.catalogo, r.cot) : [],
-  });
+  })];
 
   useEffect(() => { void cargarContenedores(); }, [cargarContenedores]);
   // Un solo plan vigente: se elige solo. Al cambiar de ramo se limpia la elección.
@@ -808,6 +813,7 @@ function EmitirCombo({ numero, docs }: { numero: string; docs: DocumentoRcg[] })
             </Field>
           )}
         </div>
+        <RepresentanteDelTomador />
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
           El tomador declara que la información es veraz y acepta los Términos y Condiciones.
@@ -1034,6 +1040,7 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
   const faltan = [
     ...(catalogo?.error ? [`No se pudieron verificar las coberturas del ramo en Sis2000: ${catalogo.error}`] : []),
     ...(!catalogo?.coberturas && !catalogo?.error ? ['Verificando las coberturas del ramo en Sis2000…'] : []),
+    ...faltantesRepresentante(c.tipoDoc, { nombre: c.representanteNombre, cedula: c.representanteCedula }),
     ...faltantesEmisionRc({ emision, valida, documento: c.documento, cplan, apartamento: c.apartamento, direccion: c.ubicacion }),
   ];
   const m = (n: number) => `${moneda} ${importe(n)}`;
@@ -1117,6 +1124,7 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
             </Field>
           )}
         </div>
+        <RepresentanteDelTomador />
         <label className="flex items-start gap-2 text-sm text-slate-700">
           <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
           El tomador declara que la información es veraz y acepta los Términos y Condiciones.
