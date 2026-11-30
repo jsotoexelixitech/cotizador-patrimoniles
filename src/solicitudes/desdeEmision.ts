@@ -6,6 +6,7 @@ import { EMISOR_CLIENTE } from '../cotizaciones/solicitud';
 import { numeroONulo } from '../tarifas/comun';
 import { RAMOS_RC } from '../tarifas/data/mapeo-sis2000';
 import { opcionalesDe } from '../tarifas/rcp-rce';
+import type { RepresentanteLegal } from './representante';
 import { esRamoSolicitud, type DatosSolicitud, type RamoSolicitud } from './solicitudes';
 
 /** Nombres de las coberturas adicionales del cotizador RCP / RCE (mismo orden que `adicionales` del estado). */
@@ -47,8 +48,12 @@ const comunDe = (s: EstadoCotizador) => s.comun ?? ({} as EstadoCotizador['comun
 /** Una solicitud por póliza emitida de la cotización guardada (vista admin y «Póliza emitida» del flujo pagado). */
 export function solicitudesDeCotizacion(x: {
   datos: DatosCotizacion; codigo: string; opcion: Opcion | null; polizas: PolizaDeCotizacion[]; fecha: Date; cproductor?: number;
+  /** Representante legal capturado al mandar a pagar; si no, el que trae el snapshot. */
+  representante?: RepresentanteLegal;
 }): DatosSolicitud[] {
   const { datos, codigo, opcion, polizas } = x;
+  const representante = x.representante?.nombre.trim() ? x.representante
+    : datos.tomador.representanteNombre ? { nombre: datos.tomador.representanteNombre, cedula: datos.tomador.representanteCedula ?? '' } : undefined;
   const estado = datos.estado;
   const comun = comunDe(estado);
   const ramos = ramosDeProducto(datos.producto);
@@ -63,6 +68,7 @@ export function solicitudesDeCotizacion(x: {
         nombre: datos.tomador.nombre, tipoDoc: datos.tomador.tipoDoc, documento: datos.tomador.documento,
         correo: datos.tomador.correo, telefono: datos.tomador.telefono, direccion: datos.tomador.ubicacion,
       },
+      ...(representante ? { representante } : {}),
       actividad: [datos.riesgo.indole, datos.riesgo.actividad].filter(Boolean).join(' · '),
       ubicacion: datos.tomador.ubicacion,
       moneda: datos.moneda,
@@ -96,6 +102,7 @@ export function solicitudDeAsistente(s: EstadoCotizador, x: {
   return {
     cramo: x.cramo, fecha: x.fecha,
     tomador: { nombre: c.asegurado, tipoDoc: c.tipoDoc, documento: c.documento, correo: c.correo, telefono: c.telefono, direccion: c.ubicacion },
+    ...(c.representanteNombre?.trim() ? { representante: { nombre: c.representanteNombre, cedula: c.representanteCedula ?? '' } } : {}),
     actividad, ubicacion: c.ubicacion, moneda: x.moneda, referencia: x.referencia, cnpoliza: x.cnpoliza,
     opcion: x.opcion ?? null, coberturas: x.coberturas,
     intermediario: { nombre: c.intermediario, codigo: String(x.cproductor) },
