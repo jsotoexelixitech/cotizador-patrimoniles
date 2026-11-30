@@ -154,21 +154,6 @@ function solicitudesEmitidas(d: DatosCotizacion, cot: CotizacionGuardada, poliza
 }
 const MAX_CONSULTAS = 120;
 
-/**
- * El representante legal (tomador J/G) se pide al mandar a pagar y no viaja a Nexus (su contrato no lo recibe): queda en
- * este navegador, por código de cotización, para llenar la solicitud cuando la póliza salga emitida.
- */
-const claveRepresentante = (codigo: string) => `cotizador-rc.representante.${codigo.trim().toUpperCase()}`;
-function leerRepresentante(codigo: string): RepresentanteLegal {
-  try {
-    const v = JSON.parse(localStorage.getItem(claveRepresentante(codigo)) ?? 'null') as Partial<RepresentanteLegal> | null;
-    return { nombre: v?.nombre ?? '', cedula: v?.cedula ?? '' };
-  } catch { return REPRESENTANTE_VACIO; }
-}
-function guardarRepresentante(codigo: string, r: RepresentanteLegal) {
-  try { localStorage.setItem(claveRepresentante(codigo), JSON.stringify(r)); } catch { /* sin almacenamiento: queda en memoria */ }
-}
-
 function Cotizacion({ codigo }: { codigo: string }) {
   const admin = !MODO_CLIENTE;
   const abrirConsulta = useWizardStore((w) => w.abrirConsulta);
@@ -180,8 +165,12 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const [error, setError] = useState<{ mensaje: string; status: number } | null>(null);
   const [opcion, setOpcion] = useState<Opcion | null>(null);
   const [acepta, setAcepta] = useState(false);
-  const [representante, setRepresentanteEstado] = useState<RepresentanteLegal>(() => leerRepresentante(codigo));
-  const setRepresentante = (r: RepresentanteLegal) => { setRepresentanteEstado(r); guardarRepresentante(codigo, r); };
+  // El representante legal (tomador J/G) se manda a Nexus con el pago; no se guarda en el navegador. Si la cotización ya lo trae, se precarga.
+  const [representante, setRepresentante] = useState<RepresentanteLegal>(REPRESENTANTE_VACIO);
+  const traido = cot?.datos?.tomador;
+  useEffect(() => {
+    if (traido?.representanteNombre) setRepresentante((r) => (r.nombre ? r : { nombre: traido.representanteNombre ?? '', cedula: traido.representanteCedula ?? '' }));
+  }, [traido?.representanteNombre, traido?.representanteCedula]);
   const [ocupado, setOcupado] = useState(false);
   const [emitiendo, setEmitiendo] = useState(false);
   const [errorPago, setErrorPago] = useState<string | null>(null);
@@ -249,7 +238,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
     setErrorPago(null);
     try {
       const anexos = await anexosParaCheckout(cot.codigo, docs, { nombre: d.tomador.nombre, rif: d.tomador.rif });
-      const c = await crearCheckout(cot.codigo, elegida.opcion, urlDeRetorno(), anexos);
+      const c = await crearCheckout(cot.codigo, elegida.opcion, urlDeRetorno(), anexos, pideRepresentante ? representante : null);
       if (MODO_CLIENTE) { window.location.assign(c.checkoutUrl); return; }
       setCheckout(c);
       consultas.current = 0;
@@ -274,7 +263,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
     setErrorPago(null);
     try {
       const anexos = await anexosParaCheckout(cot.codigo, docs, { nombre: d.tomador.nombre, rif: d.tomador.rif });
-      const c = await emitirComoPendiente(cot.codigo, elegida.opcion, anexos);
+      const c = await emitirComoPendiente(cot.codigo, elegida.opcion, anexos, pideRepresentante ? representante : null);
       setCheckout(null);
       consultas.current = 0;
       setCot(c);
