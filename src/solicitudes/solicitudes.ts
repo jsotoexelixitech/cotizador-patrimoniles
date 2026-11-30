@@ -3,6 +3,7 @@
 // dicen «Según cotización N° …» o «Según plan …», y a la persona solo le queda firmar (firmas, huellas y documentos de
 // identidad quedan vacíos). Los campos se ubican por su rótulo en la plantilla, no por posición fija.
 import { normalizar } from '../tarifas/comun';
+import { normalizarCedulaRepresentante } from './representante';
 import { camposDe, controlesDe, llenarXml, type CampoFormulario, type ControlContenido, type Relleno } from './docx';
 
 export type RamoSolicitud = 27 | 28 | 37;
@@ -24,6 +25,8 @@ export interface DatosSolicitud {
   fecha: Date;
   vigencia?: { desde: Date; hasta: Date };
   tomador: { nombre: string; tipoDoc: string; documento: string; correo: string; telefono: string; direccion: string };
+  /** Representante legal del tomador J/G (obligatorio al emitir); va a la sección jurídica y a la declaración. */
+  representante?: { nombre: string; cedula: string };
   /** Índole y actividad del riesgo. */
   actividad: string;
   /** Ubicación del riesgo. */
@@ -124,6 +127,7 @@ export function rellenoSolicitud(xml: string, d: DatosSolicitud): Relleno {
   const moneda = monedaSolicitud(d.moneda);
   const t = d.tomador;
   const tipo = t.tipoDoc.trim().toUpperCase().charAt(0);
+  const rep = tipo === 'J' || tipo === 'G' ? d.representante : undefined;
   const documento = t.documento ? `${tipo}-${t.documento.replace(/^[A-Za-z]-?/, '')}` : '';
 
   // Datos del seguro
@@ -150,6 +154,9 @@ export function rellenoSolicitud(xml: string, d: DatosSolicitud): Relleno {
     const publica = buscar(campos, { tipo: 'casilla', fila: /^Naturaleza de la Empresa:$/, rotulo: /^Pública/ });
     marcar(tipo === 'G' ? publica : buscar(campos, { tipo: 'casilla', rotulo: /^Privada/, desde: publica?.n ?? 0 }));
     poner(buscar(campos, { tipo: 'texto', etiqueta: /Objeto o razón social:$/ }), d.actividad);
+    // «Información Adicional (Solo Personas Jurídicas)»: la primera aparición es la del tomador (la del propuesto asegurado queda vacía).
+    poner(buscar(campos, { tipo: 'texto', etiqueta: /^Apellidos y Nombres del Representante Legal:$/ }), rep?.nombre);
+    poner(buscar(campos, { tipo: 'texto', etiqueta: /^C\.I\. \/ Pasaporte:$/ }), rep ? normalizarCedulaRepresentante(rep.cedula) : '');
   }
 
   // Coberturas
@@ -205,11 +212,14 @@ export function rellenoSolicitud(xml: string, d: DatosSolicitud): Relleno {
   // Declaración de fe y lugar
   const yo = buscar(campos, { tipo: 'texto', etiqueta: /^Yo,$/ });
   if (yo) {
-    poner(yo, t.nombre);
+    // Persona jurídica: firma la declaración su representante legal (sin sus datos, queda el tomador).
+    const firmante = rep?.nombre.trim() ? rep.nombre : t.nombre;
+    const cedulaFirmante = rep?.nombre.trim() && rep.cedula.trim() ? normalizarCedulaRepresentante(rep.cedula) : documento;
+    poner(yo, firmante);
     const yo2 = campos[yo.n + 1];
     const ci = campos[yo.n + 2];
-    if (yo2?.tipo === 'texto' && /Yo,$/.test(yo2.etiqueta)) poner(yo2, t.nombre);
-    if (ci?.tipo === 'texto' && /C\.I\./.test(ci.etiqueta)) poner(ci, documento);
+    if (yo2?.tipo === 'texto' && /Yo,$/.test(yo2.etiqueta)) poner(yo2, firmante);
+    if (ci?.tipo === 'texto' && /C\.I\./.test(ci.etiqueta)) poner(ci, cedulaFirmante);
   }
   poner(buscar(campos, { tipo: 'texto', etiqueta: /Fechado en$/ }), d.ciudad);
 

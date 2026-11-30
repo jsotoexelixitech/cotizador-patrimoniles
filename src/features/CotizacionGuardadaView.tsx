@@ -27,6 +27,8 @@ import { importe, porcentaje } from '../tarifas/comun';
 import { solicitudesDeCotizacion } from '../solicitudes/desdeEmision';
 import type { DatosSolicitud } from '../solicitudes/solicitudes';
 import { SolicitudesParaFirmar } from './SolicitudesFirma';
+import { RepresentanteLegalBloque } from './RepresentanteLegalBloque';
+import { esJuridico, faltantesRepresentante, REPRESENTANTE_VACIO, type RepresentanteLegal } from '../solicitudes/representante';
 
 const fecha = (v: string) => new Date(v).toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' });
 
@@ -139,11 +141,11 @@ const ESPERA_MS = 5000;
  * Solicitud de seguro de cada póliza emitida (formato aprobado del ramo) con los datos de la emisión. La fecha es la del
  * pago o, emitida por el canal sin pago, la de hoy. Un snapshot viejo o incompleto no rompe la pantalla: sin solicitud.
  */
-function solicitudesEmitidas(d: DatosCotizacion, cot: CotizacionGuardada, polizas: PolizaDeCotizacion[]): DatosSolicitud[] {
+function solicitudesEmitidas(d: DatosCotizacion, cot: CotizacionGuardada, polizas: PolizaDeCotizacion[], representante?: RepresentanteLegal): DatosSolicitud[] {
   const pagada = cot.pago?.fecha ? new Date(cot.pago.fecha) : null;
   try {
     return solicitudesDeCotizacion({
-      datos: d, codigo: cot.codigo, opcion: cot.opcion ?? d.opcionElegida, polizas,
+      datos: d, codigo: cot.codigo, opcion: cot.opcion ?? d.opcionElegida, polizas, representante,
       fecha: pagada && !Number.isNaN(pagada.getTime()) ? pagada : new Date(),
     });
   } catch {
@@ -151,6 +153,21 @@ function solicitudesEmitidas(d: DatosCotizacion, cot: CotizacionGuardada, poliza
   }
 }
 const MAX_CONSULTAS = 120;
+
+/**
+ * El representante legal (tomador J/G) se pide al mandar a pagar y no viaja a Nexus (su contrato no lo recibe): queda en
+ * este navegador, por código de cotización, para llenar la solicitud cuando la póliza salga emitida.
+ */
+const claveRepresentante = (codigo: string) => `cotizador-rc.representante.${codigo.trim().toUpperCase()}`;
+function leerRepresentante(codigo: string): RepresentanteLegal {
+  try {
+    const v = JSON.parse(localStorage.getItem(claveRepresentante(codigo)) ?? 'null') as Partial<RepresentanteLegal> | null;
+    return { nombre: v?.nombre ?? '', cedula: v?.cedula ?? '' };
+  } catch { return REPRESENTANTE_VACIO; }
+}
+function guardarRepresentante(codigo: string, r: RepresentanteLegal) {
+  try { localStorage.setItem(claveRepresentante(codigo), JSON.stringify(r)); } catch { /* sin almacenamiento: queda en memoria */ }
+}
 
 function Cotizacion({ codigo }: { codigo: string }) {
   const admin = !MODO_CLIENTE;
@@ -163,6 +180,8 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const [error, setError] = useState<{ mensaje: string; status: number } | null>(null);
   const [opcion, setOpcion] = useState<Opcion | null>(null);
   const [acepta, setAcepta] = useState(false);
+  const [representante, setRepresentanteEstado] = useState<RepresentanteLegal>(() => leerRepresentante(codigo));
+  const setRepresentante = (r: RepresentanteLegal) => { setRepresentanteEstado(r); guardarRepresentante(codigo, r); };
   const [ocupado, setOcupado] = useState(false);
   const [emitiendo, setEmitiendo] = useState(false);
   const [errorPago, setErrorPago] = useState<string | null>(null);
@@ -220,8 +239,12 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const indice = elegida ? d.alternativas.indexOf(elegida) : 0;
   const docs = d.producto === 'rcg' ? documentosRcg(d.coberturas.map((x) => x.nombre), d.moneda) : [];
 
+  // Tomador persona jurídica (J/G): para pagar o emitir se exige el representante legal (no se pide al cotizar).
+  const pideRepresentante = esJuridico(d.tomador.tipoDoc);
+  const faltaRepresentante = faltantesRepresentante(d.tomador.tipoDoc, representante);
+
   const pagar = async () => {
-    if (!elegida) return;
+    if (!elegida || faltaRepresentante.length) return;
     setOcupado(true);
     setErrorPago(null);
     try {
@@ -243,7 +266,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
    * cliente nunca llega aquí: el botón no se pinta en su vista, el proxy bloquea la ruta y Nexus exige el origen admin.
    */
   const emitirPendiente = async () => {
-    if (!admin || !elegida) return;
+    if (!admin || !elegida || faltaRepresentante.length) return;
     const cuantas = aPagar.length > 1 ? `las ${aPagar.length} pólizas` : 'la póliza';
     if (!window.confirm(`Se emitirá sin pago ${cuantas} de la opción ${elegida.opcion} (${m(elegida.prima)}); el recibo queda pendiente de cobro. ¿Emitir como pendiente?`)) return;
     setOcupado(true);
@@ -299,7 +322,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
   // RCP + RCE son dos pólizas con un solo pago: todo lo de la póliza se muestra por cada una.
   const polizas = polizasDe(cot.poliza);
   const varias = polizas.length > 1;
-  const solicitudes = cot.estado === 'emitida' ? solicitudesEmitidas(d, cot, polizas) : [];
+  const solicitudes = cot.estado === 'emitida' ? solicitudesEmitidas(d, cot, polizas, representante) : [];
   const cobrado = todasCobradas(polizas);
   const correoEnviado = !!cot.correoPoliza?.enviadoEn;
   const aPagar = polizasDeOpcion(d, elegida?.opcion ?? null);
@@ -428,21 +451,28 @@ function Cotizacion({ codigo }: { codigo: string }) {
                   <p className="text-[0.72rem] text-slate-500 mt-1.5">Con el pago confirmado se emiten las {aPagar.length} pólizas y te llegan juntas en un solo correo.</p>
                 </div>
               )}
+              {pideRepresentante && <RepresentanteLegalBloque valor={representante} onChange={setRepresentante} disabled={ocupado} />}
               <label className="flex items-start gap-2 text-sm text-slate-700">
                 <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
                 {admin ? 'El tomador aprobó esta opción, declara que la información es veraz y acepta los Términos y Condiciones.'
                   : 'Apruebo esta opción, declaro que la información es veraz y acepto los Términos y Condiciones.'}
               </label>
               {errorPago && <Aviso tono="error">{errorPago}</Aviso>}
+              {pideRepresentante && faltaRepresentante.length > 0 && (
+                <p className="text-[0.78rem] text-amber-700 font-semibold">
+                  Para {admin ? 'mandar a pagar o emitir' : 'pagar'} completa los datos del representante legal: nombre y apellido, y cédula.
+                </p>
+              )}
               <div className="flex flex-wrap items-center gap-3">
-                <Button variant="primary" size="lg" disabled={!acepta || ocupado} onClick={() => void pagar()}>
+                <Button variant="primary" size="lg" disabled={!acepta || ocupado || faltaRepresentante.length > 0} onClick={() => void pagar()}
+                  title={faltaRepresentante.join(' ') || undefined}>
                   {ocupado ? <Loader2 size={15} className="animate-spin" /> : <CreditCard size={15} />}
                   {ocupado && !emitiendo ? 'Abriendo el pago…' : admin ? 'Generar enlace de pago' : `Pagar ${m(elegida!.prima)}`}
                 </Button>
                 {/* Solo el canal: el cliente siempre paga (ni el proxy ni Nexus aceptan esta emisión desde su vista). */}
                 {admin && (
-                  <Button variant="secondary" size="lg" disabled={!acepta || ocupado} onClick={() => void emitirPendiente()}
-                    title="Se emitirá sin pago; el recibo queda pendiente de cobro">
+                  <Button variant="secondary" size="lg" disabled={!acepta || ocupado || faltaRepresentante.length > 0} onClick={() => void emitirPendiente()}
+                    title={faltaRepresentante.join(' ') || 'Se emitirá sin pago; el recibo queda pendiente de cobro'}>
                     {emitiendo ? <Loader2 size={15} className="animate-spin" /> : <FileCheck2 size={15} />}
                     {emitiendo ? 'Emitiendo…' : 'Emitir como pendiente'}
                   </Button>

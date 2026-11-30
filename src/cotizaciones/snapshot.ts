@@ -36,7 +36,9 @@ export interface DatosCotizacion {
   version: 1;
   producto: ProductoGuardado;
   nombreProducto: string;
-  tomador: { nombre: string; tipoDoc: string; documento: string; rif: string; correo: string; telefono: string; ubicacion: string };
+  tomador: { nombre: string; tipoDoc: string; documento: string; rif: string; correo: string; telefono: string; ubicacion: string;
+    /** Representante legal (tomador J/G); solo si se capturó al emitir. */
+    representanteNombre?: string; representanteCedula?: string };
   riesgo: { indole: string; actividad: string; esContrato: boolean; contrato?: string };
   moneda: string;
   opcionElegida: Opcion | null;
