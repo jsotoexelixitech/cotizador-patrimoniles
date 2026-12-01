@@ -15,7 +15,7 @@ import { DrawSVGPlugin } from 'gsap/DrawSVGPlugin';
 
 gsap.registerPlugin(useGSAP, ScrollTrigger, SplitText, DrawSVGPlugin);
 
-export type TipoCoreo = 'portada' | 'revelado' | 'kpis' | 'exito';
+export type TipoCoreo = 'portada' | 'revelado' | 'kpis' | 'exito' | 'escena';
 
 export interface CoreoProps {
   tipo: TipoCoreo;
@@ -232,7 +232,26 @@ const exito: Rutina = (raiz, { movil }) => {
   return () => caja?.replaceChildren();
 };
 
-const RUTINAS: Record<TipoCoreo, Rutina> = { portada, revelado, kpis, exito };
+/* ---------- Escena del asistente: el local y el equipo llegan armándose cada vez que cambia el tipo de local (≤ 0,9 s) ---------- */
+const escena: Rutina = (raiz, { movil }) => {
+  const capas = todos('.es-capa', raiz);
+  const capa = capas[capas.length - 1];
+  if (!capa) return;
+  const q = (sel: string) => todos(sel, capa);
+  const tl = gsap.timeline({ defaults: { duration: 0.5, ease: 'power3.out' } });
+  const de = (sel: string, vars: gsap.TweenVars, en: number) => { const els = q(sel); if (els.length) tl.from(els, vars, en); };
+  de('.es-pieza', { y: 34, opacity: 0, stagger: 0.09, ease: 'back.out(1.4)' }, 0);
+  de('.es-toldo', { scaleY: 0, transformOrigin: '50% 0%', ease: 'back.out(1.7)' }, 0.22);
+  de('.es-vent', { opacity: 0, duration: 0.4 }, 0.3);
+  de('.es-trab', { y: 40, opacity: 0, stagger: movil ? 0.05 : 0.1, ease: 'back.out(1.5)' }, 0.1);
+  de('.es-fondo', { opacity: 0, duration: 0.4 }, 0);
+  de('.es-cruz', { scale: 0, transformOrigin: '50% 50%', ease: 'back.out(2.2)' }, 0.4);
+  de('.es-engrane', { scale: 0, rotation: -140, transformOrigin: '50% 50%', ease: 'back.out(1.6)' }, 0.35);
+  de('.es-sol', { scale: 0, transformOrigin: '50% 50%', ease: 'back.out(2.2)' }, 0.15);
+  tope(tl, 0.9);
+};
+
+const RUTINAS: Record<TipoCoreo, Rutina> = { portada, revelado, kpis, exito, escena };
 
 /** Componente sin interfaz (solo un ancla oculta): monta la coreografía sobre su contenedor y la revierte al desmontar. */
 export default function Coreografia({ tipo, alcance, onListo, deps = [] }: CoreoProps) {
