@@ -1,42 +1,47 @@
-import type { ReactNode } from 'react';
-import { motion } from 'motion/react';
-import { Confeti } from '../Confeti';
+import { useRef, type ReactNode } from 'react';
+import { Coreo, useEspera } from '../../anim/Coreo';
 
 /**
- * Pantalla de éxito al emitirse la póliza: sello que se dibuja, estallido de marca, número(s) de póliza en grande,
- * acciones (ver / descargar) y próximos pasos.
+ * Pantalla de éxito al emitirse la póliza: sello que se dibuja, estallido de marca, número(s) de póliza que se revelan,
+ * acciones (ver / descargar) y próximos pasos. La celebración (≤ 2,5 s) es una línea de tiempo GSAP que se carga aparte;
+ * al terminar todo queda quieto. Sin GSAP o con movimiento reducido, el contenido se muestra completo y sin animar.
  */
 export function BannerExito({ titulo, detalle, polizas = [], acciones, pasos = [] }: {
   titulo: string; detalle?: string; polizas?: { etiqueta: string; numero: string }[]; acciones?: ReactNode; pasos?: { titulo: string; texto: string }[];
 }) {
+  const raiz = useRef<HTMLDivElement>(null);
+  const [espera, listo] = useEspera();
   return (
-    <div className="no-imprimir">
-      <motion.div className="ex" role="status" initial={{ opacity: 0, scale: 0.96, y: 16 }} animate={{ opacity: 1, scale: 1, y: 0 }} transition={{ type: 'spring', stiffness: 220, damping: 24 }}>
-        <Confeti />
+    <div ref={raiz} className={espera ? 'no-imprimir coreo-espera' : 'no-imprimir'}>
+      <Coreo tipo="exito" alcance={raiz} onListo={listo} />
+      <div className="ex" role="status" data-c="tarjeta">
+        {/* El confeti lo crea y lo retira la coreografía; aquí solo está su caja. */}
+        <div className="lm-confeti no-imprimir" aria-hidden="true" />
         <svg className="ex__sello" viewBox="0 0 84 84" fill="none" aria-hidden="true">
+          <circle className="ex__halo" cx="42" cy="42" r="38" stroke="#fff" strokeWidth="2" opacity="0" />
           <circle cx="42" cy="42" r="38" stroke="#fff" strokeOpacity=".25" strokeWidth="3" />
-          <motion.circle cx="42" cy="42" r="38" stroke="#fff" strokeWidth="3" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.7, ease: 'easeOut' }} />
-          <motion.path d="M26 43.5l11 11 21-23" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.4, delay: 0.55, ease: 'easeOut' }} />
+          <circle className="ex__aro" cx="42" cy="42" r="38" stroke="#fff" strokeWidth="3" strokeLinecap="round" transform="rotate(-90 42 42)" />
+          <path className="ex__check" d="M26 43.5l11 11 21-23" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        <h2>{titulo}</h2>
-        {detalle && <p className="ex__det">{detalle}</p>}
+        <h2 data-c="titulo">{titulo}</h2>
+        {detalle && <p className="ex__det" data-c="detalle">{detalle}</p>}
         {polizas.length > 0 && (
           <div className="ex__pols">
-            {polizas.map((p, i) => (
-              <motion.div key={p.numero} className="ex__pol" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.75 + i * 0.12 }}>
+            {polizas.map((p) => (
+              <div key={p.numero} className="ex__pol" data-c="poliza">
                 <small>{p.etiqueta}</small><b>{p.numero}</b>
-              </motion.div>
+              </div>
             ))}
           </div>
         )}
-        {acciones && <div className="ex__acc">{acciones}</div>}
-      </motion.div>
+        {acciones && <div className="ex__acc" data-c="acciones">{acciones}</div>}
+      </div>
       {pasos.length > 0 && (
         <ol className="ex__pasos">
           {pasos.map((p, i) => (
-            <motion.li key={p.titulo} className="ex__paso" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.9 + i * 0.1 }}>
+            <li key={p.titulo} className="ex__paso" data-c="paso">
               <i>{i + 1}</i><span><strong>{p.titulo}</strong>{p.texto}</span>
-            </motion.li>
+            </li>
           ))}
         </ol>
       )}
