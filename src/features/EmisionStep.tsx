@@ -37,6 +37,7 @@ import { productorActual } from '../store/sesionStore';
 import { adicionalesRc, solicitudDeAsistente } from '../solicitudes/desdeEmision';
 import type { DatosSolicitud } from '../solicitudes/solicitudes';
 import { SolicitudesParaFirmar } from './SolicitudesFirma';
+import { CargaMarca } from '../components/carga/CargaMarca';
 
 /** Lo que la emisión directa sabe de la solicitud; el resto sale del asistente (tomador, riesgo, intermediario). */
 type SolicitudEmision = Omit<Parameters<typeof solicitudDeAsistente>[1], 'cnpoliza' | 'fecha'>;
@@ -137,7 +138,9 @@ function EnviarCorreoCotizacion({ correoInicial, nombre, numero, vigenciaDias, g
       {mensaje && estado !== 'editando' && estado !== 'confirmando' && (
         estado === 'error'
           ? <div className="mt-3"><Aviso tono="error">{mensaje}</Aviso></div>
-          : <p className={`mt-3 text-[0.8rem] ${estado === 'enviado' ? 'text-emerald-700 font-semibold' : 'text-slate-600'}`}>{mensaje}</p>
+          : estado === 'enviando'
+            ? <div className="mt-3"><CargaMarca compacto mensaje={mensaje} /></div>
+            : <p role="status" className={`mt-3 text-[0.8rem] ${estado === 'enviado' ? 'text-emerald-700 font-semibold estado-exito' : 'text-slate-600'}`}>{mensaje}</p>
       )}
     </SectionCard>
   );
@@ -371,7 +374,7 @@ export function EmisionStep() {
         : import.meta.env.VITE_RC_EMITIR === '1' && (rcg ? <EmitirRcg numero={numero} /> : <EmitirRcpRce numero={numero} />))}
 
       {/* Código oficial de Nexus: con él el cliente trae la cotización, elige opción y paga; el canal la manda a pagar. */}
-      {guardando && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={14} className="animate-spin" /> Guardando la cotización…</p>}
+      {guardando && <CargaMarca compacto mensaje="Guardando la cotización…" />}
       {codigo && (
         <SectionCard title={`Código de cotización: ${codigo}`} Icon={CreditCard} statusLabel="Guardada" statusTone="success"
           description={MODO_CLIENTE
@@ -408,6 +411,7 @@ export function EmisionStep() {
                 {generando ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
                 {generando ? 'Generando PDF…' : 'Descargar cotización PDF'}
               </Button>
+              {generando && <div className="w-full"><CargaMarca compacto mensaje="Generando el PDF de la cotización…" /></div>}
               {!SOLO_PASTORA && !MODO_CLIENTE && (
                 <Button variant="secondary" size="lg" onClick={() => setCorreoAbierto(true)} disabled={correoAbierto}>
                   <Mail size={15} />
@@ -558,6 +562,7 @@ function EmitirPlan({ docs }: { docs: DocumentoRcg[] }) {
             {emitiendo ? <Loader2 size={15} className="animate-spin" /> : <FileCheck2 size={15} />}
             {emitiendo ? 'Emitiendo…' : 'Emitir en Sis2000 QA'}
           </Button>
+          {emitiendo && <div className="w-full"><CargaMarca compacto mensaje="Emitiendo la póliza. No cierres esta ventana…" /></div>}
           <p className="text-[0.78rem] text-slate-500 max-w-md">
             {habilitada
               ? 'Opción de prueba: la póliza queda con el recibo pendiente de cobro. Antes de producción debe pasar por Pagos.'
@@ -727,7 +732,9 @@ export function EnviarPolizaCorreo({ emision, prima, docs, producto, tomador, ur
       {mensaje && estado !== 'editando' && estado !== 'confirmando' && (
         estado === 'error'
           ? <div className="mt-3"><Aviso tono="error">{mensaje}</Aviso></div>
-          : <p className={`mt-3 text-[0.8rem] ${estado === 'enviado' ? 'text-emerald-700 font-semibold' : 'text-slate-600'}`}>{mensaje}</p>
+          : estado === 'enviando'
+            ? <div className="mt-3"><CargaMarca compacto mensaje={mensaje} /></div>
+            : <p role="status" className={`mt-3 text-[0.8rem] ${estado === 'enviado' ? 'text-emerald-700 font-semibold estado-exito' : 'text-slate-600'}`}>{mensaje}</p>
       )}
     </SectionCard>
   );
@@ -819,6 +826,7 @@ function EmitirCombo({ numero, docs }: { numero: string; docs: DocumentoRcg[] })
             {emitiendo ? <Loader2 size={15} className="animate-spin" /> : <FileCheck2 size={15} />}
             {emitiendo ? 'Emitiendo…' : 'Emitir en Sis2000 QA'}
           </Button>
+          {emitiendo && <div className="w-full"><CargaMarca compacto mensaje="Emitiendo la póliza. No cierres esta ventana…" /></div>}
           <p className="text-[0.78rem] text-slate-500 max-w-md">
             {!habilitada
               ? 'Para probar: VITE_RCG_PLANES_EMITIR=1 en .env.local (con NEST_API_URL de QA) y reiniciar npm run dev.'
@@ -1128,6 +1136,7 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
             {emitiendo ? <Loader2 size={15} className="animate-spin" /> : <FileCheck2 size={15} />}
             {emitiendo ? 'Emitiendo…' : 'Emitir en Sis2000 QA'}
           </Button>
+          {emitiendo && <div className="w-full"><CargaMarca compacto mensaje="Emitiendo la póliza. No cierres esta ventana…" /></div>}
           <p className="text-[0.78rem] text-slate-500 max-w-md">
             {!habilitada
               ? 'Para probar: VITE_RC_EMITIR=1 en .env.local (con NEST_API_URL de QA) y reiniciar npm run dev.'
