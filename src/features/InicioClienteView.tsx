@@ -15,13 +15,13 @@ export function InicioClienteView() {
   const buscar = () => { setIntento(true); if (valido) abrirConsulta(codigo); };
 
   return (
-    <div className="grid md:grid-cols-2 gap-5">
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 flex flex-col">
-        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 grid place-items-center shadow-[0_4px_14px_rgba(15,26,90,0.3)]">
-          <Calculator size={18} className="text-white" strokeWidth={2.2} />
+    <div className="grid md:grid-cols-2 gap-6 lm-paso-no">
+      <section className="lm-panel p-7 flex flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-18px_rgba(15,26,90,0.35)]">
+        <div className="lm-opcion__icono">
+          <Calculator size={24} className="text-white" strokeWidth={2.2} />
         </div>
-        <h2 className="font-display text-xl font-black text-slate-900 mt-4">Nueva cotización</h2>
-        <p className="text-sm text-slate-500 mt-1.5 leading-relaxed flex-1">
+        <h2 className="font-display text-[1.4rem] font-bold text-[#0F1A5A] mt-5 leading-snug">Nueva cotización</h2>
+        <p className="text-base text-slate-500 mt-2 leading-relaxed flex-1">
           Cuéntanos de tu negocio y elige la suma asegurada. En pocos pasos tendrás tres opciones con su prima anual y un código para volver cuando quieras.
         </p>
         <div className="mt-5">
@@ -31,12 +31,12 @@ export function InicioClienteView() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 flex flex-col">
-        <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 grid place-items-center shadow-[0_4px_14px_rgba(15,26,90,0.3)]">
-          <Search size={18} className="text-white" strokeWidth={2.2} />
+      <section className="lm-panel p-7 flex flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-18px_rgba(15,26,90,0.35)]">
+        <div className="lm-opcion__icono">
+          <Search size={24} className="text-white" strokeWidth={2.2} />
         </div>
-        <h2 className="font-display text-xl font-black text-slate-900 mt-4">Ya tengo un código de cotización</h2>
-        <p className="text-sm text-slate-500 mt-1.5 leading-relaxed">
+        <h2 className="font-display text-[1.4rem] font-bold text-[#0F1A5A] mt-5 leading-snug">Ya tengo un código de cotización</h2>
+        <p className="text-base text-slate-500 mt-2 leading-relaxed">
           Trae tu cotización, elige una de las tres opciones, paga en línea y recibe tu póliza. El código vale 15 días.
         </p>
         <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); buscar(); }}>

@@ -102,7 +102,7 @@ export function CotizacionesView() {
                           <td className="lm-ancha text-slate-500">{textoEmitidaPor(f.emitidaPor) ?? '—'}</td>
                           <td className="tabular-nums">{fecha(f.expiraEn)}</td>
                           <td><ChipEstado estado={visible} /></td>
-                          <td className="tabular-nums">{polizasDe(f.poliza).map((p) => p.cnpoliza).join(' · ') || '—'}</td>
+                          <td className="lm-ancha tabular-nums">{polizasDe(f.poliza).map((p) => p.cnpoliza).join(" · ") || "—"}</td>
                           <td className="text-right">
                             <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); abrir(); }}><Eye size={15} /> Ver</Button>
                           </td>
