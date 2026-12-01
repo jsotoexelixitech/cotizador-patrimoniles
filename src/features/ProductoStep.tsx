@@ -116,7 +116,7 @@ export function ProductoStep() {
 
   // Entrada coreografiada (GSAP, chunk aparte): hasta que toma el control, los bloques marcados con data-c esperan ocultos.
   const raiz = useRef<HTMLDivElement>(null);
-  const [espera, listo] = useEspera();
+  const [espera, listo, tarde] = useEspera();
   // Solo visual: la tarjeta recién elegida vuelve a trazar el check de su escudo.
   const [pulso, setPulso] = useState<Producto | null>(null);
   const elegir = (id: Producto) => { setProducto(id); setPulso(id); };
@@ -132,7 +132,7 @@ export function ProductoStep() {
 
   return (
     <div ref={raiz} className={cn('hero', espera && 'coreo-espera')}>
-      <Coreo tipo="portada" alcance={raiz} onListo={listo} />
+      {!tarde && <Coreo tipo="portada" alcance={raiz} onListo={listo} />}
       <div className="hero__in">
         <div>
           <p data-c="sobre" className="lm-sobre">Paso 1 de 5 · Responsabilidad Civil</p>

@@ -13,11 +13,11 @@ export function InicioClienteView() {
   const cotizar = () => { setVista('cotizador'); window.scrollTo({ top: 0 }); };
   // Misma entrada coreografiada que la portada del asistente (GSAP en chunk aparte).
   const raiz = useRef<HTMLDivElement>(null);
-  const [espera, listo] = useEspera();
+  const [espera, listo, tarde] = useEspera();
 
   return (
     <div ref={raiz} className={espera ? 'hero coreo-espera' : 'hero'}>
-      <Coreo tipo="portada" alcance={raiz} onListo={listo} />
+      {!tarde && <Coreo tipo="portada" alcance={raiz} onListo={listo} />}
       <div className="hero__in">
         <div>
           <p data-c="sobre" className="lm-sobre">Responsabilidad Civil</p>
