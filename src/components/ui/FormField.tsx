@@ -1,5 +1,6 @@
 import { createContext, useContext, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { AlertCircle } from 'lucide-react';
+import { CheckTrazado } from './CheckTrazado';
 import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '../../lib/utils';
 import { Tip } from './Tip';
@@ -7,8 +8,10 @@ import { Tip } from './Tip';
 /** El campo comparte su id y su estado con el control: etiqueta asociada, aria-invalid y aria-describedby. */
 const CampoCtx = createContext<{ id: string; error: boolean; describe?: string } | null>(null);
 
-export function Field({ label, error, hint, tip, full, children, className }: {
+export function Field({ label, error, hint, tip, full, children, className, ok }: {
   label: string; error?: string; hint?: string;
+  /** Campo ya válido: check sutil junto a la etiqueta (solo visual; no valida nada). */
+  ok?: boolean;
   /** Ayuda larga en tooltip junto a la etiqueta. */
   tip?: ReactNode;
   full?: boolean; children: ReactNode; className?: string;
@@ -20,15 +23,22 @@ export function Field({ label, error, hint, tip, full, children, className }: {
       <span className="flex items-center gap-1">
         <label className="lm-etiqueta" htmlFor={id}>{label}</label>
         {tip && <Tip etiqueta={`Ayuda: ${label}`}>{tip}</Tip>}
+        <AnimatePresence initial={false}>
+          {ok && !error && (
+            <motion.span key="ok" className="lm-ok" initial={{ opacity: 0, scale: 0.4 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.4 }} transition={{ type: 'spring', stiffness: 520, damping: 26 }}>
+              <CheckTrazado size={12} grosor={3.6} /><span className="sr-only">Campo completo</span>
+            </motion.span>
+          )}
+        </AnimatePresence>
       </span>
       <CampoCtx.Provider value={{ id, error: !!error, describe }}>{children}</CampoCtx.Provider>
       {hint && !error && <p id={`${id}-h`} className="lm-ayuda">{hint}</p>}
       <AnimatePresence initial={false}>
         {error && (
-          <motion.p key="e" id={`${id}-e`} role="alert" className="lm-error"
-            initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto', x: [0, -4, 4, -2, 0] }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.3 }}>
-            <AlertCircle size={15} />{error}
-          </motion.p>
+          <motion.div key="e" className="overflow-hidden" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}>
+            {/* El mensaje desliza desde arriba (clases); la sacudida la da el control (CSS, una sola vez). */}
+            <p id={`${id}-e`} role="alert" className="lm-error lm-error--entra"><AlertCircle size={15} />{error}</p>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>

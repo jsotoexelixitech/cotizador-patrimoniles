@@ -66,12 +66,15 @@ export function TomadorStep() {
   const planes = s.producto === 'planes';
   const [intento, setIntento] = useState(false);
   const errores = intento ? validar(s) : {};
+  // Solo visual: un campo con valor y sin error (mismas reglas de validar) muestra un check junto a su etiqueta.
+  const reglas = validar(s);
+  const ok = (campo: string, valor: string) => valor.trim() !== '' && !reglas[campo];
 
   return (
     <div className="space-y-5">
       <SectionCard title="Identificación" description="Persona natural o jurídica a cuyo nombre se emite la cotización." Icon={User}>
         <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
-          <Field label="Nombre o razón social" error={errores.asegurado} full>
+          <Field label="Nombre o razón social" error={errores.asegurado} ok={ok('asegurado', c.asegurado)} full>
             <Input value={c.asegurado} maxLength={180} onChange={(e) => setComun({ asegurado: e.target.value })} placeholder="Ej. Inversiones Caracas, C.A." autoComplete="organization" />
           </Field>
           {planes && esPersonaNatural(c.tipoDoc) && (
@@ -79,7 +82,7 @@ export function TomadorStep() {
               <Input value={c.apellido} maxLength={120} onChange={(e) => setComun({ apellido: e.target.value })} />
             </Field>
           )}
-          <Field label={rcg && !planes && !MODO_CLIENTE ? 'RIF (opcional)' : 'RIF'} error={errores.documento} full
+          <Field label={rcg && !planes && !MODO_CLIENTE ? 'RIF (opcional)' : 'RIF'} error={errores.documento} ok={ok('documento', c.documento)} full
             tip="Máximo 9 dígitos: 8 + el dígito verificador (ej. J-12345678-9 → 123456789). Obligatorio para emitir.">
             <IdentityInput
               tipoDoc={c.tipoDoc}
@@ -105,7 +108,7 @@ export function TomadorStep() {
 
       <SectionCard title="Contacto y ubicación" description="A dónde enviamos la cotización y dónde está el riesgo." Icon={MapPin}>
         <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
-          <Field label={rcg ? 'Correo electrónico del tomador' : 'Correo electrónico (opcional)'} error={errores.correo} hint={rcg ? 'Destinatario de la cotización.' : undefined}>
+          <Field label={rcg ? 'Correo electrónico del tomador' : 'Correo electrónico (opcional)'} error={errores.correo} ok={ok('correo', c.correo)} hint={rcg ? 'Destinatario de la cotización.' : undefined}>
             <Input type="email" value={c.correo} maxLength={150} onChange={(e) => setComun({ correo: e.target.value })} placeholder="correo@empresa.com" autoComplete="email" />
           </Field>
           {planes && (
@@ -118,7 +121,7 @@ export function TomadorStep() {
               <Input value={c.intermediario} onChange={(e) => setComun({ intermediario: e.target.value })} placeholder="Nombre o código" />
             </Field>
           )}
-          <Field label={rcg && !planes && !MODO_CLIENTE ? 'Ubicación del riesgo (opcional)' : 'Ubicación del riesgo'} error={errores.ubicacion} full>
+          <Field label={rcg && !planes && !MODO_CLIENTE ? 'Ubicación del riesgo (opcional)' : 'Ubicación del riesgo'} error={errores.ubicacion} ok={ok('ubicacion', c.ubicacion)} full>
             <Textarea rows={2} value={c.ubicacion} onChange={(e) => setComun({ ubicacion: e.target.value })} placeholder="Estado, ciudad, urbanización, calle…" />
           </Field>
         </div>
@@ -126,16 +129,16 @@ export function TomadorStep() {
 
       {!MODO_CLIENTE && <SectionCard title="¿Quién elabora la cotización?" description="Sucursal y responsable que aparecen en el documento." Icon={BadgeCheck}>
         <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
-          <Field label="Sucursal" error={errores.sucursal}>
+          <Field label="Sucursal" error={errores.sucursal} ok={ok('sucursal', c.sucursal)}>
             <Select value={c.sucursal} onChange={(e) => setComun({ sucursal: e.target.value })}>
               <option value="">Seleccionar</option>
               {SUCURSALES.map((x) => <option key={x} value={x}>{x}</option>)}
             </Select>
           </Field>
-          <Field label="Elaborada por" error={errores.emisor}>
+          <Field label="Elaborada por" error={errores.emisor} ok={ok('emisor', c.emisor)}>
             <Input value={c.emisor} maxLength={120} onChange={(e) => setComun({ emisor: e.target.value })} placeholder="Nombre y apellido" />
           </Field>
-          <Field label={rcg ? 'Correo de quien cotiza (opcional)' : 'Correo de quien cotiza'} error={errores.correoEmisor} full>
+          <Field label={rcg ? 'Correo de quien cotiza (opcional)' : 'Correo de quien cotiza'} error={errores.correoEmisor} ok={ok('correoEmisor', c.correoEmisor)} full>
             <Input type="email" value={c.correoEmisor} maxLength={150} onChange={(e) => setComun({ correoEmisor: e.target.value })} placeholder="usuario@lamundialdeseguros.com" />
           </Field>
         </div>
