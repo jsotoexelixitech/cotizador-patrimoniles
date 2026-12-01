@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
+import { useResumenStore } from '../../store/resumenStore';
 import { useCotizacionRc, useCotizacionRcg, useCotizacionStore } from '../../store/cotizacionStore';
 import { usePlanesStore } from '../../store/planesStore';
 import { useCotizacionCoberturas } from '../../store/coberturasHook';
@@ -81,4 +82,16 @@ export function ConResumen({ children }: { children: Hijo }) {
   if (producto === 'planes') return <Planes>{children}</Planes>;
   if (producto === 'combo') return <Combo>{children}</Combo>;
   return <>{children(VACIO)}</>;
+}
+
+/** Publica el resumen para el chip de prima y el recorrido sin envolver el flujo (cambiar de producto no lo remonta). */
+export function PublicarResumen() {
+  return <ConResumen>{(r) => <Publica r={r} />}</ConResumen>;
+}
+
+function Publica({ r }: { r: Resumen }) {
+  const fijar = useResumenStore((s) => s.fijar);
+  const huella = JSON.stringify(r);
+  useEffect(() => { fijar(r); }, [huella]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
 }
