@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { cotizarRcg, PARAMETROS_RCG, type SolicitudRcg } from './rcg';
 import { actividadesDeClase, cotizarRc, TARIFA, type SolicitudRc } from './rcp-rce';
-import { armarEmisionInformada, coberturasRc, coberturasRcg, faltantesEmisionRc, monedaSis2000 } from './emision-rc';
+import { armarEmisionInformada, coberturasRc, coberturasRcg, conPrimaMinima, faltantesEmisionRc, monedaSis2000 } from './emision-rc';
 import { armarEmisionComboInformada, coberturasSinTarifa, conPrimaTecnica, cotizarCombo, parsearCoberturasRamo, primaTecnica } from './combo';
 import { MAPEO_RCG, MAPEO_RCE, MAPEO_RCP } from './data/mapeo-sis2000';
 import { COBERTURAS_BASICAS } from './rcp-rce';
@@ -35,12 +35,13 @@ describe('mapeo Sis2000', () => {
 describe('RCG → Sis2000 ramo 28', () => {
   const cot = cotizarRcg(rcg);
 
-  it('opción II: básica con el límite y toda la prima; sublímites con prima 0', () => {
+  it('opción II: básica con el límite y la prima; sublímites con prima mínima 0,01 descontada de la básica', () => {
     const e = coberturasRcg(cot, 'II', 'USD')!;
     expect(e.cramo).toBe(28);
     expect(e.sinMapeo).toEqual([]);
-    expect(e.lineas[0]).toMatchObject({ ccober: '1', suma: 100000, prima: 500 });
-    expect(e.lineas.slice(1).every((l) => l.prima === 0 && l.suma > 0)).toBe(true);
+    expect(e.lineas[0]).toMatchObject({ ccober: '1', suma: 100000 });
+    expect(e.lineas[0].prima).toBeCloseTo(500 - 0.01 * (e.lineas.length - 1), 2);
+    expect(e.lineas.slice(1).every((l) => l.prima === 0.01 && l.suma > 0)).toBe(true);
     expect(e.lineas.find((l) => l.ccober === '25')?.suma).toBe(20000);
     expect(e.primaTotal).toBe(500);
   });
@@ -63,8 +64,9 @@ describe('RCG → Sis2000 ramo 28', () => {
     const e = coberturasRcg(cot, 'II', 'USD')!;
     const body = armarEmisionInformada({ ...persona, emision: e, ncotizacion: 'RCG-2026-P000001' });
     expect(body).toMatchObject({ cramo: 28, cplan: 'PLANII', modo: 'cotizador', cotizador: 'rcg', ncotizacion: 'RCG-2026-P000001', prima_total: 500, apartamento: 1 });
-    expect(body.coberturas[0]).toEqual({ ccober: '1', suma: 100000, prima: 500 });
-    expect(body.coberturas.reduce((s, c) => s + c.prima, 0)).toBe(body.prima_total);
+    expect(body.coberturas[0]).toMatchObject({ ccober: '1', suma: 100000 });
+    expect(body.coberturas.slice(1).every((c) => c.prima === 0.01)).toBe(true);
+    expect(body.coberturas.reduce((s, c) => s + c.prima, 0)).toBeCloseTo(body.prima_total, 2);
     expect(body.tomador.rif).toBe('123456789');
   });
 
@@ -101,7 +103,7 @@ describe('RCP / RCE → Sis2000 ramos 27 y 37', () => {
     expect(medica.prima).toBe(300);
     expect(e.lineas[0]).toMatchObject({ ccober: '1', suma: r.limites[2] });
     expect(e.primaTotal).toBe(r.prima);
-    expect(e.lineas.filter((l) => ['2', '3', '4', '5', '6', '7', '8'].includes(l.ccober)).every((l) => l.prima === 0 && l.suma === r.limites[0])).toBe(true);
+    expect(e.lineas.filter((l) => ['2', '3', '4', '5', '6', '7', '8'].includes(l.ccober)).every((l) => l.prima === 0.01 && l.suma === r.limites[0])).toBe(true);
   });
 
   it('RCP USD con hernia: línea 21 «HERNIAS» con su prima; si el ramo no la tiene, su prima va en la básica', () => {
@@ -121,7 +123,8 @@ describe('RCP / RCE → Sis2000 ramos 27 y 37', () => {
     const e = coberturasRc(r, 'USD');
     expect(e.cramo).toBe(37);
     expect(e.sinMapeo).toEqual([]);
-    expect(e.lineas.filter((l) => l.prima > 0).map((l) => l.ccober).sort()).toEqual(['1', '11', '9']);
+    expect(e.lineas.filter((l) => l.prima > 0.01).map((l) => l.ccober).sort()).toEqual(['1', '11', '9']);
+    expect(e.lineas.every((l) => l.prima >= 0.01)).toBe(true);
     expect(e.primaTotal).toBe(r.prima);
   });
 
@@ -164,5 +167,26 @@ describe('combo: tarifa de Técnico', () => {
     const body = armarEmisionComboInformada({ ...persona, cramo: 28, cot, catalogo, ncotizacion: 'COMBO-2026-P1' });
     expect(body).toMatchObject({ modo: 'cotizador', cotizador: 'combo', prima_total: 81, ncotizacion: 'COMBO-2026-P1' });
     expect(body.coberturas).toEqual([{ ccober: '1', ctarifa: '1', suma: 10000, prima: 80 }, { ccober: '4', ctarifa: '1', suma: 1000, prima: 1 }]);
+  });
+});
+
+describe('prima mínima por cobertura (1-dic-2026: ninguna cobertura en 0 para Siniestros)', () => {
+  const base = { cotizador: 'rcg' as const, cramo: 28, moneda: 'USD' as const, sinMapeo: [] };
+  const linea = (ccober: string, prima: number) => ({ concepto: ccober, ccober, suma: 1000, prima });
+
+  it('cada cobertura en 0 queda en 0,01 y la básica cede esos céntimos: la prima total no cambia', () => {
+    const e = conPrimaMinima({ ...base, lineas: [linea('1', 100), linea('2', 0), linea('3', 0), linea('4', 25)], primaTotal: 125 });
+    expect(e.lineas.map((l) => l.prima)).toEqual([99.98, 0.01, 0.01, 25]);
+    expect(e.primaTotal).toBe(125);
+  });
+
+  it('si la básica no alcanza para ceder los céntimos, no toca nada', () => {
+    const e = conPrimaMinima({ ...base, lineas: [linea('1', 0.01), linea('2', 0)], primaTotal: 0.01 });
+    expect(e.lineas.map((l) => l.prima)).toEqual([0.01, 0]);
+  });
+
+  it('una sola línea no cambia', () => {
+    const e = conPrimaMinima({ ...base, lineas: [linea('1', 50)], primaTotal: 50 });
+    expect(e.lineas[0].prima).toBe(50);
   });
 });
