@@ -1,51 +1,53 @@
+import { createContext, useContext, useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { AlertCircle } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { cn } from '../../lib/utils';
-import type { InputHTMLAttributes, SelectHTMLAttributes, TextareaHTMLAttributes, ReactNode } from 'react';
+import { Tip } from './Tip';
 
-export function Field({
-  label,
-  error,
-  hint,
-  full,
-  children,
-  className,
-}: {
-  label: string;
-  error?: string;
-  hint?: string;
-  full?: boolean;
-  children: ReactNode;
-  className?: string;
+/** El campo comparte su id y su estado con el control: etiqueta asociada, aria-invalid y aria-describedby. */
+const CampoCtx = createContext<{ id: string; error: boolean; describe?: string } | null>(null);
+
+export function Field({ label, error, hint, tip, full, children, className }: {
+  label: string; error?: string; hint?: string;
+  /** Ayuda larga en tooltip junto a la etiqueta. */
+  tip?: ReactNode;
+  full?: boolean; children: ReactNode; className?: string;
 }) {
+  const id = useId();
+  const describe = error ? `${id}-e` : hint ? `${id}-h` : undefined;
   return (
-    <div className={cn('flex flex-col gap-1.5', full && 'sm:col-span-2', className)}>
-      <label className="lm-etiqueta">{label}</label>
-      {children}
-      {hint && !error && <p className="text-[0.72rem] text-slate-500">{hint}</p>}
-      {error && (
-        <p className="text-[0.82rem] text-[#B4232F] font-semibold flex items-center gap-1.5 estado-error">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#B4232F]" />
-          {error}
-        </p>
-      )}
+    <div className={cn('lm-campo flex flex-col gap-2 min-w-0', full && 'sm:col-span-2', className)} data-error={!!error}>
+      <span className="flex items-center gap-1">
+        <label className="lm-etiqueta" htmlFor={id}>{label}</label>
+        {tip && <Tip etiqueta={`Ayuda: ${label}`}>{tip}</Tip>}
+      </span>
+      <CampoCtx.Provider value={{ id, error: !!error, describe }}>{children}</CampoCtx.Provider>
+      {hint && !error && <p id={`${id}-h`} className="lm-ayuda">{hint}</p>}
+      <AnimatePresence initial={false}>
+        {error && (
+          <motion.p key="e" id={`${id}-e`} role="alert" className="lm-error"
+            initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto', x: [0, -4, 4, -2, 0] }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.3 }}>
+            <AlertCircle size={15} />{error}
+          </motion.p>
+        )}
+      </AnimatePresence>
     </div>
   );
 }
 
-const inputBase = 'lm-input';
+function useCampo(props: { id?: string }) {
+  const c = useContext(CampoCtx);
+  return c ? { id: props.id ?? c.id, 'aria-invalid': c.error || undefined, 'aria-describedby': c.describe } : {};
+}
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} className={cn(inputBase, className)} />;
+  return <input {...useCampo(props)} {...props} className={cn('lm-input', className)} />;
 }
 
 export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select
-      {...props}
-      className={cn(
-        inputBase,
-        'cursor-pointer appearance-none bg-no-repeat pr-10 overflow-hidden text-ellipsis',
-        className,
-      )}
+    <select {...useCampo(props)} {...props}
+      className={cn('lm-input', 'cursor-pointer appearance-none bg-no-repeat pr-10 overflow-hidden text-ellipsis', className)}
       style={{
         backgroundImage:
           "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%230F1A5A' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'%3E%3C/polyline%3E%3C/svg%3E\")",
@@ -57,5 +59,10 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
 }
 
 export function Textarea({ className, ...props }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea {...props} className={cn(inputBase, 'resize-none', className)} />;
+  return <textarea {...useCampo(props)} {...props} className={cn('lm-input', 'resize-none', className)} />;
+}
+
+/** Id del campo para controles que no son Input/Select (p. ej. el número de IdentityInput). */
+export function useIdCampo(): string | undefined {
+  return useContext(CampoCtx)?.id;
 }
