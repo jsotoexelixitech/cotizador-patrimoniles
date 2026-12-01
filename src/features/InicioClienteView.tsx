@@ -1,52 +1,64 @@
-import { useState } from 'react';
-import { ArrowRight, Calculator, Search } from 'lucide-react';
-import { esCodigoOficial } from '../api/cotizaciones';
+import { ArrowRight, BadgeCheck, CalendarClock, CreditCard, Headset } from 'lucide-react';
+import { motion } from 'motion/react';
 import { Button } from '../components/ui/Button';
-import { Field, Input } from '../components/ui/FormField';
+import { IlustraRc, IlustraRcg } from '../components/Ilustraciones';
 import { useWizardStore } from '../store/wizardStore';
+import { TraerPorCodigo } from './ProductoStep';
+
+const entra = { o: { opacity: 0, y: 18 }, v: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] as const } } };
 
 /** Portada de la vista cliente: cotizar de nuevo o traer una cotización por su código para elegir opción y pagar. */
 export function InicioClienteView() {
   const setVista = useWizardStore((w) => w.setVista);
-  const abrirConsulta = useWizardStore((w) => w.abrirConsulta);
-  const [codigo, setCodigo] = useState('');
-  const [intento, setIntento] = useState(false);
-  const valido = esCodigoOficial(codigo);
-  const buscar = () => { setIntento(true); if (valido) abrirConsulta(codigo); };
+  const cotizar = () => { setVista('cotizador'); window.scrollTo({ top: 0 }); };
 
   return (
-    <div className="grid md:grid-cols-2 gap-6 lm-paso-no">
-      <section className="lm-panel p-7 flex flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-18px_rgba(15,26,90,0.35)]">
-        <div className="lm-opcion__icono">
-          <Calculator size={24} className="text-white" strokeWidth={2.2} />
-        </div>
-        <h2 className="font-display text-[1.4rem] font-bold text-[#0F1A5A] mt-5 leading-snug">Nueva cotización</h2>
-        <p className="text-base text-slate-500 mt-2 leading-relaxed flex-1">
-          Cuéntanos de tu negocio y elige la suma asegurada. En pocos pasos tendrás tres opciones con su prima anual y un código para volver cuando quieras.
-        </p>
-        <div className="mt-5">
-          <Button variant="primary" size="lg" onClick={() => { setVista('cotizador'); window.scrollTo({ top: 0 }); }}>
-            Cotizar ahora <ArrowRight size={15} />
-          </Button>
-        </div>
-      </section>
+    <div className="hero">
+      <div className="hero__in">
+        <motion.div initial="o" animate="v" variants={{ v: { transition: { staggerChildren: 0.08 } } }}>
+          <motion.p variants={entra} className="lm-sobre">Responsabilidad Civil</motion.p>
+          <motion.h1 variants={entra}>Tu negocio protegido, <em>cotizado en minutos.</em></motion.h1>
+          <motion.p variants={entra} className="hero__bajada">
+            Cuéntanos de tu negocio y elige la suma asegurada. En pocos pasos tendrás tres opciones con su prima anual y un código para volver cuando quieras.
+          </motion.p>
+          <motion.div variants={entra} className="mt-7 flex flex-wrap items-center gap-4">
+            <Button variant="primary" size="lg" onClick={cotizar} className="!min-h-[56px] !px-7 !text-[1.05rem]">Cotizar ahora <ArrowRight size={18} /></Button>
+            <span className="text-[0.9rem] text-slate-500">En pocos pasos, desde cualquier dispositivo</span>
+          </motion.div>
+          <motion.ul variants={entra} className="hero__puntos">
+            <li><BadgeCheck size={20} /><span>Tres opciones de suma asegurada para comparar.</span></li>
+            <li><CalendarClock size={20} /><span>Tu cotización se guarda 15 días con un código.</span></li>
+            <li><CreditCard size={20} /><span>Pagas en línea y recibes tu póliza de inmediato.</span></li>
+          </motion.ul>
+        </motion.div>
 
-      <section className="lm-panel p-7 flex flex-col transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_24px_50px_-18px_rgba(15,26,90,0.35)]">
-        <div className="lm-opcion__icono">
-          <Search size={24} className="text-white" strokeWidth={2.2} />
+        <div className="grid gap-5">
+          <motion.button type="button" onClick={cotizar} className="prod__t !flex-row max-[719px]:!flex-col overflow-hidden" aria-label="Nueva cotización"
+            initial={{ opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.15, duration: 0.55, ease: [0.22, 1, 0.36, 1] }} whileHover={{ y: -5 }} whileTap={{ scale: 0.99 }}>
+            <div className="grid grid-cols-2 min-[720px]:w-[46%] flex-none">
+              <div className="prod__arte !rounded-none !aspect-auto min-h-[200px]"><IlustraRcg /></div>
+              <div className="prod__arte !rounded-none !aspect-auto min-h-[200px]"><IlustraRc /></div>
+            </div>
+            <div className="prod__cuerpo">
+              <p className="lm-sub !text-[#2E6DBF]">Empieza aquí</p>
+              <p className="prod__nom">Nueva cotización</p>
+              <p className="prod__desc">Responsabilidad Civil General para tu negocio o RC Patronal / Empresarial para tu equipo de trabajo.</p>
+              <div className="prod__pie"><span>Cotizar ahora</span><ArrowRight size={18} /></div>
+            </div>
+          </motion.button>
+
+          <motion.section className="lm-panel p-6" initial={{ opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.25, duration: 0.55, ease: [0.22, 1, 0.36, 1] }}>
+            <p className="lm-sub !text-[#2E6DBF]">Continúa donde quedaste</p>
+            <h2 className="prod__nom">Ya tengo un código de cotización</h2>
+            <p className="text-[0.95rem] text-slate-500 mt-2 leading-relaxed">
+              Trae tu cotización, elige una de las tres opciones, paga en línea y recibe tu póliza. El código vale 15 días.
+            </p>
+            <div className="mt-2"><TraerPorCodigo boton="Traer mi cotización" /></div>
+          </motion.section>
+
+          <p className="flex items-start gap-2.5 text-[0.9rem] text-slate-500 px-1"><Headset size={18} className="flex-none mt-0.5 text-[#2E6DBF]" />¿Dudas? Tu asesor de seguros de La Mundial te acompaña en cada paso.</p>
         </div>
-        <h2 className="font-display text-[1.4rem] font-bold text-[#0F1A5A] mt-5 leading-snug">Ya tengo un código de cotización</h2>
-        <p className="text-base text-slate-500 mt-2 leading-relaxed">
-          Trae tu cotización, elige una de las tres opciones, paga en línea y recibe tu póliza. El código vale 15 días.
-        </p>
-        <form className="mt-4 space-y-3" onSubmit={(e) => { e.preventDefault(); buscar(); }}>
-          <Field label="Código de cotización" error={intento && !valido ? (/-P\d{6}$/i.test(codigo.trim()) ? 'Ese número es provisional: esa cotización no quedó guardada y no se puede traer. Pide una cotización nueva.' : 'El código tiene esta forma: RCG-2026-000123-7KQ4.') : undefined}>
-            <Input value={codigo} maxLength={24} placeholder="RCG-2026-000123-7KQ4" className="uppercase tabular-nums"
-              onChange={(e) => setCodigo(e.target.value.toUpperCase().replace(/\s+/g, ''))} />
-          </Field>
-          <Button variant="secondary" size="lg" onClick={buscar}><Search size={15} /> Traer mi cotización</Button>
-        </form>
-      </section>
+      </div>
     </div>
   );
 }
