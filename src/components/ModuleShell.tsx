@@ -1,10 +1,12 @@
-import type { ReactNode } from 'react';
-import { ArrowLeft, Beef, FolderSearch, HelpCircle, Home, Settings2, Sparkles, ShieldCheck } from 'lucide-react';
+import { useRef, type ReactNode } from 'react';
+import { ArrowLeft, Beef, FolderSearch, HelpCircle, Home, Settings2, ShieldCheck } from 'lucide-react';
 import { AuroraBackground } from './AuroraBackground';
-import { TopProgressBar } from './TopProgressBar';
 import { TopStepper } from './TopStepper';
 import { Toaster } from './Toaster';
 import { Badge } from './ui/Badge';
+import { ResumenLateral } from './ResumenLateral';
+import logo from '../assets/logo-la-mundial.png';
+import isotipo from '../assets/isotipo-la-mundial.png';
 import { SesionSso } from './SesionSso';
 import { MODULE_META, MODULE_STEPS } from '../config/module.config';
 import { useWizardStore } from '../store/wizardStore';
@@ -62,108 +64,83 @@ export function ModuleShell({ children }: { children: ReactNode }) {
   const current = pastora ? VISTA_PASTORA : vista === 'parametros' ? VISTA_PARAMETROS : vista === 'cotizaciones' ? VISTA_COTIZACIONES
     : vista === 'inicio' ? VISTA_INICIO : vista === 'consulta' ? VISTA_CONSULTA : MODULE_STEPS.find((s) => s.n === step) ?? MODULE_STEPS[0];
 
+  // Dirección de la transición entre pasos: avanzar entra por la derecha, volver por la izquierda.
+  const anterior = useRef(step);
+  const dir = step >= anterior.current ? 'lm-paso-der' : 'lm-paso-izq';
+  anterior.current = step;
+  const conLateral = !parametros && step >= 2 && step <= 4;
+  const volver = vista === 'cotizaciones' || vista === 'consulta';
+
   return (
     <div className="min-h-screen relative">
       <Toaster />
       <AuroraBackground />
-      {!parametros && (
-        <div className="lg:hidden no-imprimir">
-          <TopProgressBar />
-        </div>
-      )}
 
-      <main className="flex-1 min-h-screen px-4 sm:px-6 lg:px-10 pb-32 lg:pb-12 pt-[72px] lg:pt-10">
-        <div className={parametros ? 'max-w-6xl mx-auto' : 'max-w-5xl mx-auto'}>
-          {!parametros && <div className="no-imprimir"><TopStepper /></div>}
-
-          <header className="mb-8 animate-fade-in">
-            <div className="flex items-start justify-between gap-4 flex-wrap">
-              <div className="min-w-0">
-                <p className="text-[0.68rem] font-black tracking-[0.22em] gradient-text-indigo uppercase mb-2 inline-flex items-center gap-1.5">
-                  <Sparkles size={11} className="text-indigo-500" />
-                  {current.eyebrow}
-                </p>
-                <h1 className="font-display text-3xl sm:text-[2.5rem] font-black text-slate-900 tracking-tight leading-tight">
-                  {current.title}
-                </h1>
-                <p className="text-slate-500 text-sm mt-2 max-w-xl leading-relaxed">{current.description}</p>
-                <p className="text-[0.65rem] text-slate-400 mt-3 font-medium flex items-center gap-2 flex-wrap">
-                  <span>{MODULE_META.brandName} · {MODULE_META.productName}{producto && !parametros ? ` · ${NOMBRE_PRODUCTO[producto]}` : ''}</span>
-                  {personalizado && <Badge tone="warn">Tarifa personalizada</Badge>}
-                  {!SOLO_PASTORA && <SesionSso />}
-                </p>
-              </div>
-
-              {!SOLO_PASTORA && !MODO_CLIENTE && <div className="no-imprimir flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => toast.info('¿Necesitas ayuda?', 'Las actividades restringidas se cotizan aquí, sujetas a aprobación de la mesa técnica. Límites mayores o tasas fuera de rango se cotizan con el Área Técnica de La Mundial.')}
-                  className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-full glass-light text-slate-600 hover:text-indigo-600 text-xs font-bold transition-all hover:-translate-y-0.5"
-                >
-                  <HelpCircle size={13} />
-                  ¿Necesitas ayuda?
+      <header className="lm-hero no-imprimir">
+        <img src={isotipo} alt="" aria-hidden="true" className="lm-hero__iso" />
+        <div className={`lm-wrap pt-6 sm:pt-8 ${parametros ? 'pb-10' : 'pb-24 sm:pb-28'}`}>
+          <div className="flex items-center justify-between gap-4 flex-wrap">
+            <span className="lm-logo-chip"><img src={logo} alt="La Mundial de Seguros" width={170} height={52} className="h-10 sm:h-12 w-auto" /></span>
+            {!SOLO_PASTORA && !MODO_CLIENTE && (
+              <div className="flex items-center gap-2 flex-wrap">
+                <button type="button" className="lm-pill max-sm:hidden"
+                  onClick={() => toast.info('¿Necesitas ayuda?', 'Las actividades restringidas se cotizan aquí, sujetas a aprobación de la mesa técnica. Límites mayores o tasas fuera de rango se cotizan con el Área Técnica de La Mundial.')}>
+                  <HelpCircle size={16} /> ¿Necesitas ayuda?
                 </button>
-                {!MODO_CLIENTE && <>
-                <button
-                  type="button"
-                  onClick={() => { setVista(vista === 'cotizaciones' || vista === 'consulta' ? 'cotizador' : 'cotizaciones'); window.scrollTo({ top: 0 }); }}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold transition-all hover:-translate-y-0.5 ${
-                    vista === 'cotizaciones' || vista === 'consulta' ? 'bg-indigo-700 text-white shadow-[0_8px_22px_rgba(15,26,90,0.3)]' : 'glass-light text-slate-600 hover:text-indigo-600'
-                  }`}
-                >
-                  {vista === 'cotizaciones' || vista === 'consulta' ? <ArrowLeft size={13} /> : <FolderSearch size={13} />}
-                  {vista === 'cotizaciones' || vista === 'consulta' ? 'Volver al cotizador' : 'Cotizaciones'}
+                <button type="button" className={`lm-pill ${volver ? 'lm-pill--on' : ''}`}
+                  onClick={() => { setVista(volver ? 'cotizador' : 'cotizaciones'); window.scrollTo({ top: 0 }); }}>
+                  {volver ? <ArrowLeft size={16} /> : <FolderSearch size={16} />}
+                  {volver ? 'Volver al cotizador' : 'Cotizaciones'}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => { setVista(vista === 'parametros' ? 'cotizador' : 'parametros'); window.scrollTo({ top: 0 }); }}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold transition-all hover:-translate-y-0.5 ${
-                    vista === 'parametros' ? 'bg-indigo-700 text-white shadow-[0_8px_22px_rgba(15,26,90,0.3)]' : 'glass-light text-slate-600 hover:text-indigo-600'
-                  }`}
-                >
-                  {vista === 'parametros' ? <ArrowLeft size={13} /> : <Settings2 size={13} />}
+                <button type="button" className={`lm-pill ${vista === 'parametros' ? 'lm-pill--on' : ''}`}
+                  onClick={() => { setVista(vista === 'parametros' ? 'cotizador' : 'parametros'); window.scrollTo({ top: 0 }); }}>
+                  {vista === 'parametros' ? <ArrowLeft size={16} /> : <Settings2 size={16} />}
                   {vista === 'parametros' ? 'Volver al cotizador' : 'Parámetros'}
                 </button>
                 {/* Pastora oculta en el cotizador: se abre solo con ?vista=pastora o con el link público (COTIZADOR_PUBLICO=1). */}
-                {pastora && <button
-                  type="button"
-                  onClick={() => { setVista(pastora ? 'cotizador' : 'pastora'); window.scrollTo({ top: 0 }); }}
-                  className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold transition-all hover:-translate-y-0.5 ${
-                    pastora ? 'bg-indigo-700 text-white shadow-[0_8px_22px_rgba(15,26,90,0.3)]' : 'glass-light text-slate-600 hover:text-indigo-600'
-                  }`}
-                >
-                  {pastora ? <ArrowLeft size={13} /> : <Beef size={13} />}
-                  {pastora ? 'Volver al cotizador' : 'Pastora'}
+                {pastora && <button type="button" className="lm-pill lm-pill--on"
+                  onClick={() => { setVista('cotizador'); window.scrollTo({ top: 0 }); }}>
+                  <ArrowLeft size={16} /> Volver al cotizador
                 </button>}
-                </>}
-              </div>}
-              {/* Vista cliente: desde cualquier pantalla se vuelve a la portada (nueva cotización o traer una por código). */}
-              {!SOLO_PASTORA && MODO_CLIENTE && vista !== 'inicio' && (
-                <div className="no-imprimir">
-                  <button type="button" onClick={() => { setVista('inicio'); window.scrollTo({ top: 0 }); }}
-                    className="inline-flex items-center gap-2 px-3.5 py-2 rounded-full glass-light text-slate-600 hover:text-indigo-600 text-xs font-bold transition-all hover:-translate-y-0.5">
-                    <Home size={13} /> Inicio
-                  </button>
-                </div>
-              )}
-            </div>
-          </header>
-
-          <section className="surface-card overflow-hidden">
-            <div className="p-6 sm:p-8 lg:p-10">
-              <div key={parametros ? vista : step} className="animate-spring-in">{children}</div>
-            </div>
-
-            <div className="no-imprimir hidden md:flex items-center justify-between gap-4 px-8 lg:px-10 py-5 border-t border-slate-100/80 bg-gradient-to-b from-slate-50/50 to-white/40 backdrop-blur-sm">
-              <div className="flex items-center gap-2 text-xs text-slate-500">
-                <ShieldCheck size={13} className="text-emerald-500" />
-                <span className="font-medium">
-                  {personalizado ? 'Tarifa personalizada en este navegador' : 'Tarifa oficial La Mundial de Seguros'} · la cotización no constituye emisión de póliza
-                </span>
               </div>
-            </div>
-          </section>
+            )}
+            {/* Vista cliente: desde cualquier pantalla se vuelve a la portada (nueva cotización o traer una por código). */}
+            {!SOLO_PASTORA && MODO_CLIENTE && vista !== 'inicio' && (
+              <button type="button" className="lm-pill" onClick={() => { setVista('inicio'); window.scrollTo({ top: 0 }); }}>
+                <Home size={16} /> Inicio
+              </button>
+            )}
+          </div>
+
+          <div key={parametros ? vista : step} className="mt-8 sm:mt-10 lm-paso-der">
+            <p className="lm-eyebrow">{current.eyebrow}</p>
+            <h1 className="mt-3">{current.title}</h1>
+            <p className="lm-desc mt-3 leading-relaxed">{current.description}</p>
+            <p className="text-[0.85rem] text-[#B9C4F0] mt-4 font-medium flex items-center gap-2 flex-wrap">
+              <span>{MODULE_META.brandName} · {MODULE_META.productName}{producto && !parametros ? ` · ${NOMBRE_PRODUCTO[producto]}` : ''}</span>
+              {personalizado && <Badge tone="warn">Tarifa personalizada</Badge>}
+              {!SOLO_PASTORA && <span className="inline-flex"><SesionSso /></span>}
+            </p>
+          </div>
         </div>
+      </header>
+
+      <main className={`lm-wrap pb-16 relative z-10 ${parametros ? 'pt-8' : '-mt-16 sm:-mt-[4.5rem]'}`}>
+        {!parametros && <div className="no-imprimir mb-7"><TopStepper /></div>}
+
+        <div className={`lm-grid ${conLateral ? 'lm-grid--lateral' : ''}`}>
+          <div className="min-w-0">
+            <div key={parametros ? vista : step} className={`${dir} lm-paso`}>{children}</div>
+          </div>
+          {conLateral && <ResumenLateral />}
+        </div>
+
+        <footer className="no-imprimir hidden md:flex items-center gap-2 mt-10 lm-pie">
+          <ShieldCheck size={16} className="text-[#0E8F5B]" />
+          <span className="font-medium">
+            {personalizado ? 'Tarifa personalizada en este navegador' : 'Tarifa oficial La Mundial de Seguros'} · la cotización no constituye emisión de póliza
+          </span>
+        </footer>
       </main>
     </div>
   );
