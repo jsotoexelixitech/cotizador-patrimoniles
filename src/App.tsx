@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { ModuleShell } from './components/ModuleShell';
 import { useWizardStore } from './store/wizardStore';
 import { ProductoStep } from './features/ProductoStep';
@@ -10,25 +11,32 @@ import { PastoraView } from './features/PastoraView';
 import { CotizacionesView } from './features/CotizacionesView';
 import { CotizacionGuardadaView } from './features/CotizacionGuardadaView';
 import { InicioClienteView } from './features/InicioClienteView';
+import type { IdPantalla } from './flujo/pantallas';
+
+/** Flujo guiado: cada pantalla la pinta el paso al que pertenece (Producto → Tomador → Riesgo → Cotización → Emisión). */
+function pantallaDe(id: IdPantalla): ReactNode {
+  switch (id) {
+    case 'producto': case 'modo': return <ProductoStep pantalla={id} />;
+    case 'identidad': case 'contacto': case 'elabora': case 'fianza': return <TomadorStep pantalla={id} />;
+    case 'clase': case 'actividad': case 'clase-rc': case 'nomina': case 'riesgo': return <RiesgoStep pantalla={id} />;
+    case 'resumen': return <EmisionStep />;
+    default: return <CotizacionStep pantalla={id} />;
+  }
+}
 
 /**
- * Enrutador por paso: Producto → Tomador → Riesgo → Cotización → Emisión; aparte, Parámetros, Pastora, la búsqueda de
- * cotizaciones (admin), la portada del cliente y la cotización guardada (opciones, pago y póliza).
+ * Enrutador por vista: el cotizador (flujo guiado) y, aparte, Parámetros, Pastora, la búsqueda de cotizaciones (admin),
+ * la portada del cliente y la cotización guardada (opciones, pago y póliza).
  */
 export default function App() {
-  const step = useWizardStore((s) => s.step);
   const vista = useWizardStore((s) => s.vista);
 
-  let content = <ProductoStep />;
+  let content: ReactNode = null;
   if (vista === 'parametros') content = <ParametrosView />;
   else if (vista === 'pastora') content = <PastoraView />;
   else if (vista === 'cotizaciones') content = <CotizacionesView />;
   else if (vista === 'consulta') content = <CotizacionGuardadaView />;
   else if (vista === 'inicio') content = <InicioClienteView />;
-  else if (step === 2) content = <TomadorStep />;
-  else if (step === 3) content = <RiesgoStep />;
-  else if (step === 4) content = <CotizacionStep />;
-  else if (step === 5) content = <EmisionStep />;
 
-  return <ModuleShell>{content}</ModuleShell>;
+  return <ModuleShell pantallaDe={pantallaDe}>{content}</ModuleShell>;
 }

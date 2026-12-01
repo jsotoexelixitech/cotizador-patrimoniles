@@ -1,15 +1,15 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { ArrowLeft, Calculator, FolderSearch, HelpCircle, Home, Settings2, ShieldCheck } from 'lucide-react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Toaster } from './Toaster';
 import { Badge } from './ui/Badge';
 import { ConTip } from './ui/Tip';
-import { Asistente } from './shell/Asistente';
-import { Coreo } from '../anim/Coreo';
+import { Guiado } from './shell/Guiado';
+import type { IdPantalla } from '../flujo/pantallas';
 import logo from '../assets/logo-la-mundial.png';
 import { SesionSso } from './SesionSso';
-import { MODULE_META, MODULE_STEPS } from '../config/module.config';
+import { MODULE_META } from '../config/module.config';
 import { useWizardStore, type Vista } from '../store/wizardStore';
 import { esPersonalizado, useParametrosStore } from '../store/parametrosStore';
 import { toast } from '../store/toastStore';
@@ -32,14 +32,6 @@ const VISTAS: Partial<Record<Vista, { eyebrow: string; title: string; descriptio
     eyebrow: 'Tu cotización', title: 'Elige, paga y recibe tu póliza',
     description: 'Revisa las opciones de tu cotización, elige una y paga en línea: la póliza se emite al confirmarse el pago.',
   },
-};
-
-/** Vista cliente: bajadas sin términos internos ni de tarifa. */
-const BAJADA_CLIENTE: Record<number, string> = {
-  2: 'Datos de la persona o empresa a asegurar.',
-  3: 'Cuéntanos la actividad del negocio a asegurar.',
-  4: 'Compara las opciones y elige la que mejor te protege.',
-  5: 'Revisa tu cotización, descárgala y continúa cuando quieras.',
 };
 
 /** Link público (COTIZADOR_PUBLICO=1): solo el formulario de Pastora, sin volver al cotizador. */
@@ -69,53 +61,16 @@ function Navegacion() {
 }
 
 /**
- * Cascarón de la aplicación: barra superior fina (logo, navegación, sesión, ayuda) y, según la vista, el asistente de tres
- * zonas, una portada a pantalla completa (paso 1 e inicio del cliente) o una vista con cabecera (Cotizaciones, Parámetros…).
+ * Cascarón de la aplicación: barra superior fina (logo, navegación, sesión, ayuda) y, según la vista, el flujo guiado del
+ * cotizador, la portada del cliente a pantalla completa o una vista con cabecera (Cotizaciones, Parámetros…).
  */
-export function ModuleShell({ children }: { children: ReactNode }) {
-  const step = useWizardStore((s) => s.step);
+export function ModuleShell({ children, pantallaDe }: { children: ReactNode; pantallaDe: (id: IdPantalla) => ReactNode }) {
   const vista = useWizardStore((s) => s.vista);
   const setVista = useWizardStore((s) => s.setVista);
   const personalizado = useParametrosStore((s) => esPersonalizado(s));
   const asistente = vista === 'cotizador';
-  const portada = (asistente && step === 1) || vista === 'inicio';
-  const paso = MODULE_STEPS.find((s) => s.n === step) ?? MODULE_STEPS[0];
+  const portada = vista === 'inicio';
   const cab = VISTAS[vista];
-
-  // Dirección de la transición entre pasos: avanzar entra por la derecha, volver por la izquierda.
-  const anterior = useRef(step);
-  const dir = step >= anterior.current ? 1 : -1;
-  anterior.current = step;
-
-  // El paso que sale se va rápido (no retrasa al que entra); el que entra llega con resorte y sus bloques, escalonados (CSS).
-  const cuerpoPaso = useRef<HTMLDivElement>(null);
-  // El escalonado de bloques solo vale al llegar al paso: lo que aparezca después (campos condicionales) no espera.
-  const [llegando, setLlegando] = useState(false);
-  useEffect(() => {
-    setLlegando(true);
-    const t = window.setTimeout(() => setLlegando(false), 750);
-    return () => window.clearTimeout(t);
-  }, [step]);
-  const centro = (
-    <AnimatePresence mode="wait" custom={dir} initial={false}>
-      <motion.div key={step} ref={cuerpoPaso} custom={dir} className={llegando ? 'paso paso--llega' : 'paso'}
-        variants={{
-          entra: (d: number) => ({ opacity: 0, x: 44 * d }),
-          quieto: { opacity: 1, x: 0, transition: { x: { type: 'spring', stiffness: 300, damping: 32, mass: 0.9 }, opacity: { duration: 0.24 } } },
-          sale: (d: number) => ({ opacity: 0, x: -28 * d, transition: { duration: 0.14, ease: 'easeIn' } }),
-        }}
-        initial="entra" animate="quieto" exit="sale">
-        {/* Bloques y filas bajo el pliegue: se descubren al hacer scroll (GSAP ScrollTrigger, chunk aparte). */}
-        <Coreo tipo="revelado" alcance={cuerpoPaso} />
-        <header className="ap-cab">
-          <p className="lm-sobre">Paso {step} de {MODULE_STEPS.length}</p>
-          <h1 className="lm-titulo">{paso.title}</h1>
-          <p className="lm-bajada">{MODO_CLIENTE ? BAJADA_CLIENTE[step] ?? paso.description : paso.description}</p>
-        </header>
-        {children}
-      </motion.div>
-    </AnimatePresence>
-  );
 
   return (
     <MotionConfig reducedMotion="user">
@@ -154,12 +109,10 @@ export function ModuleShell({ children }: { children: ReactNode }) {
           </header>
 
           <AnimatePresence mode="wait" initial={false}>
-            <motion.main key={portada ? `portada-${vista}` : asistente ? 'asistente' : vista} className="flex-1 flex flex-col"
+            <motion.main key={vista} className="flex-1 flex flex-col"
               initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}>
-              {portada ? children : asistente ? (
-                <div className="ap-cuerpo con-bm"><Asistente>{centro}</Asistente></div>
-              ) : (
-                <div className="ap-cuerpo">
+              {portada ? children : asistente ? <Guiado pantallaDe={pantallaDe} /> : (
+                <div className="ap-cuerpo" data-vista={vista}>
                   {cab && (
                     <header className="ap-cab">
                       <p className="lm-sobre">{cab.eyebrow}</p>
@@ -173,7 +126,8 @@ export function ModuleShell({ children }: { children: ReactNode }) {
             </motion.main>
           </AnimatePresence>
 
-          <footer className="ap-pie no-imprimir">
+          {/* En el flujo guiado esta nota va en el panel del recorrido: la pantalla cabe sin scroll. */}
+          <footer className="ap-pie no-imprimir" data-guiado={asistente || undefined}>
             <div className="ap-pie__in">
               <ShieldCheck size={15} className="text-[#0B7A4E] flex-none" />
               <span>{personalizado ? 'Tarifa personalizada en este navegador' : `Tarifa oficial ${MODULE_META.brandName}`} · la cotización no constituye emisión de póliza</span>
