@@ -6,6 +6,7 @@ import {
   crearCheckout, emitirComoPendiente, ErrorCotizacion, esCodigoOficial, reintentarCotizacion, textoEmitidaPor, traerCotizacion, type Checkout, type CotizacionGuardada, type PolizaDeCotizacion,
 } from '../api/cotizaciones';
 import { Aviso } from '../components/ui/Aviso';
+import { BannerExito } from '../components/ui/BannerExito';
 import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { Field, Input } from '../components/ui/FormField';
@@ -508,6 +509,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
 
       {cot.estado === 'emitida' && polizas.length > 0 && (
         <>
+          <BannerExito titulo={admin ? (varias ? 'Pólizas emitidas' : 'Póliza emitida') : (varias ? '¡Listo! Tus pólizas fueron emitidas' : '¡Listo! Tu póliza fue emitida')} detalle={`Cotización ${cot.codigo}`} />
           <SectionCard title={varias ? 'Pólizas emitidas' : 'Póliza emitida'} Icon={FileCheck2} statusLabel={cobrado ? 'Pagada' : 'Recibo pendiente'} statusTone={cobrado ? 'success' : 'warning'}>
             {varias ? (
               <div className="space-y-3">

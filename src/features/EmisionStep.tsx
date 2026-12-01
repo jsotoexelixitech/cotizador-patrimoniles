@@ -15,6 +15,7 @@ import { useWizardStore } from '../store/wizardStore';
 import { usePlanesStore } from '../store/planesStore';
 import { RAMO_RCG, armarEmisionPlan, primasTarifaRcg } from '../tarifas/planes-rcg';
 import { Aviso } from '../components/ui/Aviso';
+import { BannerExito } from '../components/ui/BannerExito';
 import { TablaCoberturas, TotalRc } from './CotizacionStep';
 import { esPersonaNatural } from './TomadorStep';
 import { armarEmisionCoberturas } from '../tarifas/coberturas';
@@ -596,6 +597,7 @@ function PolizaEmitida({ emision, prima, docs = [], producto = 'Responsabilidad 
   );
   return (
     <>
+      <BannerExito titulo="Póliza emitida" detalle={`N.º ${emision.cnpoliza}`} />
       <SectionCard title="Póliza emitida en Sis2000 QA" Icon={FileCheck2} statusLabel="Emitida" statusTone="success">
         <div className="grid sm:grid-cols-4 gap-4">
           <Dato label="N.º de póliza">{emision.cnpoliza}</Dato>

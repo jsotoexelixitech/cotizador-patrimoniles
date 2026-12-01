@@ -233,7 +233,7 @@ export function PastoraView() {
 
 function Resultado({ titulo, r, icono }: { titulo: string; r: ResultadoPastora; icono: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+    <div className="lm-panel p-4 space-y-3">
       <p className="font-display font-bold text-slate-900 flex items-center gap-2">{icono}{titulo}</p>
       <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
         {r.cnpoliza && <Dato k="Número de póliza" v={r.cnpoliza} />}
