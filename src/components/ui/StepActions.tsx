@@ -11,7 +11,7 @@ import { useAccionPasoStore } from '../../store/accionPasoStore';
  */
 export function StepActions({ continueLabel = 'Continuar', onContinue, extra, principal }: {
   continueLabel?: string; onContinue?: () => boolean; extra?: ReactNode;
-  principal?: { etiqueta: string; ejecutar: () => void; ocupada?: boolean };
+  principal?: { etiqueta: string; ejecutar: () => void; ocupada?: boolean; exito?: boolean };
 }) {
   const step = useWizardStore((s) => s.step);
   const nextStep = useWizardStore((s) => s.nextStep);
@@ -28,10 +28,11 @@ export function StepActions({ continueLabel = 'Continuar', onContinue, extra, pr
   ref.current = principal ? principal.ejecutar : continuar;
   const etiqueta = principal?.etiqueta ?? continueLabel;
   const ocupada = !!principal?.ocupada;
+  const exito = !!principal?.exito;
   useEffect(() => {
-    fijar(etiqueta ? { etiqueta, ejecutar: () => ref.current(), ocupada } : null);
+    fijar(etiqueta ? { etiqueta, ejecutar: () => ref.current(), ocupada, exito } : null);
     return () => fijar(null);
-  }, [etiqueta, ocupada, fijar]);
+  }, [etiqueta, ocupada, exito, fijar]);
 
   return (
     <div className="no-imprimir flex flex-wrap items-center gap-3 pt-3">

@@ -1,6 +1,8 @@
-import { useState } from 'react';
-import { Check, ChevronUp, Headset, Loader2, ShieldCheck } from 'lucide-react';
-import { motion } from 'motion/react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronUp, Headset, ShieldCheck } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { latir } from '../../anim/latir';
+import { prefiereMenosMovimiento } from '../carga/useReducedMotion';
 import { MODULE_STEPS } from '../../config/module.config';
 import { MODO_CLIENTE } from '../../config/modoCliente';
 import { rifCompleto, useCotizacionStore } from '../../store/cotizacionStore';
@@ -9,7 +11,8 @@ import { useParametrosStore } from '../../store/parametrosStore';
 import { useWizardStore } from '../../store/wizardStore';
 import { useAccionPasoStore } from '../../store/accionPasoStore';
 import { importe } from '../../tarifas/comun';
-import { Button } from '../ui/Button';
+import { BotonEstado } from '../ui/BotonEstado';
+import { CheckTrazado } from '../ui/CheckTrazado';
 import { Hoja } from '../ui/Hoja';
 import { Monto } from '../ui/Monto';
 import { ConResumen, textoPrima, type Resumen } from './resumen';
@@ -49,7 +52,7 @@ function Pasos({ resumen }: { resumen: Resumen }) {
     <nav aria-label="Pasos de la cotización">
       <ol className="sv">
         <span className="sv__riel" aria-hidden="true">
-          <motion.i initial={false} animate={{ scaleY: (step - 1) / (pasos.length - 1) }} transition={{ type: 'spring', stiffness: 120, damping: 22 }} />
+          <motion.i initial={false} animate={{ scaleY: (step - 1) / (pasos.length - 1) }} transition={{ type: 'spring', stiffness: 140, damping: 24, mass: 0.9 }} />
         </span>
         {pasos.map(({ n, label }) => {
           const estado = n < step ? 'hecho' : n === step ? 'actual' : 'pendiente';
@@ -58,9 +61,13 @@ function Pasos({ resumen }: { resumen: Resumen }) {
               <button type="button" className="sv__paso" data-estado={estado} disabled={n > alcanzado} aria-current={n === step ? 'step' : undefined}
                 onClick={() => { goTo(n); window.scrollTo({ top: 0 }); }}>
                 <span className="sv__punto">
-                  {estado === 'hecho'
-                    ? <motion.span initial={{ scale: 0, rotate: -45 }} animate={{ scale: 1, rotate: 0 }} transition={{ type: 'spring', stiffness: 500, damping: 24 }}><Check size={17} strokeWidth={3} /></motion.span>
-                    : n}
+                  {/* Al cumplirse el paso, el número deja sitio a un check que se dibuja; el paso en curso suelta un aro. */}
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    <motion.span key={estado === 'hecho' ? 'ok' : 'n'} className="grid place-items-center"
+                      initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0, transition: { duration: 0.1 } }} transition={{ type: 'spring', stiffness: 520, damping: 26 }}>
+                      {estado === 'hecho' ? <CheckTrazado size={18} retraso={0.1} /> : n}
+                    </motion.span>
+                  </AnimatePresence>
                 </span>
                 <span className="min-w-0 pt-0.5">
                   <span className="sv__n block">Paso {n}</span>
@@ -90,7 +97,7 @@ function ProgresoCompacto() {
         {MODULE_STEPS.map((p) => (
           <button key={p.n} type="button" className="pc__seg" disabled={p.n > alcanzado} aria-label={`Paso ${p.n}: ${p.label}`} aria-current={p.n === step ? 'step' : undefined}
             onClick={() => { goTo(p.n); window.scrollTo({ top: 0 }); }}>
-            <span><motion.i initial={false} animate={{ width: p.n <= step ? '100%' : '0%' }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} /></span>
+            <span><motion.i initial={false} animate={{ scaleX: p.n <= step ? 1 : 0 }} transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }} /></span>
           </button>
         ))}
       </div>
@@ -102,9 +109,9 @@ function BotonAccion({ bloque = true }: { bloque?: boolean }) {
   const accion = useAccionPasoStore((s) => s.accion);
   if (!accion) return null;
   return (
-    <Button variant="primary" size="lg" className={bloque ? 'lm-btn--bloque' : ''} disabled={accion.ocupada} onClick={accion.ejecutar}>
-      {accion.ocupada && <Loader2 size={16} className="animate-spin" />}{accion.etiqueta}
-    </Button>
+    <BotonEstado variant="primary" size="lg" className={bloque ? 'lm-btn--bloque' : ''} estado={accion.ocupada ? 'cargando' : accion.exito ? 'exito' : 'reposo'} onClick={accion.ejecutar}>
+      {accion.etiqueta}
+    </BotonEstado>
   );
 }
 
@@ -115,11 +122,23 @@ function Recibo({ r, conAccion = true }: { r: Resumen; conAccion?: boolean }) {
   const codigo = useCotizacionGuardadaStore((g) => g.codigo);
   const step = useWizardStore((w) => w.step);
   const visibles = r.coberturas.slice(0, 4);
+  // Al cambiar la prima, el importe late una vez y un destello cruza la cabecera (el conteo lo hace NumberFlow).
+  const prima = useRef<HTMLParagraphElement>(null);
+  const previa = useRef(r.prima);
+  const [destello, setDestello] = useState(0);
+  useEffect(() => {
+    const cambio = previa.current != null && r.prima != null && previa.current !== r.prima;
+    previa.current = r.prima;
+    if (!cambio || prefiereMenosMovimiento()) return;
+    setDestello((n) => n + 1);
+    latir(prima.current);
+  }, [r.prima]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="rc">
       <div className="rc__cab">
+        {destello > 0 && <motion.span key={destello} className="rc__destello" aria-hidden="true" initial={{ x: '-120%', opacity: 0.9 }} animate={{ x: '320%', opacity: 0 }} transition={{ duration: 0.7, ease: 'easeOut' }} />}
         <p className="rc__sobre">Prima en vivo</p>
-        <p className="rc__prima" aria-live="polite">{r.prima == null ? '—' : <Monto valor={r.prima} moneda={r.moneda} />}</p>
+        <p ref={prima} className="rc__prima" aria-live="polite">{r.prima == null ? '—' : <Monto valor={r.prima} moneda={r.moneda} />}</p>
         <p className="rc__det">{r.prima == null ? r.vacio : r.opcion || 'Prima total anual'}</p>
       </div>
       <div className="rc__corte" aria-hidden="true" />
@@ -134,7 +153,11 @@ function Recibo({ r, conAccion = true }: { r: Resumen; conAccion?: boolean }) {
           <div className="rc__cob">
             <p className="lm-sub">{r.coberturas.length} {r.coberturas.length === 1 ? 'cobertura' : 'coberturas'}</p>
             <ul className="mt-2">
-              {visibles.map((c) => <li key={c}><Check size={14} strokeWidth={3} /><span>{c}</span></li>)}
+              {visibles.map((c, i) => (
+                <motion.li key={c} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.06, duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
+                  <Check size={14} strokeWidth={3} /><span>{c}</span>
+                </motion.li>
+              ))}
               {r.coberturas.length > visibles.length && <li className="!text-[#5B6079] pl-[22px]">y {r.coberturas.length - visibles.length} más</li>}
             </ul>
           </div>
