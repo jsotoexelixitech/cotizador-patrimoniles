@@ -56,15 +56,35 @@ function armar(
   return { cotizador, cramo: RAMOS_RC[cotizador], moneda, lineas, sinMapeo, primaTotal: redondear(lineas.reduce((s, l) => s + l.prima, 0)) };
 }
 
-/** RCG: la opción elegida. Básica = límite y toda la prima; cada cobertura incluida con su sublímite y prima 0. */
+/** Prima mínima por cobertura: con prima 0 Siniestros no reconoce la cobertura en Sis2000 (pedido de La Mundial, 1-dic-2026). */
+export const PRIMA_MINIMA_COBERTURA = 0.01;
+
+/**
+ * Ninguna cobertura sale con prima 0: cada línea con prima menor a 0,01 lleva 0,01 y esos céntimos se descuentan de la
+ * cobertura básica (primera línea), así la prima total de la póliza no cambia. Si la básica no alcanza, se deja como está.
+ */
+export function conPrimaMinima(e: CoberturasEmision): CoberturasEmision {
+  if (e.lineas.length < 2) return e;
+  const [basica, ...resto] = e.lineas;
+  const faltan = resto.filter((l) => l.prima < PRIMA_MINIMA_COBERTURA);
+  const aporte = redondear(faltan.reduce((s, l) => s + (PRIMA_MINIMA_COBERTURA - l.prima), 0));
+  if (!(aporte > 0) || redondear(basica.prima - aporte) < PRIMA_MINIMA_COBERTURA) return e;
+  const lineas = [
+    { ...basica, prima: redondear(basica.prima - aporte) },
+    ...resto.map((l) => (l.prima < PRIMA_MINIMA_COBERTURA ? { ...l, prima: PRIMA_MINIMA_COBERTURA } : l)),
+  ];
+  return { ...e, lineas, primaTotal: redondear(lineas.reduce((s, l) => s + l.prima, 0)) };
+}
+
+/** RCG: la opción elegida. Básica = límite y toda la prima; cada cobertura incluida con su sublímite y prima mínima. */
 export function coberturasRcg(cot: CotizacionRcg, opcion: 'I' | 'II' | 'III', monedaRcg: string, catalogo?: CoberturaRamo[] | null): CoberturasEmision | null {
   const i = cot.alternativas.findIndex((a) => a.opcion === opcion);
   const alt = cot.alternativas[i];
   if (!alt) return null;
-  return armar('rcg', monedaSis2000(monedaRcg), [
+  return conPrimaMinima(armar('rcg', monedaSis2000(monedaRcg), [
     { m: BASICA_RCG, concepto: BASICA_RCG.concepto, suma: alt.limite, prima: alt.prima },
     ...cot.coberturas.map((c) => ({ m: buscar(MAPEO_RCG, c.nombre), concepto: c.nombre, suma: c.montos[i] ?? 0, prima: 0 })),
-  ], catalogo);
+  ], catalogo));
 }
 
 /**
@@ -92,11 +112,11 @@ export function coberturasRc(r: ResultadoProducto, monedaRc: string, catalogo?: 
   };
   const adicionalesConCodigo = adicionales.filter((a) => conCodigo(a.nombre));
   const primaAdicionales = adicionalesConCodigo.reduce((s, a) => s + a.prima, 0);
-  return armar(cotizador, moneda, [
+  return conPrimaMinima(armar(cotizador, moneda, [
     { m: basica, concepto: basica.concepto, suma: porEvento, prima: r.prima - primaAdicionales },
     ...fijas.filter(conCodigo).map((nombre) => ({ m: buscar(mapeo, nombre), concepto: nombre, suma: porTrabajador, prima: 0 })),
     ...adicionalesConCodigo.map((a) => ({ m: buscar(mapeo, a.nombre), concepto: a.nombre, suma: porTrabajador, prima: a.prima })),
-  ], catalogo);
+  ], catalogo));
 }
 
 /** Lo que falta para emitir con prima informada (vacío = listo). */

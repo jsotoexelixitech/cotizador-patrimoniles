@@ -48,7 +48,7 @@ describe('cotización RCG guardada', () => {
     for (const a of d.alternativas) {
       const e = d.emisiones![a.opcion] as { modo: string; cramo: number; prima_total: number; cplan: string; apartamento: number; coberturas: { prima: number }[] };
       expect(e).toMatchObject({ modo: 'cotizador', cotizador: 'rcg', cramo: 28, prima_total: a.prima, apartamento: 1 });
-      expect(e.coberturas.reduce((s, c) => s + c.prima, 0)).toBe(a.prima);
+      expect(e.coberturas.reduce((s, c) => s + c.prima, 0)).toBeCloseTo(a.prima, 2);
     }
     expect((d.emisiones!.I as { cplan: string }).cplan).toBe('PLANI');
     expect((d.emisiones!.III as { cplan: string }).cplan).toBe('PLAN3');
