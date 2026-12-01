@@ -20,8 +20,10 @@ function useMovil(): boolean {
  * Hoja lateral (escritorio) o inferior (móvil) sobre Radix Dialog: foco atrapado, Esc y clic fuera cierran.
  * Entra con resorte (motion) y sale rápido; mientras sale conserva su último contenido para no vaciarse a la vista.
  */
-export function Hoja({ abierta, onCerrar, titulo, descripcion, children, pie, lado = 'lado' }: {
+export function Hoja({ abierta, onCerrar, titulo, descripcion, children, pie, lado = 'lado', ancho = 'md' }: {
   abierta: boolean; onCerrar: () => void; titulo: ReactNode; descripcion?: ReactNode; children: ReactNode; pie?: ReactNode; lado?: 'lado' | 'abajo';
+  /** lg: hoja ancha para tablas y pestañas (solo escritorio). */
+  ancho?: 'md' | 'lg';
 }) {
   const movil = useMovil();
   const vista = { titulo, descripcion, children, pie };
@@ -39,7 +41,7 @@ export function Hoja({ abierta, onCerrar, titulo, descripcion, children, pie, la
               <motion.div className="hj-fondo no-imprimir" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} />
             </Dialog.Overlay>
             <Dialog.Content asChild forceMount aria-describedby={undefined}>
-              <motion.div className={`hj hj--${lado} no-imprimir`} initial={fuera} animate={{ x: 0, y: 0 }} exit={{ ...fuera, transition: { duration: 0.2, ease: 'easeIn' } }}
+              <motion.div className={`hj hj--${lado} no-imprimir`} data-ancho={ancho} initial={fuera} animate={{ x: 0, y: 0 }} exit={{ ...fuera, transition: { duration: 0.2, ease: 'easeIn' } }}
                 transition={{ type: 'spring', stiffness: 340, damping: 34, mass: 0.9 }}>
                 <div className="hj__cab">
                   <div className="min-w-0">
