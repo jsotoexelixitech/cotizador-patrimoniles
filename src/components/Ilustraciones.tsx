@@ -9,7 +9,7 @@ const AZUL3 = '#2E6DBF';
 const ROJO = '#E84F51';
 const VIOLETA = '#663AF3';
 
-function Fondo({ id }: { id: string }) {
+function Fondo({ id, sinPlano = false }: { id: string; sinPlano?: boolean }) {
   return (
     <>
       <defs>
@@ -17,18 +17,22 @@ function Fondo({ id }: { id: string }) {
         <linearGradient id={`${id}-a`} x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor={AZUL3} /><stop offset="1" stopColor={VIOLETA} /></linearGradient>
         <radialGradient id={`${id}-s`} cx=".35" cy=".3" r=".8"><stop offset="0" stopColor="#FF9C9D" /><stop offset=".6" stopColor={ROJO} /><stop offset="1" stopColor="#B4232F" /></radialGradient>
       </defs>
-      <rect width="480" height="270" fill={`url(#${id}-f)`} />
-      <rect x="352" y="-70" width="190" height="190" rx="30" transform="rotate(45 447 25)" fill="#fff" opacity=".55" />
-      <rect x="-70" y="170" width="170" height="170" rx="28" transform="rotate(45 15 255)" fill="#fff" opacity=".45" />
+      {!sinPlano && (
+        <>
+          <rect width="480" height="270" fill={`url(#${id}-f)`} />
+          <rect x="352" y="-70" width="190" height="190" rx="30" transform="rotate(45 447 25)" fill="#fff" opacity=".55" />
+          <rect x="-70" y="170" width="170" height="170" rx="28" transform="rotate(45 15 255)" fill="#fff" opacity=".45" />
+        </>
+      )}
     </>
   );
 }
 
 /** RC General: un local abierto al público, protegido por un escudo; terceros alrededor. */
-export function IlustraRcg() {
+export function IlustraRcg({ entera = false }: { entera?: boolean } = {}) {
   return (
-    <svg viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <Fondo id="rcg" />
+    <svg viewBox="0 0 480 270" preserveAspectRatio={entera ? "xMidYMid meet" : "xMidYMid slice"} aria-hidden="true">
+      <Fondo id="rcg" sinPlano={entera} />
       <circle className="il-sol" cx="392" cy="62" r="24" fill="url(#rcg-s)" />
       {/* edificios de fondo */}
       <g className="il-edif">
@@ -66,10 +70,10 @@ export function IlustraRcg() {
 }
 
 /** RC Patronal / Empresarial: el equipo de trabajo bajo el casco y el escudo del patrono. */
-export function IlustraRc() {
+export function IlustraRc({ entera = false }: { entera?: boolean } = {}) {
   return (
-    <svg viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-      <Fondo id="rc" />
+    <svg viewBox="0 0 480 270" preserveAspectRatio={entera ? "xMidYMid meet" : "xMidYMid slice"} aria-hidden="true">
+      <Fondo id="rc" sinPlano={entera} />
       <circle className="il-sol" cx="88" cy="64" r="22" fill="url(#rc-s)" />
       {/* casco */}
       <g className="il-casco">
