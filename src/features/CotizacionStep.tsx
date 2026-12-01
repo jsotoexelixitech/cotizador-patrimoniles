@@ -43,27 +43,27 @@ const topes = (min: number, max: number) =>
   min > 0 || max > 0 ? [min > 0 && `mín. ${importe(min)}`, max > 0 && `máx. ${importe(max)}`].filter(Boolean).join(' · ') : '';
 
 /** Tarjeta de opción seleccionable, mismo patrón que las tarjetas de plan de RCV. */
-function TarjetaOpcion({ titulo, activa, onClick, prima, children, etiqueta }: {
-  titulo: string; activa: boolean; onClick: () => void; prima: string; children?: ReactNode; etiqueta?: string;
+function TarjetaOpcion({ titulo, activa, onClick, prima, children, etiqueta, destacada }: {
+  titulo: string; activa: boolean; onClick: () => void; prima: string; children?: ReactNode; etiqueta?: string; destacada?: boolean;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={cn(
-        'text-left rounded-2xl border p-4 transition-all',
-        activa ? 'border-indigo-400 bg-indigo-50/60 ring-2 ring-indigo-200' : 'border-slate-200 bg-white hover:border-indigo-200',
-      )}
+      aria-pressed={activa}
+      data-activa={activa}
+      data-destacada={destacada ? 'true' : undefined}
+      className="lm-opcion"
     >
-      <div className="flex items-start justify-between gap-2 mb-2">
-        <p className="font-display font-bold text-slate-900">{titulo}</p>
+      <div className="flex items-start justify-between gap-2 mb-3">
+        <p className="font-display font-bold text-[#0F1A5A] text-[1.05rem]">{titulo}</p>
         {activa && (
-          <span className="w-6 h-6 rounded-full bg-indigo-600 text-white grid place-items-center">
-            <Check size={12} strokeWidth={3} />
+          <span className="lm-check mr-1" style={destacada ? { marginTop: 18 } : undefined}>
+            <Check size={15} strokeWidth={3} />
           </span>
         )}
       </div>
-      <p className="font-display text-2xl font-black gradient-text-indigo tabular-nums"><CifraAnimada texto={prima} /></p>
+      <p className="font-display text-[1.7rem] leading-tight font-bold text-[#0F1A5A] tabular-nums"><CifraAnimada texto={prima} /></p>
       {etiqueta && <p className="text-[0.65rem] font-bold uppercase tracking-wider text-slate-400 mt-1">{etiqueta}</p>}
       {children && <div className="text-[0.78rem] text-slate-500 mt-2 leading-relaxed space-y-0.5">{children}</div>}
     </button>
@@ -73,10 +73,10 @@ function TarjetaOpcion({ titulo, activa, onClick, prima, children, etiqueta }: {
 function Casilla({ checked, onChange, children, detalle }: { checked: boolean; onChange: (v: boolean) => void; children: ReactNode; detalle?: string }) {
   return (
     <label className={cn(
-      'flex items-start gap-3 rounded-xl border px-3.5 py-3 cursor-pointer transition-all',
-      checked ? 'border-indigo-300 bg-indigo-50/50' : 'border-slate-200 bg-white hover:border-slate-300',
+      'flex items-start gap-3 rounded-2xl border-2 px-4 py-3.5 cursor-pointer transition-all duration-200 hover:-translate-y-0.5',
+      checked ? 'border-[#2E6DBF] bg-[#EEF3FF]' : 'border-[#DDE2F1] bg-white hover:border-[#A3AEDC]',
     )}>
-      <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" className="mt-1 w-5 h-5 accent-[#0F1A5A]" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       <span className="text-sm text-slate-700">
         {children}
         {detalle && <span className="block text-[0.72rem] text-slate-500 mt-0.5">{detalle}</span>}
@@ -136,9 +136,9 @@ function CotizacionRcg() {
           <p className="text-sm text-slate-500">Ingresa una suma asegurada y una tasa válidas para ver las primas.</p>
         ) : (
           <>
-            <div className="grid sm:grid-cols-3 gap-3">
+            <div className="grid md:grid-cols-3 gap-4 pt-2 entra-escalonado">
               {cot.alternativas.map((a, i) => (
-                <TarjetaOpcion key={a.opcion} titulo={`Opción ${a.opcion}`} activa={rcg.opcion === a.opcion} onClick={() => setRcg({ opcion: a.opcion })}
+                <TarjetaOpcion key={a.opcion} destacada={cot.alternativas.length === 3 && i === 1} titulo={`Opción ${a.opcion}`} activa={rcg.opcion === a.opcion} onClick={() => setRcg({ opcion: a.opcion })}
                   prima={m(a.prima)} etiqueta={a.primaMinimaAplicada ? 'Prima mínima aplicada' : 'Prima neta'}>
                   <p>Suma asegurada: <strong className="text-slate-700">{m(a.limite)}</strong></p>
                   <p>{i === 0 ? 'La suma que elegiste' : `Suma × ${prm.factoresOpciones[i] ?? 1}`}{i > 0 && a.limite >= prm.limiteMax ? ' · tope máximo aplicado' : ''}</p>
@@ -818,9 +818,9 @@ function CotizacionRc() {
               </div>
 
               {r.opciones ? (
-                <div className="grid sm:grid-cols-3 gap-3">
-                  {r.opciones.map((o) => (
-                    <TarjetaOpcion key={o.id} titulo={`Opción ${o.id}`} activa={x.opcion === o.id}
+                <div className="grid md:grid-cols-3 gap-4 pt-2 entra-escalonado">
+                  {r.opciones.map((o, oi) => (
+                    <TarjetaOpcion key={o.id} destacada={r.opciones!.length === 3 && oi === 1} titulo={`Opción ${o.id}`} activa={x.opcion === o.id}
                       onClick={() => setRcProducto(r.k, { opcion: o.id as IdOpcion })}
                       prima={sinErrores ? m(o.prima) : '—'} etiqueta={o.ajusteMinimo > 0 ? 'Prima mínima aplicada' : 'Prima neta'}>
                       <p>Por trabajador: <strong className="text-slate-700">{importe(o.limites[0])}</strong></p>
@@ -862,12 +862,12 @@ function CotizacionRc() {
 
 export function TotalRc({ total, detalle }: { total: string; detalle: string }) {
   return (
-    <div className="rounded-2xl bg-gradient-to-br from-indigo-700 to-indigo-500 text-white px-5 py-4 flex items-center justify-between gap-4 flex-wrap shadow-[0_12px_32px_-12px_rgba(15,26,90,0.45)]">
+    <div className="lm-prima-viva flex items-center justify-between gap-4 flex-wrap">
       <div>
         <p className="text-[0.65rem] font-bold uppercase tracking-[0.18em] text-indigo-100">Prima total</p>
         <p className="text-[0.78rem] text-indigo-100/90">{detalle}</p>
       </div>
-      <p className="font-display text-3xl font-black tabular-nums"><CifraAnimada texto={total} /></p>
+      <p className="font-display text-[2rem] font-bold tabular-nums"><CifraAnimada texto={total} /></p>
     </div>
   );
 }

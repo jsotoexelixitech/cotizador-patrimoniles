@@ -71,7 +71,7 @@ export function ProductoStep() {
   return (
     <div className="space-y-5">
       <SectionCard title="¿Qué deseas cotizar?" description={MOSTRAR_PLANES || MOSTRAR_COMBO ? 'Tarifa del cotizador (RCG o RCP/RCE), un plan ya configurado en Sis2000 o un combo con las coberturas de un ramo.' : 'Responsabilidad Civil General o RC Patronal / Empresarial, con la tarifa del cotizador.'} Icon={Layers}>
-        <div className="grid sm:grid-cols-2 gap-3">
+        <div className="grid md:grid-cols-2 gap-5">
           {PRODUCTOS_VISIBLES.map((p) => {
             const active = producto === p.id;
             return (
@@ -79,24 +79,23 @@ export function ProductoStep() {
                 key={p.id}
                 type="button"
                 onClick={() => setProducto(p.id)}
-                className={cn(
-                  'text-left rounded-2xl border p-5 transition-all',
-                  active ? 'border-indigo-400 bg-indigo-50/60 ring-2 ring-indigo-200' : 'border-slate-200 bg-white hover:border-indigo-200',
-                )}
+                aria-pressed={active}
+                data-activa={active}
+                className="lm-opcion !p-6"
               >
-                <div className="flex items-start justify-between gap-2 mb-3">
-                  <div className="w-11 h-11 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 grid place-items-center shadow-[0_4px_14px_rgba(15,26,90,0.3)]">
-                    <p.Icon size={18} className="text-white" />
+                <div className="flex items-start justify-between gap-2 mb-4">
+                  <div className="lm-opcion__icono">
+                    <p.Icon size={24} strokeWidth={2} />
                   </div>
                   {active && (
-                    <span className="w-6 h-6 rounded-full bg-indigo-600 text-white grid place-items-center">
-                      <Check size={12} strokeWidth={3} />
+                    <span className="lm-check">
+                      <Check size={15} strokeWidth={3} />
                     </span>
                   )}
                 </div>
-                <p className="font-display font-bold text-slate-900">{p.nombre}</p>
-                <p className="text-[0.65rem] font-bold uppercase tracking-wider text-indigo-500 mt-1">{p.detalle}</p>
-                <p className="text-[0.78rem] text-slate-500 mt-2 leading-relaxed">{p.desc}</p>
+                <p className="font-display font-bold text-[#0F1A5A] text-[1.15rem] leading-snug">{p.nombre}</p>
+                <p className="text-[0.8rem] font-bold uppercase tracking-wider text-[#2E6DBF] mt-1.5">{p.detalle}</p>
+                <p className="text-[0.95rem] text-slate-500 mt-3 leading-relaxed">{p.desc}</p>
               </button>
             );
           })}
@@ -112,8 +111,8 @@ export function ProductoStep() {
                   type="button"
                   onClick={() => setRc({ modo: v })}
                   className={cn(
-                    'px-4 py-2 rounded-full text-sm font-bold border transition-all',
-                    modo === v ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300',
+                    'min-h-11 px-5 py-2 rounded-full text-[0.95rem] font-semibold border-2 transition-all duration-200',
+                    modo === v ? 'bg-[#0F1A5A] text-white border-[#0F1A5A] shadow-md' : 'bg-white text-[#3F4258] border-[#C9CFE4] hover:border-[#2E6DBF] hover:-translate-y-0.5',
                   )}
                 >
                   {t}
@@ -144,8 +143,8 @@ export function ProductoStep() {
                     title={cotizables ? undefined : 'Ningún plan de este ramo tiene tarifa en Sis2000.'}
                     onClick={() => setRamoSel(r.cramo)}
                     className={cn(
-                      'px-4 py-2 rounded-full text-sm font-bold border transition-all disabled:opacity-40 disabled:cursor-not-allowed',
-                      ramoSel === r.cramo ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300',
+                      'min-h-11 px-5 py-2 rounded-full text-[0.95rem] font-semibold border-2 transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed',
+                      ramoSel === r.cramo ? 'bg-[#0F1A5A] text-white border-[#0F1A5A] shadow-md' : 'bg-white text-[#3F4258] border-[#C9CFE4] hover:border-[#2E6DBF] hover:-translate-y-0.5',
                     )}
                   >
                     {r.xramo} <span className="font-normal opacity-75">· {cotizables} {cotizables === 1 ? 'plan' : 'planes'}</span>
@@ -344,8 +343,8 @@ function RamoCombo() {
                 title={elegible ? undefined : 'Sin coberturas con tarifa vigente en Sis2000.'}
                 onClick={() => elegir(r)}
                 className={cn(
-                  'px-4 py-2 rounded-full text-sm font-bold border transition-all disabled:opacity-40 disabled:cursor-not-allowed',
-                  ramoCombo === r.cramo ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300',
+                  'min-h-11 px-5 py-2 rounded-full text-[0.95rem] font-semibold border-2 transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed',
+                  ramoCombo === r.cramo ? 'bg-[#0F1A5A] text-white border-[#0F1A5A] shadow-md' : 'bg-white text-[#3F4258] border-[#C9CFE4] hover:border-[#2E6DBF] hover:-translate-y-0.5',
                 )}
               >
                 {r.xramo} <span className="font-normal opacity-75">· {detalleRamo(r)}</span>
