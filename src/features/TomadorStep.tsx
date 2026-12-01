@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { BadgeCheck, FileSignature, User } from 'lucide-react';
+import { BadgeCheck, FileSignature, MapPin, Scale, User } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { SectionCard } from '../components/ui/SectionCard';
 import { Field, Input, Select, Textarea } from '../components/ui/FormField';
 import { IdentityInput } from '../components/ui/IdentityInput';
@@ -10,6 +11,7 @@ import { VIGENCIAS_CONTRATO } from '../tarifas/rcp-rce';
 import { useCotizacionStore, type CotizacionState } from '../store/cotizacionStore';
 import { toast } from '../store/toastStore';
 import { MODO_CLIENTE } from '../config/modoCliente';
+import { esJuridico } from '../solicitudes/representante';
 
 type Errores = Partial<Record<string, string>>;
 
@@ -55,6 +57,8 @@ function validar(s: CotizacionState): Errores {
 
 export const esPersonaNatural = (tipoDoc: string) => tipoDoc === 'V' || tipoDoc === 'E' || tipoDoc === 'P';
 
+const aparece = { initial: { opacity: 0, height: 0 }, animate: { opacity: 1, height: 'auto' }, exit: { opacity: 0, height: 0 }, transition: { duration: 0.3 } } as const;
+
 export function TomadorStep() {
   const s = useCotizacionStore();
   const { comun: c, contrato: k, setComun, setContrato } = s;
@@ -65,18 +69,18 @@ export function TomadorStep() {
 
   return (
     <div className="space-y-5">
-      <SectionCard title="Datos del tomador / asegurado" description="Persona natural o jurídica a cuyo nombre se emite la cotización." Icon={User}>
-        <div className="grid sm:grid-cols-2 gap-4">
+      <SectionCard title="Identificación" description="Persona natural o jurídica a cuyo nombre se emite la cotización." Icon={User}>
+        <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
           <Field label="Nombre o razón social" error={errores.asegurado} full>
-            <Input value={c.asegurado} maxLength={180} onChange={(e) => setComun({ asegurado: e.target.value })} placeholder="Ej. Inversiones Caracas, C.A." />
+            <Input value={c.asegurado} maxLength={180} onChange={(e) => setComun({ asegurado: e.target.value })} placeholder="Ej. Inversiones Caracas, C.A." autoComplete="organization" />
           </Field>
           {planes && esPersonaNatural(c.tipoDoc) && (
             <Field label="Apellido" error={errores.apellido} full>
               <Input value={c.apellido} maxLength={120} onChange={(e) => setComun({ apellido: e.target.value })} />
             </Field>
           )}
-          <Field label={rcg && !planes && !MODO_CLIENTE ? 'RIF (opcional)' : 'RIF'} error={errores.documento}
-            hint={errores.documento ? undefined : 'Máximo 9 dígitos: 8 + el dígito verificador (ej. J-12345678-9 → 123456789). Obligatorio para emitir.'}>
+          <Field label={rcg && !planes && !MODO_CLIENTE ? 'RIF (opcional)' : 'RIF'} error={errores.documento} full
+            tip="Máximo 9 dígitos: 8 + el dígito verificador (ej. J-12345678-9 → 123456789). Obligatorio para emitir.">
             <IdentityInput
               tipoDoc={c.tipoDoc}
               identificacion={c.documento}
@@ -86,8 +90,23 @@ export function TomadorStep() {
               placeholder="Ej. 123456789"
             />
           </Field>
+        </div>
+        <AnimatePresence initial={false}>
+          {esJuridico(c.tipoDoc) && (
+            <motion.div {...aparece} className="overflow-hidden">
+              <div className="mt-5 flex gap-3 rounded-xl border border-[#CBD6F5] bg-[#F5F7FE] px-4 py-3.5 text-[0.9rem] text-[#3A3F58]">
+                <Scale size={18} className="flex-none mt-0.5 text-[#2E6DBF]" />
+                <p><strong className="text-[#0F1A5A]">Persona jurídica: representante legal.</strong> Para pagar o emitir la póliza se pedirán el nombre y la cédula del representante legal del tomador. No hace falta para cotizar.</p>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </SectionCard>
+
+      <SectionCard title="Contacto y ubicación" description="A dónde enviamos la cotización y dónde está el riesgo." Icon={MapPin}>
+        <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
           <Field label={rcg ? 'Correo electrónico del tomador' : 'Correo electrónico (opcional)'} error={errores.correo} hint={rcg ? 'Destinatario de la cotización.' : undefined}>
-            <Input type="email" value={c.correo} maxLength={150} onChange={(e) => setComun({ correo: e.target.value })} placeholder="correo@empresa.com" />
+            <Input type="email" value={c.correo} maxLength={150} onChange={(e) => setComun({ correo: e.target.value })} placeholder="correo@empresa.com" autoComplete="email" />
           </Field>
           {planes && (
             <Field label="Teléfono" error={errores.telefono}>
@@ -106,7 +125,7 @@ export function TomadorStep() {
       </SectionCard>
 
       {!MODO_CLIENTE && <SectionCard title="¿Quién elabora la cotización?" description="Sucursal y responsable que aparecen en el documento." Icon={BadgeCheck}>
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
           <Field label="Sucursal" error={errores.sucursal}>
             <Select value={c.sucursal} onChange={(e) => setComun({ sucursal: e.target.value })}>
               <option value="">Seleccionar</option>
@@ -129,29 +148,33 @@ export function TomadorStep() {
         description={rcg ? 'Con contrato cambian las coberturas (7) y se habilitan condiciones especiales.' : 'Indica número, vigencia y objeto de la obra.'}
       />
 
-      {k.esContrato && (
-        <SectionCard title="Datos del contrato" Icon={FileSignature} statusLabel="Contrato" statusTone="warning">
-          <div className="grid sm:grid-cols-2 gap-4">
-            <Field label="N.º de contrato" error={errores.numero}>
-              <Input value={k.numero} onChange={(e) => setContrato({ numero: e.target.value })} />
-            </Field>
-            {rcg ? (
-              <Field label="Razón social del coasegurado" error={errores.coasegurado}>
-                <Input value={k.coasegurado} maxLength={180} onChange={(e) => setContrato({ coasegurado: e.target.value })} />
-              </Field>
-            ) : (
-              <Field label="Vigencia">
-                <Select value={k.vigencia} onChange={(e) => setContrato({ vigencia: e.target.value })}>
-                  {VIGENCIAS_CONTRATO.map((v) => <option key={v} value={v}>{v}</option>)}
-                </Select>
-              </Field>
-            )}
-            <Field label="Objeto de la obra" error={errores.objeto} full>
-              <Textarea rows={2} value={k.objeto} onChange={(e) => setContrato({ objeto: e.target.value })} />
-            </Field>
-          </div>
-        </SectionCard>
-      )}
+      <AnimatePresence initial={false}>
+        {k.esContrato && (
+          <motion.div {...aparece} className="overflow-hidden">
+            <SectionCard title="Datos del contrato" Icon={FileSignature} statusLabel="Contrato" statusTone="warning">
+              <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
+                <Field label="N.º de contrato" error={errores.numero}>
+                  <Input value={k.numero} onChange={(e) => setContrato({ numero: e.target.value })} />
+                </Field>
+                {rcg ? (
+                  <Field label="Razón social del coasegurado" error={errores.coasegurado}>
+                    <Input value={k.coasegurado} maxLength={180} onChange={(e) => setContrato({ coasegurado: e.target.value })} />
+                  </Field>
+                ) : (
+                  <Field label="Vigencia">
+                    <Select value={k.vigencia} onChange={(e) => setContrato({ vigencia: e.target.value })}>
+                      {VIGENCIAS_CONTRATO.map((v) => <option key={v} value={v}>{v}</option>)}
+                    </Select>
+                  </Field>
+                )}
+                <Field label="Objeto de la obra" error={errores.objeto} full>
+                  <Textarea rows={2} value={k.objeto} onChange={(e) => setContrato({ objeto: e.target.value })} />
+                </Field>
+              </div>
+            </SectionCard>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <StepActions onContinue={() => {
         setIntento(true);
