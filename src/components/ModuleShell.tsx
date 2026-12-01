@@ -1,147 +1,170 @@
 import { useRef, type ReactNode } from 'react';
-import { ArrowLeft, Beef, FolderSearch, HelpCircle, Home, Settings2, ShieldCheck } from 'lucide-react';
-import { AuroraBackground } from './AuroraBackground';
-import { TopStepper } from './TopStepper';
+import { ArrowLeft, Calculator, FolderSearch, HelpCircle, Home, Settings2, ShieldCheck } from 'lucide-react';
+import * as Tooltip from '@radix-ui/react-tooltip';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Toaster } from './Toaster';
 import { Badge } from './ui/Badge';
-import { ResumenLateral } from './ResumenLateral';
+import { ConTip } from './ui/Tip';
+import { Asistente } from './shell/Asistente';
 import logo from '../assets/logo-la-mundial.png';
-import isotipo from '../assets/isotipo-la-mundial.png';
 import { SesionSso } from './SesionSso';
 import { MODULE_META, MODULE_STEPS } from '../config/module.config';
-import { useWizardStore } from '../store/wizardStore';
-import { useCotizacionStore } from '../store/cotizacionStore';
+import { useWizardStore, type Vista } from '../store/wizardStore';
 import { esPersonalizado, useParametrosStore } from '../store/parametrosStore';
 import { toast } from '../store/toastStore';
 import { MODO_CLIENTE } from '../config/modoCliente';
 
-const NOMBRE_PRODUCTO = { rcg: 'RC General', rc: 'RC Patronal / Empresarial', planes: 'Planes Sis2000 (prueba)', combo: 'Combo de coberturas' } as const;
-
-const VISTA_PARAMETROS = {
-  eyebrow: 'Configuración · Tarifa',
-  title: 'Parámetros del cotizador',
-  description: 'Rangos de tasa, primas mínimas, factores, topes, sublímites, coberturas y condiciones que usa el cálculo.',
+const VISTAS: Partial<Record<Vista, { eyebrow: string; title: string; description: string }>> = {
+  parametros: {
+    eyebrow: 'Configuración · Tarifa', title: 'Parámetros del cotizador',
+    description: 'Rangos de tasa, primas mínimas, factores, topes, sublímites, coberturas y condiciones que usa el cálculo.',
+  },
+  pastora: {
+    eyebrow: 'Emisión · Ramo 25', title: 'Pastora: ganado de engorde',
+    description: 'Póliza de biomasa ganadera: suma asegurada = kg iniciales × precio por kg. La prima la calcula nest-api.',
+  },
+  cotizaciones: {
+    eyebrow: 'Historial · Exélixi Nexus', title: 'Cotizaciones',
+    description: 'Busca por código, tomador, fecha o estado; abre el detalle, mándala a pagar o reábrela en el cotizador.',
+  },
+  consulta: {
+    eyebrow: 'Tu cotización', title: 'Elige, paga y recibe tu póliza',
+    description: 'Revisa las opciones de tu cotización, elige una y paga en línea: la póliza se emite al confirmarse el pago.',
+  },
 };
 
-const VISTA_PASTORA = {
-  eyebrow: 'Emisión · Ramo 25',
-  title: 'Pastora: ganado de engorde',
-  description: 'Póliza de biomasa ganadera: suma asegurada = kg iniciales × precio por kg. La prima la calcula nest-api.',
-};
-
-const VISTA_COTIZACIONES = {
-  eyebrow: 'Historial · Exélixi Nexus',
-  title: 'Cotizaciones',
-  description: 'Busca por código, tomador, fecha o estado; abre el detalle, mándala a pagar o reábrela en el cotizador.',
-};
-
-const VISTA_INICIO = {
-  eyebrow: 'Responsabilidad Civil',
-  title: 'Cotiza y contrata en línea',
-  description: 'Haz una cotización nueva o trae la que ya tienes con su código para elegir tu opción y pagar.',
-};
-
-const VISTA_CONSULTA = {
-  eyebrow: 'Tu cotización',
-  title: 'Elige, paga y recibe tu póliza',
-  description: 'Revisa las opciones de tu cotización, elige una y paga en línea: la póliza se emite al confirmarse el pago.',
+/** Vista cliente: bajadas sin términos internos ni de tarifa. */
+const BAJADA_CLIENTE: Record<number, string> = {
+  2: 'Datos de la persona o empresa a asegurar.',
+  3: 'Cuéntanos la actividad del negocio a asegurar.',
+  4: 'Compara las opciones y elige la que mejor te protege.',
+  5: 'Revisa tu cotización, descárgala y continúa cuando quieras.',
 };
 
 /** Link público (COTIZADOR_PUBLICO=1): solo el formulario de Pastora, sin volver al cotizador. */
 const SOLO_PASTORA = import.meta.env.VITE_SOLO_PASTORA === '1';
 
-/** Cascarón visual RCV: aurora + progreso + stepper píldora + cabecera + ayuda + toasts. */
+const ir = (setVista: (v: Vista) => void, v: Vista) => { setVista(v); window.scrollTo({ top: 0 }); };
+
+/** Navegación superior de la vista técnica: Cotizar · Cotizaciones · Parámetros, con raya activa deslizante. */
+function Navegacion() {
+  const vista = useWizardStore((s) => s.vista);
+  const setVista = useWizardStore((s) => s.setVista);
+  const items: { v: Vista; t: string; Icon: typeof Calculator; activa: boolean }[] = [
+    { v: 'cotizador', t: 'Cotizar', Icon: Calculator, activa: vista === 'cotizador' },
+    { v: 'cotizaciones', t: 'Cotizaciones', Icon: FolderSearch, activa: vista === 'cotizaciones' || vista === 'consulta' },
+    { v: 'parametros', t: 'Parámetros', Icon: Settings2, activa: vista === 'parametros' },
+  ];
+  return (
+    <nav className="ap-nav" aria-label="Secciones">
+      {items.map(({ v, t, Icon, activa }) => (
+        <button key={v} type="button" className="ap-nav__btn" aria-current={activa ? 'page' : undefined} aria-label={t} onClick={() => ir(setVista, v)}>
+          <Icon size={17} /><span>{t}</span>
+          {activa && <motion.i layoutId="ap-nav-raya" className="ap-nav__raya" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />}
+        </button>
+      ))}
+    </nav>
+  );
+}
+
+/**
+ * Cascarón de la aplicación: barra superior fina (logo, navegación, sesión, ayuda) y, según la vista, el asistente de tres
+ * zonas, una portada a pantalla completa (paso 1 e inicio del cliente) o una vista con cabecera (Cotizaciones, Parámetros…).
+ */
 export function ModuleShell({ children }: { children: ReactNode }) {
   const step = useWizardStore((s) => s.step);
   const vista = useWizardStore((s) => s.vista);
   const setVista = useWizardStore((s) => s.setVista);
-  const producto = useCotizacionStore((s) => s.producto);
   const personalizado = useParametrosStore((s) => esPersonalizado(s));
-  // Pastora es una vista aparte como Parámetros: sin stepper del cotizador.
-  const pastora = vista === 'pastora';
-  // Toda vista que no es el asistente va sin stepper (Parámetros, Pastora, Cotizaciones, portada y cotización guardada).
-  const parametros = vista !== 'cotizador';
-  const current = pastora ? VISTA_PASTORA : vista === 'parametros' ? VISTA_PARAMETROS : vista === 'cotizaciones' ? VISTA_COTIZACIONES
-    : vista === 'inicio' ? VISTA_INICIO : vista === 'consulta' ? VISTA_CONSULTA : MODULE_STEPS.find((s) => s.n === step) ?? MODULE_STEPS[0];
+  const asistente = vista === 'cotizador';
+  const portada = (asistente && step === 1) || vista === 'inicio';
+  const paso = MODULE_STEPS.find((s) => s.n === step) ?? MODULE_STEPS[0];
+  const cab = VISTAS[vista];
 
   // Dirección de la transición entre pasos: avanzar entra por la derecha, volver por la izquierda.
   const anterior = useRef(step);
-  const dir = step >= anterior.current ? 'lm-paso-der' : 'lm-paso-izq';
+  const dir = step >= anterior.current ? 1 : -1;
   anterior.current = step;
-  const conLateral = !parametros && step >= 2 && step <= 4;
-  const volver = vista === 'cotizaciones' || vista === 'consulta';
+
+  const centro = (
+    <AnimatePresence mode="wait" custom={dir} initial={false}>
+      <motion.div key={step} custom={dir}
+        variants={{ entra: (d: number) => ({ opacity: 0, x: 32 * d }), quieto: { opacity: 1, x: 0 }, sale: (d: number) => ({ opacity: 0, x: -24 * d }) }}
+        initial="entra" animate="quieto" exit="sale" transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
+        <header className="ap-cab">
+          <p className="lm-sobre">Paso {step} de {MODULE_STEPS.length}</p>
+          <h1 className="lm-titulo">{paso.title}</h1>
+          <p className="lm-bajada">{MODO_CLIENTE ? BAJADA_CLIENTE[step] ?? paso.description : paso.description}</p>
+        </header>
+        {children}
+      </motion.div>
+    </AnimatePresence>
+  );
 
   return (
-    <div className="min-h-screen relative">
-      <Toaster />
-      <AuroraBackground />
-
-      <header className="lm-hero no-imprimir">
-        <img src={isotipo} alt="" aria-hidden="true" className="lm-hero__iso" />
-        <div className={`lm-wrap pt-6 sm:pt-8 ${parametros ? 'pb-10' : 'pb-24 sm:pb-28'}`}>
-          <div className="flex items-center justify-between gap-4 flex-wrap">
-            <span className="lm-logo-chip"><img src={logo} alt="La Mundial de Seguros" width={170} height={52} className="h-10 sm:h-12 w-auto" /></span>
-            {!SOLO_PASTORA && !MODO_CLIENTE && (
-              <div className="flex items-center gap-2 flex-wrap">
-                <button type="button" className="lm-pill max-sm:hidden"
-                  onClick={() => toast.info('¿Necesitas ayuda?', 'Las actividades restringidas se cotizan aquí, sujetas a aprobación de la mesa técnica. Límites mayores o tasas fuera de rango se cotizan con el Área Técnica de La Mundial.')}>
-                  <HelpCircle size={16} /> ¿Necesitas ayuda?
-                </button>
-                <button type="button" className={`lm-pill ${volver ? 'lm-pill--on' : ''}`}
-                  onClick={() => { setVista(volver ? 'cotizador' : 'cotizaciones'); window.scrollTo({ top: 0 }); }}>
-                  {volver ? <ArrowLeft size={16} /> : <FolderSearch size={16} />}
-                  {volver ? 'Volver al cotizador' : 'Cotizaciones'}
-                </button>
-                <button type="button" className={`lm-pill ${vista === 'parametros' ? 'lm-pill--on' : ''}`}
-                  onClick={() => { setVista(vista === 'parametros' ? 'cotizador' : 'parametros'); window.scrollTo({ top: 0 }); }}>
-                  {vista === 'parametros' ? <ArrowLeft size={16} /> : <Settings2 size={16} />}
-                  {vista === 'parametros' ? 'Volver al cotizador' : 'Parámetros'}
-                </button>
-                {/* Pastora oculta en el cotizador: se abre solo con ?vista=pastora o con el link público (COTIZADOR_PUBLICO=1). */}
-                {pastora && <button type="button" className="lm-pill lm-pill--on"
-                  onClick={() => { setVista('cotizador'); window.scrollTo({ top: 0 }); }}>
-                  <ArrowLeft size={16} /> Volver al cotizador
-                </button>}
+    <MotionConfig reducedMotion="user">
+      <Tooltip.Provider delayDuration={200}>
+        <div className="ap">
+          <Toaster />
+          <header className="ap-barra no-imprimir">
+            <div className="ap-barra__in">
+              <div className="ap-marca">
+                <img src={logo} alt="La Mundial de Seguros" width={170} height={52} />
+                <span className="ap-marca__sep" aria-hidden="true" />
+                <span className="ap-marca__txt">{MODULE_META.productName}</span>
               </div>
-            )}
-            {/* Vista cliente: desde cualquier pantalla se vuelve a la portada (nueva cotización o traer una por código). */}
-            {!SOLO_PASTORA && MODO_CLIENTE && vista !== 'inicio' && (
-              <button type="button" className="lm-pill" onClick={() => { setVista('inicio'); window.scrollTo({ top: 0 }); }}>
-                <Home size={16} /> Inicio
-              </button>
-            )}
-          </div>
+              {!SOLO_PASTORA && !MODO_CLIENTE && <Navegacion />}
+              <div className={`ap-extra ${SOLO_PASTORA || MODO_CLIENTE ? 'ml-auto' : ''}`}>
+                {personalizado && <Badge tone="warn">Tarifa personalizada</Badge>}
+                {!SOLO_PASTORA && <span className="ap-sesion inline-flex"><SesionSso /></span>}
+                {!SOLO_PASTORA && !MODO_CLIENTE && (
+                  <ConTip texto="¿Necesitas ayuda?">
+                    <button type="button" className="ap-icono-btn" aria-label="¿Necesitas ayuda?"
+                      onClick={() => toast.info('¿Necesitas ayuda?', 'Las actividades restringidas se cotizan aquí, sujetas a aprobación de la mesa técnica. Límites mayores o tasas fuera de rango se cotizan con el Área Técnica de La Mundial.')}>
+                      <HelpCircle size={20} />
+                    </button>
+                  </ConTip>
+                )}
+                {/* Pastora no está en la navegación: se abre con ?vista=pastora; desde ahí se vuelve al cotizador. */}
+                {!SOLO_PASTORA && !MODO_CLIENTE && vista === 'pastora' && (
+                  <button type="button" className="lm-btn lm-btn--secondary lm-btn--sm" onClick={() => ir(setVista, 'cotizador')}><ArrowLeft size={15} /> Volver al cotizador</button>
+                )}
+                {/* Vista cliente: desde cualquier pantalla se vuelve a la portada (nueva cotización o traer una por código). */}
+                {!SOLO_PASTORA && MODO_CLIENTE && vista !== 'inicio' && (
+                  <button type="button" className="lm-btn lm-btn--secondary lm-btn--sm" onClick={() => ir(setVista, 'inicio')}><Home size={15} /> Inicio</button>
+                )}
+              </div>
+            </div>
+          </header>
 
-          <div key={parametros ? vista : step} className="mt-8 sm:mt-10 lm-paso-der">
-            <p className="lm-eyebrow">{current.eyebrow}</p>
-            <h1 className="mt-3">{current.title}</h1>
-            <p className="lm-desc mt-3 leading-relaxed">{MODO_CLIENTE && !parametros && step === 1 && vista === 'cotizador' ? 'Elige el seguro de Responsabilidad Civil que necesitas.' : current.description}</p>
-            <p className="text-[0.85rem] text-[#B9C4F0] mt-4 font-medium flex items-center gap-2 flex-wrap">
-              <span>{MODULE_META.brandName} · {MODULE_META.productName}{producto && !parametros ? ` · ${NOMBRE_PRODUCTO[producto]}` : ''}</span>
-              {personalizado && <Badge tone="warn">Tarifa personalizada</Badge>}
-              {!SOLO_PASTORA && <span className="inline-flex"><SesionSso /></span>}
-            </p>
-          </div>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.main key={portada ? `portada-${vista}` : asistente ? 'asistente' : vista} className="flex-1 flex flex-col"
+              initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}>
+              {portada ? children : asistente ? (
+                <div className="ap-cuerpo con-bm"><Asistente>{centro}</Asistente></div>
+              ) : (
+                <div className="ap-cuerpo">
+                  {cab && (
+                    <header className="ap-cab">
+                      <p className="lm-sobre">{cab.eyebrow}</p>
+                      <h1 className="lm-titulo">{cab.title}</h1>
+                      <p className="lm-bajada">{cab.description}</p>
+                    </header>
+                  )}
+                  {children}
+                </div>
+              )}
+            </motion.main>
+          </AnimatePresence>
+
+          <footer className="ap-pie no-imprimir">
+            <div className="ap-pie__in">
+              <ShieldCheck size={15} className="text-[#0B7A4E] flex-none" />
+              <span>{personalizado ? 'Tarifa personalizada en este navegador' : `Tarifa oficial ${MODULE_META.brandName}`} · la cotización no constituye emisión de póliza</span>
+            </div>
+          </footer>
         </div>
-      </header>
-
-      <main className={`lm-wrap pb-16 relative z-10 ${parametros ? 'pt-8' : '-mt-16 sm:-mt-[4.5rem]'}`}>
-        {!parametros && <div className="no-imprimir mb-7"><TopStepper /></div>}
-
-        <div className={`lm-grid ${conLateral ? 'lm-grid--lateral' : ''}`}>
-          <div className="min-w-0">
-            <div key={parametros ? vista : step} className={`${dir} lm-paso`}>{children}</div>
-          </div>
-          {conLateral && <ResumenLateral />}
-        </div>
-
-        <footer className="no-imprimir hidden md:flex items-center gap-2 mt-10 lm-pie">
-          <ShieldCheck size={16} className="text-[#0E8F5B]" />
-          <span className="font-medium">
-            {personalizado ? 'Tarifa personalizada en este navegador' : 'Tarifa oficial La Mundial de Seguros'} · la cotización no constituye emisión de póliza
-          </span>
-        </footer>
-      </main>
-    </div>
+      </Tooltip.Provider>
+    </MotionConfig>
   );
 }
