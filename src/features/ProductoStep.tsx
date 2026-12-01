@@ -1,13 +1,16 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { CargaCoberturas, CargaMarca } from '../components/carga/CargaMarca';
-import { ArrowRight, BadgeCheck, CalendarClock, Check, CreditCard, FlaskConical, FolderSearch, Puzzle, RefreshCw, Search } from 'lucide-react';
-import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
+import { Check, FlaskConical, FolderSearch, HardHat, Handshake, KeyRound, Puzzle, RefreshCw, Search, Users } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Aviso } from '../components/ui/Aviso';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/FormField';
-import { Segmented } from '../components/ui/Segmented';
+import { Eleccion, Elecciones, entra } from '../components/ui/Eleccion';
+import { Hoja } from '../components/ui/Hoja';
+import { StepActions } from '../components/ui/StepActions';
+import { avanzarTrasElegir } from '../flujo/useFlujo';
+import type { IdPantalla } from '../flujo/pantallas';
 import { IlustraRc, IlustraRcg } from '../components/Ilustraciones';
-import { Coreo, useEspera } from '../anim/Coreo';
 import { cn } from '../lib/utils';
 import { importe } from '../tarifas/comun';
 import { detalleRamo, filtrarRamos, RAMO_NO_EXISTE, ramoDeBusqueda, seleccionable, type RamoPatrimonial } from '../tarifas/ramos';
@@ -58,7 +61,11 @@ const PRODUCTOS_VISIBLES = PRODUCTOS.filter(
   (p) => (p.id !== 'planes' || MOSTRAR_PLANES) && (p.id !== 'combo' || MOSTRAR_COMBO),
 );
 
-const MODOS: [Modo, string][] = [['p', 'Solo Patronal (RCP)'], ['e', 'Solo Empresarial (RCE)'], ['both', 'Patronal + Empresarial']];
+const MODOS: { valor: Modo; etiqueta: string; detalle: string; Icon: typeof Puzzle }[] = [
+  { valor: 'p', etiqueta: 'Solo Patronal (RCP)', detalle: 'Responsabilidad del patrono frente a sus trabajadores.', Icon: HardHat },
+  { valor: 'e', etiqueta: 'Solo Empresarial (RCE)', detalle: 'Responsabilidad de la empresa, en exceso de la patronal.', Icon: Users },
+  { valor: 'both', etiqueta: 'Patronal + Empresarial', detalle: 'Las dos en una misma cotización, con un solo pago.', Icon: Handshake },
+];
 
 const pastilla = (activa: boolean) => cn(
   'min-h-11 px-4 py-2 rounded-full text-[0.92rem] font-semibold border-[1.5px] transition-colors duration-200 disabled:opacity-40 disabled:cursor-not-allowed',
@@ -93,7 +100,8 @@ export function TraerPorCodigo({ boton = 'Traer cotización' }: { boton?: string
   );
 }
 
-export function ProductoStep() {
+/** Pantallas «producto» (tarjetas; RCG y RC avanzan solos al elegirse) y «modo» (RCP, RCE o ambas). */
+export function ProductoStep({ pantalla }: { pantalla: IdPantalla }) {
   const producto = useCotizacionStore((s) => s.producto);
   const setProducto = useCotizacionStore((s) => s.setProducto);
   const modo = useCotizacionStore((s) => s.rc.modo);
@@ -102,9 +110,9 @@ export function ProductoStep() {
   const setRamoSel = useCotizacionStore((s) => s.setRamoSel);
   const planSel = useCotizacionStore((s) => s.planSel);
   const setPlanSel = useCotizacionStore((s) => s.setPlanSel);
-  const nextStep = useWizardStore((w) => w.nextStep);
   const setVista = useWizardStore((w) => w.setVista);
   const { ramos, cargandoRamos, errorRamos, cargarRamos } = usePlanesStore();
+  const [codigoAbierto, setCodigoAbierto] = useState(false);
 
   // El combo consulta su propia lista de ramos (RamoCombo).
   useEffect(() => {
@@ -112,164 +120,113 @@ export function ProductoStep() {
   }, [producto]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const ramo = ramos.find((r) => r.cramo === ramoSel);
-  const elegido = PRODUCTOS.find((p) => p.id === producto);
 
-  // Entrada coreografiada (GSAP, chunk aparte): hasta que toma el control, los bloques marcados con data-c esperan ocultos.
-  const raiz = useRef<HTMLDivElement>(null);
-  const [espera, listo, tarde] = useEspera();
-  // Solo visual: la tarjeta recién elegida vuelve a trazar el check de su escudo.
-  const [pulso, setPulso] = useState<Producto | null>(null);
-  const elegir = (id: Producto) => { setProducto(id); setPulso(id); };
-
-  const continuar = () => {
-    if (!producto) { toast.warning('Selecciona un producto', 'Elige RC General, RC Patronal / Empresarial, los planes de Sis2000 o un combo de coberturas.'); return; }
-    if (producto === 'planes' && !ramo) { toast.warning('Selecciona un ramo', 'Elige el ramo de Sis2000 que deseas cotizar.'); return; }
-    if (producto === 'planes' && !ramo?.planes.some((p) => p.cplan === planSel)) { toast.warning('Selecciona un plan', 'Elige el plan de Sis2000 que deseas cotizar.'); return; }
-    if (producto === 'combo' && !comboListo()) return;
-    nextStep();
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+  // RCG y RC no piden nada más en esta pantalla: al elegirlos se sigue solo. Planes y combo eligen además ramo y plan.
+  const elegir = (id: Producto) => {
+    setProducto(id);
+    if (id === 'rcg' || id === 'rc') avanzarTrasElegir('producto');
   };
 
+  const continuar = (): boolean => {
+    if (!producto) { toast.warning('Selecciona un producto', 'Elige RC General, RC Patronal / Empresarial, los planes de Sis2000 o un combo de coberturas.'); return false; }
+    if (producto === 'planes' && !ramo) { toast.warning('Selecciona un ramo', 'Elige el ramo de Sis2000 que deseas cotizar.'); return false; }
+    if (producto === 'planes' && !ramo?.planes.some((p) => p.cplan === planSel)) { toast.warning('Selecciona un plan', 'Elige el plan de Sis2000 que deseas cotizar.'); return false; }
+    if (producto === 'combo' && !comboListo()) return false;
+    return true;
+  };
+
+  if (pantalla === 'modo') {
+    return (
+      <div className="gf-bloques">
+        <Elecciones etiqueta="¿Qué deseas cotizar?" columnas={1}>
+          {MODOS.map((m, i) => (
+            <Eleccion key={m.valor} i={i} Icon={m.Icon} titulo={m.etiqueta} detalle={m.detalle} activa={modo === m.valor}
+              onElegir={() => { setRc({ modo: m.valor }); avanzarTrasElegir('modo'); }} />
+          ))}
+        </Elecciones>
+        <StepActions />
+      </div>
+    );
+  }
+
   return (
-    <div ref={raiz} className={cn('hero', espera && 'coreo-espera')}>
-      {!tarde && <Coreo tipo="portada" alcance={raiz} onListo={listo} />}
-      <div className="hero__in">
-        <div>
-          <p data-c="sobre" className="lm-sobre">Paso 1 de 5 · Responsabilidad Civil</p>
-          <h1 data-c="titulo">Cotiza la protección de tu operación, <em>de principio a fin.</em></h1>
-          <p data-c="bajada" className="hero__bajada">
-            {MODO_CLIENTE
-              ? 'Elige el seguro de Responsabilidad Civil que necesitas. En pocos pasos tendrás tu prima anual y un código para volver cuando quieras.'
-              : 'Tarifa oficial de La Mundial de Seguros: elige el producto, clasifica el riesgo y entrega la cotización lista para pagar en línea.'}
-          </p>
-          <ul className="hero__puntos">
-            <li data-c="punto"><BadgeCheck size={20} /><span>Hasta tres opciones de suma asegurada con su prima anual.</span></li>
-            <li data-c="punto"><CalendarClock size={20} /><span>Código de cotización válido por 15 días continuos.</span></li>
-            <li data-c="punto"><CreditCard size={20} /><span>Pago en línea: la póliza se emite al confirmarse el pago.</span></li>
-          </ul>
-          <div data-c="cod" className="cod">
-            <p className="font-semibold text-[#0B1235]">¿Ya tienes un código de cotización?</p>
-            <p className="lm-ayuda mt-0.5">Tráela para elegir la opción, pagar y recibir la póliza.</p>
-            <TraerPorCodigo />
-            {!MODO_CLIENTE && (
-              <button type="button" className="lm-enlace mt-3 text-[0.9rem]" onClick={() => { setVista('cotizaciones'); window.scrollTo({ top: 0 }); }}>
-                <FolderSearch size={16} /> Buscar en todas las cotizaciones
-              </button>
-            )}
-          </div>
-        </div>
+    <div className="gf-bloques">
+      <Elecciones etiqueta="Producto a cotizar" columnas={2}>
+        {PRODUCTOS_VISIBLES.map((p, i) => (
+          <Eleccion key={p.id} i={i} activa={producto === p.id} onElegir={() => elegir(p.id)}
+            arte={p.Arte ? <p.Arte /> : p.Icon && <span className="absolute inset-0 grid place-items-center text-[#0F1A5A]"><p.Icon size={56} strokeWidth={1.4} /></span>}
+            titulo={p.nombre} detalle={MODO_CLIENTE ? p.descCliente ?? p.desc : p.desc}
+            pie={<span className="el__pie"><span className="lm-sub !text-[#2E6DBF]">{p.detalle}</span>{p.puntos.map((x) => <span key={x} className="lm-chip lm-chip--gris">{x}</span>)}</span>} />
+        ))}
+      </Elecciones>
 
-        <div>
-          <p data-c="sub" className="lm-sub mb-4">¿Qué deseas cotizar?</p>
-          <LayoutGroup>
-            <div className="prod" role="radiogroup" aria-label="Producto a cotizar">
-              {PRODUCTOS_VISIBLES.map((p) => {
-                const activa = producto === p.id;
-                return (
-                  // El envoltorio es de la coreografía de entrada (GSAP); el botón, de la interacción (motion): no comparten transform.
-                  <div key={p.id} data-c="tarjeta" className="flex min-w-0">
-                  <motion.button type="button" role="radio" aria-checked={activa} data-activa={activa} data-pulso={pulso === p.id && activa} className="prod__t w-full"
-                    onClick={() => elegir(p.id)}
-                    whileHover={{ y: -6 }} whileTap={{ scale: 0.985 }} transition={{ type: 'spring', stiffness: 420, damping: 30 }}>
-                    {activa && <motion.span layoutId="prod-aro" className="prod__aro" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
-                    <AnimatePresence>
-                      {activa && (
-                        <motion.span className="prod__sello" initial={{ scale: 0, rotate: -40 }} animate={{ scale: 1, rotate: 0 }} exit={{ scale: 0 }} transition={{ type: 'spring', stiffness: 520, damping: 24 }}>
-                          <Check size={18} strokeWidth={3} />
-                        </motion.span>
-                      )}
-                    </AnimatePresence>
-                    <div className="prod__arte">
-                      {p.Arte ? <p.Arte /> : p.Icon && <span className="absolute inset-0 grid place-items-center text-[#0F1A5A]"><p.Icon size={72} strokeWidth={1.4} /></span>}
-                    </div>
-                    <div className="prod__cuerpo">
-                      <p className="lm-sub !text-[#2E6DBF]">{p.detalle}</p>
-                      <p className="prod__nom">{p.nombre}</p>
-                      <p className="prod__desc">{MODO_CLIENTE ? p.descCliente ?? p.desc : p.desc}</p>
-                      {p.puntos.length > 0 && <div className="prod__lista">{p.puntos.map((x) => <span key={x} className="lm-chip lm-chip--gris">{x}</span>)}</div>}
-                      <div className="prod__pie"><span>{activa ? 'Seleccionado' : 'Elegir este producto'}</span><ArrowRight size={18} /></div>
-                    </div>
-                  </motion.button>
-                  </div>
-                );
-              })}
+      {producto === 'planes' && (
+        <div className="lm-panel p-5">
+          <p className="lm-sub mb-3">Ramo de Sis2000</p>
+          {cargandoRamos && <CargaMarca compacto mensaje="Consultando los ramos y planes disponibles…" />}
+          {errorRamos && (
+            <div className="space-y-3">
+              <Aviso tono="error">{errorRamos}</Aviso>
+              <Button variant="secondary" size="sm" onClick={() => void cargarRamos()}><RefreshCw size={13} /> Reintentar</Button>
             </div>
-          </LayoutGroup>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {ramos.map((r) => {
+              const cotizables = r.planes.filter((p) => p.cotizable).length;
+              return (
+                <button key={r.cramo} type="button" disabled={!cotizables} title={cotizables ? undefined : 'Ningún plan de este ramo tiene tarifa en Sis2000.'}
+                  onClick={() => setRamoSel(r.cramo)} className={pastilla(ramoSel === r.cramo)}>
+                  {r.xramo} <span className="font-normal opacity-75">· {cotizables} {cotizables === 1 ? 'plan' : 'planes'}</span>
+                </button>
+              );
+            })}
+          </div>
 
-          {producto === 'planes' && (
-            <div className="lm-panel p-5 mt-5">
-              <p className="lm-sub mb-3">Ramo de Sis2000</p>
-              {cargandoRamos && <CargaMarca compacto mensaje="Consultando los ramos y planes disponibles…" />}
-              {errorRamos && (
-                <div className="space-y-3">
-                  <Aviso tono="error">{errorRamos}</Aviso>
-                  <Button variant="secondary" size="sm" onClick={() => void cargarRamos()}><RefreshCw size={13} /> Reintentar</Button>
-                </div>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {ramos.map((r) => {
-                  const cotizables = r.planes.filter((p) => p.cotizable).length;
+          {ramo && (
+            <div className="mt-4">
+              <p className="lm-sub mb-3">Plan · {ramo.xramo}</p>
+              <div className="grid sm:grid-cols-2 gap-3">
+                {ramo.planes.filter((p) => p.cotizable).map((p) => {
+                  const activo = planSel === p.cplan;
                   return (
-                    <button key={r.cramo} type="button" disabled={!cotizables} title={cotizables ? undefined : 'Ningún plan de este ramo tiene tarifa en Sis2000.'}
-                      onClick={() => setRamoSel(r.cramo)} className={pastilla(ramoSel === r.cramo)}>
-                      {r.xramo} <span className="font-normal opacity-75">· {cotizables} {cotizables === 1 ? 'plan' : 'planes'}</span>
+                    <button key={p.cplan} type="button" onClick={() => setPlanSel(p.cplan)} aria-pressed={activo} data-activa={activo} className="lm-opcion">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-display font-bold text-[#0F1A5A]">{p.xplan}</p>
+                        {activo && <span className="lm-check"><Check size={14} strokeWidth={3} /></span>}
+                      </div>
+                      <p className="font-display text-xl font-bold text-[#0F1A5A] tabular-nums mt-1">USD {importe(p.mprima)}</p>
+                      <p className="text-[0.82rem] text-slate-500 mt-1">
+                        Suma {importe(p.msumamax)} · {p.qcoberturas} {p.qcoberturas === 1 ? 'cobertura' : 'coberturas'} · {p.cplan}
+                      </p>
                     </button>
                   );
                 })}
               </div>
-
-              {ramo && (
-                <div className="mt-4">
-                  <p className="lm-sub mb-3">Plan · {ramo.xramo}</p>
-                  <div className="grid sm:grid-cols-2 gap-3">
-                    {ramo.planes.filter((p) => p.cotizable).map((p) => {
-                      const activo = planSel === p.cplan;
-                      return (
-                        <button key={p.cplan} type="button" onClick={() => setPlanSel(p.cplan)} aria-pressed={activo} data-activa={activo} className="lm-opcion">
-                          <div className="flex items-start justify-between gap-2">
-                            <p className="font-display font-bold text-[#0F1A5A]">{p.xplan}</p>
-                            {activo && <span className="lm-check"><Check size={14} strokeWidth={3} /></span>}
-                          </div>
-                          <p className="font-display text-xl font-bold text-[#0F1A5A] tabular-nums mt-1">USD {importe(p.mprima)}</p>
-                          <p className="text-[0.82rem] text-slate-500 mt-1">
-                            Suma {importe(p.msumamax)} · {p.qcoberturas} {p.qcoberturas === 1 ? 'cobertura' : 'coberturas'} · {p.cplan}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-                  <p className="lm-ayuda mt-2">Prima anual de referencia de Sis2000; se confirma en línea en el paso de cotización.</p>
-                </div>
-              )}
+              <p className="lm-ayuda mt-2">Prima anual de referencia de Sis2000; se confirma en línea en el paso de cotización.</p>
             </div>
           )}
-
-          {producto === 'combo' && <div className="lm-panel p-5 mt-5"><RamoCombo /></div>}
-
-          <div data-c="sigue">
-          <motion.div layout className="sigue">
-            {/* «Has elegido»: al elegir (o cambiar) el producto, el texto entra con resorte. */}
-            <div className="min-w-0">
-              <AnimatePresence mode="popLayout" initial={false}>
-                <motion.div key={elegido?.id ?? 'nada'} initial={{ opacity: 0, y: 16, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10, transition: { duration: 0.12 } }}
-                  transition={{ type: 'spring', stiffness: 460, damping: 26 }} style={{ transformOrigin: '0 50%' }}>
-                  <p className="text-[0.78rem] font-bold uppercase tracking-[0.14em] text-[#BFC9F2]">{elegido ? 'Has elegido' : 'Para continuar'}</p>
-                  <p className="font-display font-bold text-[1.1rem] leading-snug">{elegido ? elegido.nombre : 'Elige uno de los productos'}</p>
-                </motion.div>
-              </AnimatePresence>
-              <AnimatePresence initial={false}>
-                {producto === 'rc' && (
-                  <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
-                    <div className="pt-3"><Segmented etiqueta="¿Qué deseas cotizar?" value={modo} onChange={(v) => setRc({ modo: v })} opciones={MODOS.map(([valor, etiqueta]) => ({ valor, etiqueta }))} /></div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-            <Button variant="primary" size="lg" onClick={continuar}>Continuar <ArrowRight size={16} /></Button>
-          </motion.div>
-          </div>
         </div>
+      )}
+
+      {producto === 'combo' && <div className="lm-panel p-5"><RamoCombo /></div>}
+
+      {/* «Ya tengo un código»: sin salir del flujo, en una hoja. */}
+      <div className="gf-codigo" {...entra(PRODUCTOS_VISIBLES.length)}>
+        <span className="gf-codigo__ico" aria-hidden="true"><KeyRound size={20} /></span>
+        <p className="min-w-0 flex-1"><strong>¿Ya tienes un código de cotización?</strong><span>Tráela para elegir la opción, pagar y recibir la póliza.</span></p>
+        <Button variant="secondary" onClick={() => setCodigoAbierto(true)}><Search size={16} /> Ya tengo un código</Button>
       </div>
+      <Hoja abierta={codigoAbierto} onCerrar={() => setCodigoAbierto(false)} titulo="Trae tu cotización" descripcion="Escribe el código que recibiste al cotizar (también está en el PDF y en el correo).">
+        <TraerPorCodigo />
+        <p className="lm-ayuda mt-3">Las cotizaciones se pueden traer y pagar durante 15 días continuos.</p>
+        {!MODO_CLIENTE && (
+          <button type="button" className="lm-enlace mt-4 text-[0.9rem]" onClick={() => { setVista('cotizaciones'); window.scrollTo({ top: 0 }); }}>
+            <FolderSearch size={16} /> Buscar en todas las cotizaciones
+          </button>
+        )}
+      </Hoja>
+
+      <StepActions onContinue={continuar} />
     </div>
   );
 }

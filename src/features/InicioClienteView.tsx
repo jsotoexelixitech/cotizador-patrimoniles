@@ -29,7 +29,7 @@ export function InicioClienteView() {
             <Button variant="primary" size="lg" onClick={cotizar} className="!min-h-[56px] !px-7 !text-[1.05rem]">Cotizar ahora <ArrowRight size={18} /></Button>
             <span className="text-[0.9rem] text-slate-500">En pocos pasos, desde cualquier dispositivo</span>
           </div>
-          <ul className="hero__puntos">
+          <ul className="hero__puntos max-[719px]:!hidden">
             <li data-c="punto"><BadgeCheck size={20} /><span>Tres opciones de suma asegurada para comparar.</span></li>
             <li data-c="punto"><CalendarClock size={20} /><span>Tu cotización se guarda 15 días con un código.</span></li>
             <li data-c="punto"><CreditCard size={20} /><span>Pagas en línea y recibes tu póliza de inmediato.</span></li>
@@ -37,7 +37,7 @@ export function InicioClienteView() {
         </div>
 
         <div className="grid gap-5">
-          <div data-c="tarjeta" className="flex min-w-0">
+          <div data-c="tarjeta" className="flex min-w-0 max-[719px]:!hidden">
           <motion.button type="button" onClick={cotizar} className="prod__t w-full !flex-row max-[719px]:!flex-col overflow-hidden" aria-label="Nueva cotización"
             whileHover={{ y: -5 }} whileTap={{ scale: 0.99 }} transition={{ type: 'spring', stiffness: 420, damping: 30 }}>
             <div className="grid grid-cols-2 min-[720px]:w-[46%] flex-none">

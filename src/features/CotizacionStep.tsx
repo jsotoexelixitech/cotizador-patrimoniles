@@ -1,11 +1,11 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ElementType, type ReactNode } from 'react';
 import * as Accordion from '@radix-ui/react-accordion';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
 import { latir } from '../anim/latir';
 import { prefiereMenosMovimiento } from '../components/carga/useReducedMotion';
 import { CargaCoberturas } from '../components/carga/CargaMarca';
 import { CifraAnimada } from '../components/carga/CifraAnimada';
-import { Calculator, Check, ChevronDown, Layers, ListChecks, Lock, RefreshCw, Scale, Shield, ShieldCheck, Stamp } from 'lucide-react';
+import { ArrowRight, Calculator, Check, ChevronDown, Layers, ListChecks, Lock, RefreshCw, Scale, Shield, ShieldCheck, Stamp } from 'lucide-react';
 import { Casilla } from '../components/ui/Casilla';
 import { Monto } from '../components/ui/Monto';
 import { CheckTrazado } from '../components/ui/CheckTrazado';
@@ -14,7 +14,6 @@ import { SectionCard } from '../components/ui/SectionCard';
 import { Field, Input, Select } from '../components/ui/FormField';
 import { StepActions } from '../components/ui/StepActions';
 import { Aviso } from '../components/ui/Aviso';
-import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { cn } from '../lib/utils';
 import { importe, numeroONulo, porcentaje } from '../tarifas/comun';
@@ -34,17 +33,37 @@ import { NOMBRE_COTIZADOR, type TarifaOficial } from '../tarifas/combo-rc';
 import { toast } from '../store/toastStore';
 import { AvisoMesaTecnica, CamposClaseRc, CamposClaseRcg, CamposNominaRc } from './RiesgoStep';
 import { SliderSuma } from '../components/ui/SliderSuma';
+import { Hoja } from '../components/ui/Hoja';
+import { entra } from '../components/ui/Eleccion';
+import type { IdPantalla } from '../flujo/pantallas';
 import { MODO_CLIENTE } from '../config/modoCliente';
 
-export function CotizacionStep() {
-  const producto = useCotizacionStore((s) => s.producto);
+/** Paso «Cotización» por pantallas: RCG (suma → opción), RCP/RCE (suma por trabajador → una pantalla por producto), planes o combo. */
+export function CotizacionStep({ pantalla }: { pantalla: IdPantalla }) {
   const mesaTecnica = useMesaTecnica();
-  const vista = producto === 'planes' ? <CotizacionPlanes />
-    : producto === 'combo' ? <CotizacionCombo />
-    : producto === 'rc' ? <CotizacionRc /> : <CotizacionRcg />;
+  const vista = pantalla === 'planes' ? <CotizacionPlanes />
+    : pantalla === 'combo' ? <CotizacionCombo />
+    : pantalla === 'suma' || pantalla === 'opcion' ? <CotizacionRcg pantalla={pantalla} /> : <CotizacionRc pantalla={pantalla} />;
   // Actividad restringida: se sigue cotizando, con el mismo aviso del paso de riesgo.
-  return <div className="space-y-5">{mesaTecnica && <AvisoMesaTecnica />}{vista}</div>;
+  return <div className="gf-bloques">{mesaTecnica && <AvisoMesaTecnica />}{vista}</div>;
 }
+
+/** Botón-resumen que abre una hoja con el detalle (coberturas, condiciones, adicionales): nada de tablas largas en línea. */
+export function VerMas({ Icon, titulo, detalle, accion = 'Ver todas', onClick, i = 0 }: {
+  Icon: ElementType; titulo: ReactNode; detalle?: ReactNode; accion?: string; onClick: () => void; i?: number;
+}) {
+  return (
+    <motion.button type="button" className="vm" onClick={onClick} whileHover={{ y: -3 }} whileTap={{ scale: 0.98 }} transition={{ type: 'spring', stiffness: 460, damping: 28 }} {...entra(i)}>
+      <span className="vm__ico" aria-hidden="true"><Icon size={19} /></span>
+      <span className="min-w-0 flex-1">
+        <span className="vm__tit">{titulo}</span>
+        {detalle && <span className="vm__det">{detalle}</span>}
+      </span>
+      <span className="vm__acc">{accion} <ArrowRight size={15} /></span>
+    </motion.button>
+  );
+}
+
 
 /** Topes de suma de una cobertura para mostrar bajo el campo; 0 = sin tope. */
 const topes = (min: number, max: number) =>
@@ -109,13 +128,15 @@ export function TarjetaOpcion({ titulo, activa, onClick, prima, valor, moneda, c
   );
 }
 
-function CotizacionRcg() {
+/** RCG en dos pantallas: la suma asegurada (con su tasa en la vista técnica) y la opción, con coberturas y condiciones en hojas. */
+function CotizacionRcg({ pantalla }: { pantalla: IdPantalla }) {
   const prm = useParametrosStore((s) => s.rcg);
   const rcg = useCotizacionStore((s) => s.rcg);
   const esContrato = useCotizacionStore((s) => s.contrato.esContrato);
   const setRcg = useCotizacionStore((s) => s.setRcg);
   const cot = useCotizacionRcg();
   const [intento, setIntento] = useState(false);
+  const [hoja, setHoja] = useState<'coberturas' | 'condiciones' | null>(null);
   const clase = prm.clases[rcg.clase] ?? prm.clases[0];
   const m = (n: number) => `${rcg.moneda} ${importe(n)}`;
   const miles = (n: number) => n.toLocaleString('es-VE');
@@ -132,13 +153,20 @@ function CotizacionRcg() {
     }
     setRcg({ limite: valor });
   };
+  /** Misma validación en las dos pantallas (antes, una sola vez al final del paso). */
+  const validar = (): boolean => {
+    setIntento(true);
+    const e = errorSuma ?? cot.errores.tasa;
+    if (e) { toast.error('Revisa la cotización', e); return false; }
+    return true;
+  };
 
-  return (
-    <div className="space-y-5">
-      <SectionCard title={MODO_CLIENTE ? 'Suma asegurada' : 'Suma asegurada y tasa'} description={`Clase: ${clase.etiqueta}`} Icon={Calculator}>
-        <div className="flex flex-wrap items-end justify-between gap-4">
+  if (pantalla === 'suma') {
+    return (
+      <>
+        <div className="gf-suma" {...entra(0)}>
           <div>
-            <p className="lm-sub">Suma asegurada · opción I</p>
+            <p className="lm-sub">Suma asegurada · opción I · {clase.etiqueta}</p>
             <Monto className="suma-viva block mt-1.5" moneda={rcg.moneda} decimales={0}
               valor={Math.min(Math.max(Number(rcg.limite) || prm.limiteMin, prm.limiteMin), prm.limiteMax)} />
           </div>
@@ -147,8 +175,8 @@ function CotizacionRcg() {
             <Segmented<MonedaRcg> etiqueta="Moneda" value={rcg.moneda} onChange={(v) => setRcg({ moneda: v })} opciones={MONEDAS_RCG.map((x) => ({ valor: x, etiqueta: x }))} />
           </div>
         </div>
-        <SliderSuma valor={rcg.limite} min={prm.limiteMin} max={prm.limiteMax} onChange={cambiarSuma} formato={miles} />
-        <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5 mt-5">
+        <div {...entra(1)}><SliderSuma valor={rcg.limite} min={prm.limiteMin} max={prm.limiteMax} onChange={cambiarSuma} formato={miles} /></div>
+        <div className="gf-campos" {...entra(2)}>
           <Field label="Suma asegurada deseada" full={MODO_CLIENTE} tip={`Mínimo ${miles(prm.limiteMin)} · máximo permitido ${miles(prm.limiteMax)}. Es la opción I.`}
             hint="Escríbela o usa el deslizador." error={intento || rcg.limite ? errorSuma : undefined}>
             <Input type="number" min={prm.limiteMin} max={prm.limiteMax} step="0.01" value={rcg.limite} onChange={(e) => cambiarSuma(e.target.value)} placeholder="Ej. 50000" />
@@ -160,13 +188,20 @@ function CotizacionRcg() {
             </Field>
           )}
         </div>
-      </SectionCard>
+        <p className="lm-ayuda !mt-0" {...entra(3)}>{descripcionOpcionesRcg(prm)}</p>
+        <StepActions continueLabel="Ver opciones" onContinue={validar} />
+      </>
+    );
+  }
 
-      <SectionCard title="Elige la opción" description={descripcionOpcionesRcg(prm)} Icon={ShieldCheck}>
-        {cot.alternativas.length === 0 ? (
-          <p className="text-[0.95rem] text-slate-500">Ingresa una suma asegurada y una tasa válidas para ver las primas.</p>
-        ) : (
-          <>
+  const elegidas = esContrato ? rcg.condiciones.length : 0;
+  return (
+    <>
+      {cot.alternativas.length === 0 ? (
+        <Aviso>Ingresa una suma asegurada y una tasa válidas para ver las primas.</Aviso>
+      ) : (
+        <>
+          <div {...entra(0)}>
             <Comparador pesos={cot.alternativas.map((a) => a.opcion === rcg.opcion)}>
               {cot.alternativas.map((a, i) => (
                 <TarjetaOpcion key={a.opcion} destacada={cot.alternativas.length === 3 && i === 1} titulo={`Opción ${a.opcion}`} activa={rcg.opcion === a.opcion} onClick={() => setRcg({ opcion: a.opcion })}
@@ -184,19 +219,28 @@ function CotizacionRcg() {
                 Solo {cot.alternativas.length === 1 ? 'aparece 1 opción' : `aparecen ${cot.alternativas.length} opciones`}: al multiplicar se llega al máximo permitido ({miles(prm.limiteMax)}) y la opción siguiente repetiría la misma suma.
               </p>
             )}
-          </>
-        )}
-      </SectionCard>
-
-      {cot.alternativas.length > 0 && (
-        <SectionCard title={`Coberturas ${esContrato ? 'con contrato (7)' : 'sin contrato (13)'}`} description="Sublímite del 30 % con tope en las coberturas marcadas." Icon={ListChecks}>
-          <TablaCoberturas cot={cot} elegida={rcg.opcion} />
-          <p className="lm-ayuda mt-4"><strong>Deducible:</strong> {cot.deducible}</p>
-          {cot.notaIgtf && <p className="lm-ayuda mt-1">La cotización no incluye el 3 % del IGTF; tómelo en cuenta al pagar la prima.</p>}
-        </SectionCard>
+          </div>
+          <div className="gf-fila">
+            <VerMas i={1} Icon={ListChecks} onClick={() => setHoja('coberturas')}
+              titulo={`${cot.coberturas.length + 1} coberturas incluidas`}
+              detalle={['R.C. Predios y Operaciones', ...cot.coberturas.slice(0, 2).map((c) => c.nombre)].join(' · ') + (cot.coberturas.length > 2 ? ` y ${cot.coberturas.length - 2} más` : '')} />
+            <VerMas i={2} Icon={Stamp} accion={esContrato ? 'Elegir' : 'Ver'} onClick={() => setHoja('condiciones')}
+              titulo="Condiciones especiales"
+              detalle={esContrato ? `${elegidas} de ${prm.condicionesOpcionales.length} elegidas · 1 siempre incluida` : '1 siempre incluida · las adicionales, solo con contrato'} />
+          </div>
+        </>
       )}
 
-      <SectionCard title="Condiciones especiales" description={esContrato ? 'Selecciona las que correspondan al contrato.' : 'Las condiciones adicionales solo se habilitan con contrato.'} Icon={Stamp}>
+      <Hoja ancho="lg" abierta={hoja === 'coberturas'} onCerrar={() => setHoja(null)}
+        titulo={`Coberturas ${esContrato ? 'con contrato (7)' : 'sin contrato (13)'}`} descripcion="Sublímite del 30 % con tope en las coberturas marcadas.">
+        <TablaCoberturas cot={cot} elegida={rcg.opcion} />
+        <p className="lm-ayuda mt-4"><strong>Deducible:</strong> {cot.deducible}</p>
+        {cot.notaIgtf && <p className="lm-ayuda mt-1">La cotización no incluye el 3 % del IGTF; tómelo en cuenta al pagar la prima.</p>}
+      </Hoja>
+
+      <Hoja abierta={hoja === 'condiciones'} onCerrar={() => setHoja(null)} titulo="Condiciones especiales"
+        descripcion={esContrato ? 'Selecciona las que correspondan al contrato.' : 'Las condiciones adicionales solo se habilitan con contrato.'}
+        pie={<Button variant="primary" onClick={() => setHoja(null)}>Listo</Button>}>
         <div className="flex flex-wrap gap-2.5">
           {esContrato && prm.condicionesOpcionales.map((c, i) => {
             const on = rcg.condiciones.includes(i);
@@ -209,18 +253,17 @@ function CotizacionRcg() {
           })}
           <span className="chip-sel" data-fija="true"><Lock size={15} className="text-[#2E6DBF]" /><span><strong className="text-[#0F1A5A]">Siempre incluida.</strong> {prm.condicionFija}</span></span>
         </div>
-      </SectionCard>
+      </Hoja>
 
       <StepActions continueLabel="Ver resumen" onContinue={() => {
-        setIntento(true);
-        const e = errorSuma ?? cot.errores.tasa;
-        if (e) { toast.error('Revisa la cotización', e); return false; }
+        if (!validar()) return false;
         if (!opcionValida) setRcg({ opcion: 'I' });
         return true;
       }} />
-    </div>
+    </>
   );
 }
+
 
 /** Planes de Sis2000 cotizados en línea; en el ramo 28 (RCG) con la prima de tarifa RCG al lado como referencia. */
 function CotizacionPlanes() {
@@ -761,13 +804,18 @@ function adicionales(k: K, p: ParametrosRc): { nombre: string; porEmpleado: stri
 /** RCP/RCE no tienen suma mínima en Parámetros: el slider arranca en 1.000 (o un décimo del tope si es menor). */
 const minSumaRc = (max: number) => Math.min(1000, max / 10);
 
-function CotizacionRc() {
+/**
+ * RCP/RCE por pantallas: la suma por trabajador (USD/EUR) y una pantalla por producto cotizado (tasa y ajuste en la
+ * vista técnica, coberturas adicionales en una hoja y el comparador de opciones). La última valida, como antes, todo.
+ */
+function CotizacionRc({ pantalla }: { pantalla: IdPantalla }) {
   const prmRc = useParametrosStore((s) => s.rc);
   const vistaTecnica = useParametrosStore((s) => s.vistaTecnica);
   const rc = useCotizacionStore((s) => s.rc);
   const setRcProducto = useCotizacionStore((s) => s.setRcProducto);
   const cot = useCotizacionRc();
   const [intento, setIntento] = useState(false);
+  const [adicionalesAbierta, setAdicionalesAbierta] = useState(false);
   const ves = rc.moneda === 'VES';
   const m = (n: number) => `${cot.simbolo} ${importe(n)}`;
   const sinErrores = cot.errores.length === 0;
@@ -786,138 +834,165 @@ function CotizacionRc() {
   };
   const [f1 = 1, f2 = 2, f3 = 3] = prmRc.factoresSumaDeseada;
 
+  if (pantalla === 'suma-rc') {
+    return (
+      <>
+        <div className="gf-campos" {...entra(0)}>
+          <Field label="Suma por trabajador" full error={errorSuma ?? undefined}
+            hint={`Máximo permitido ${importe(maxSuma)} (tope individual de la opción I en Parámetros).`}>
+            <Input type="number" min={0} max={maxSuma} step="0.01" value={rc.sumaDeseada} placeholder="Según nómina"
+              onChange={(e) => cambiarSuma(e.target.value)} />
+            <SliderSuma valor={rc.sumaDeseada} min={minSumaRc(maxSuma)} max={maxSuma} onChange={cambiarSuma} formato={importe} />
+          </Field>
+        </div>
+        <p className="lm-ayuda" {...entra(1)}>
+          La prima no cambia: depende de la nómina y la tasa. Opción I = la suma elegida{f1 !== 1 ? ` × ${f1}` : ''} · II = suma × {f2} · III = suma × {f3}, cada una con su tope individual
+          ({prmRc.opcionesRcp.map((o) => importe(o.topeIndividual)).join(' / ')}). Dos o más / evento = suma × {prmRc.multiplicadorColectivo} con su tope colectivo.
+          La opción que no supere a la anterior no se muestra.
+        </p>
+        <StepActions continueLabel="Ver opciones" />
+      </>
+    );
+  }
+
+  const k: K = pantalla === 'empresarial' ? 'e' : 'p';
+  const r = cot.resultados.find((x) => x.k === k);
+  const ultima = cot.resultados[cot.resultados.length - 1]?.k === k || !r;
+  const x = rc[k];
+  const marcadas = ves ? x.opcionalesVes.filter((o) => o.seleccionada).length : x.adicionales.filter(Boolean).length;
+  const disponibles = ves ? opcionalesDe(k, prmRc).length : adicionales(k, prmRc).length;
+  const coberturasRc = (
+    <VerMas i={3} Icon={ListChecks} accion="Elegir" onClick={() => setAdicionalesAbierta(true)}
+      titulo="Coberturas" detalle={`Básicas incluidas · ${marcadas} de ${disponibles} adicionales`} />
+  );
+
   return (
-    <div className="space-y-5">
-      <SectionCard title="Suma asegurada deseada" Icon={Scale}
-        description={ves
-          ? 'En bolívares el límite es el legal (salarios anuales × trabajadores) y la prima es un % de ese límite; no se elige una suma libre.'
-          : 'Opcional. Déjala vacía para usar los límites que salen de la nómina (como el Sheet). La prima no cambia: depende de la nómina y la tasa.'}>
-        {!ves && (
-          <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
-            <Field label="Suma por trabajador" error={errorSuma ?? undefined}
-              hint={`Máximo permitido ${importe(maxSuma)} (tope individual de la opción I en Parámetros).`}>
-              <Input type="number" min={0} max={maxSuma} step="0.01" value={rc.sumaDeseada} placeholder="Según nómina"
-                onChange={(e) => cambiarSuma(e.target.value)} />
-              <SliderSuma valor={rc.sumaDeseada} min={minSumaRc(maxSuma)} max={maxSuma} onChange={cambiarSuma} formato={importe} />
-            </Field>
-            <p className="text-[0.72rem] text-slate-500 self-center">
-              Opción I = la suma elegida{f1 !== 1 ? ` × ${f1}` : ''} · II = suma × {f2} · III = suma × {f3}, cada una con su tope individual
-              ({prmRc.opcionesRcp.map((o) => importe(o.topeIndividual)).join(' / ')}). Dos o más / evento = suma × {prmRc.multiplicadorColectivo} con su tope colectivo.
-              La opción que no supere a la anterior no se muestra.
-            </p>
-          </div>
-        )}
-      </SectionCard>
+    <>
+      {!r ? <Aviso tono="error">{cot.errores[0] ?? 'Completa los datos del riesgo para ver las opciones.'}</Aviso> : (
+        <>
+          <p className="lm-ayuda !mt-0" {...entra(0)}>
+            {r.riesgo ? <>{r.k === 'p' ? 'Clase' : 'Actividad'}: <strong className="text-[#0F1A5A]">{r.riesgo[0]}</strong>{MODO_CLIENTE ? '' : ` · rango ${porcentaje(r.riesgo[1])} – ${porcentaje(r.riesgo[2])}`}</> : 'Clasificación pendiente'}
+            {ves && ' · En bolívares el límite es el legal (salarios anuales × trabajadores) y la prima es un % de ese límite; no se elige una suma libre.'}
+          </p>
 
-      {cot.resultados.map((r) => {
-        const x = rc[r.k];
-        return (
-          <SectionCard key={r.k} title={NOMBRES[r.k]} Icon={r.k === 'p' ? ShieldCheck : Calculator}
-            description={r.riesgo ? `${r.k === 'p' ? 'Clase' : 'Actividad'}: ${r.riesgo[0]}${MODO_CLIENTE ? '' : ` · rango ${porcentaje(r.riesgo[1])} – ${porcentaje(r.riesgo[2])}`}` : 'Clasificación pendiente'}>
-            <div className="space-y-4">
-              {/* Vista cliente: sin tasa ni ajuste (el descuento requiere validación técnica). */}
-              {!MODO_CLIENTE && (
-                <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
-                  <Field label="Tasa básica (%)">
-                    <Input type="number" step="any" value={x.tasa} onChange={(e) => setRcProducto(r.k, { tasa: e.target.value })} />
-                  </Field>
-                  <Field label="Ajuste: descuento (−) o recargo (+) %" hint="Relativo, máximo ±10 %. El descuento requiere validación técnica.">
-                    <Input type="number" min={-10} max={10} step="0.01" value={x.ajuste} onChange={(e) => setRcProducto(r.k, { ajuste: e.target.value })} />
-                  </Field>
-                </div>
-              )}
-
-              <p className="text-[0.72rem] text-slate-500">
-                <strong>Coberturas básicas:</strong> {[...COBERTURAS_BASICAS, r.k === 'p' ? 'Gastos de entierro' : 'Secuelas o deformidades permanentes'].join(' · ')}.
-              </p>
-
-              <div>
-                <p className="text-[0.78rem] font-bold text-slate-600 tracking-wide mb-2">Coberturas adicionales</p>
-                <div className="grid sm:grid-cols-2 gap-2">
-                  {!ves
-                    ? adicionales(r.k, prmRc).map((a, i) => (
-                        <Casilla key={a.nombre} checked={x.adicionales[i]} detalle={a.porEmpleado}
-                          onChange={(v) => setRcProducto(r.k, { adicionales: x.adicionales.map((y, j) => (j === i ? v : y)) })}>{a.nombre}</Casilla>
-                      ))
-                    : opcionalesDe(r.k, prmRc).map((o, i, lista) => {
-                        const vacio = (rg: typeof o) => ({ seleccionada: false, tasa: String(rg[1]), limite: /m[eé]dic/i.test(rg[0]) ? '1000' : '650', grupo: '2000' });
-                        const op = x.opcionalesVes[i] ?? vacio(o);
-                        const cambiar = (c: Partial<typeof op>) => setRcProducto(r.k, {
-                          opcionalesVes: lista.map((oo, j) => (j === i ? { ...op, ...c } : x.opcionalesVes[j] ?? vacio(oo))),
-                        });
-                        const restringida = /Negligencia|Defensa Penal/i.test(o[0]);
-                        const medica = /m[eé]dic/i.test(o[0]);
-                        return (
-                          <div key={o[0]} className="space-y-2">
-                            <Casilla checked={op.seleccionada} onChange={(v) => cambiar({ seleccionada: v })} detalle={MODO_CLIENTE ? undefined : `Tasa ${o[1]} % – ${o[2]} %`}>{o[0]}</Casilla>
-                            {op.seleccionada && (
-                              <div className="grid grid-cols-2 gap-2 pl-2">
-                                {!MODO_CLIENTE && (
-                                  <Field label="Tasa (%)">
-                                    <Input type="number" step="any" value={r.k === 'e' ? String(o[1]) : op.tasa} readOnly={r.k === 'e'} onChange={(e) => cambiar({ tasa: e.target.value })} />
-                                  </Field>
-                                )}
-                                {!restringida && (medica ? (
-                                  <Field label="Límite por trabajador">
-                                    <Select value={op.limite} onChange={(e) => cambiar({ limite: e.target.value })}>
-                                      <option value="1000">1.000</option><option value="1500">1.500</option><option value="2000">2.000</option><option value="tech">Mayor a 2.000 · Área técnica</option>
-                                    </Select>
-                                  </Field>
-                                ) : (
-                                  <Field label="Límite por trabajador">
-                                    <Input type="number" value={op.limite} onChange={(e) => cambiar({ limite: e.target.value })} />
-                                  </Field>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                </div>
-              </div>
-
-              {r.opciones ? (
-                <Comparador pesos={r.opciones.map((o) => x.opcion === o.id)}>
-                  {r.opciones.map((o, oi) => (
-                    <TarjetaOpcion key={o.id} destacada={r.opciones!.length === 3 && oi === 1} titulo={`Opción ${o.id}`} activa={x.opcion === o.id}
-                      onClick={() => setRcProducto(r.k, { opcion: o.id as IdOpcion })}
-                      prima={sinErrores ? m(o.prima) : '—'} valor={sinErrores ? o.prima : undefined} moneda={cot.simbolo} etiqueta={o.ajusteMinimo > 0 ? 'Prima mínima aplicada' : 'Prima neta'}
-                      resumen={<p>Por trabajador <strong className="block tabular-nums">{importe(o.limites[0])}</strong></p>}>
-                      <p>Dos o más / evento: <strong>{importe(o.limites[1])}</strong></p>
-                      {vistaTecnica && o.primaOpcionales > 0 && <p>Adicionales: {importe(o.primaOpcionales)}</p>}
-                      {vistaTecnica && o.descuentoPct != null && o.tasaInicial != null && o.tasaAplicada != null && (
-                        <p>Descuento {porcentaje(o.descuentoPct)}: tasa {porcentaje(o.tasaInicial)} → {porcentaje(Number(o.tasaAplicada.toFixed(5)))}</p>
-                      )}
-                    </TarjetaOpcion>
-                  ))}
-                </Comparador>
-              ) : (
-                <div className="rounded-2xl border border-[#E3E6F0] bg-[#F1F3FA] p-4 grid sm:grid-cols-4 gap-3 text-[0.78rem]">
-                  <div><p className="text-slate-500">Por trabajador</p><p className="font-bold tabular-nums">{m(r.limites[0])}</p></div>
-                  <div><p className="text-slate-500">Dos o más</p><p className="font-bold tabular-nums">{m(r.limites[1])}</p></div>
-                  <div><p className="text-slate-500">Evento / año</p><p className="font-bold tabular-nums">{m(r.limites[2])}</p></div>
-                  <div><p className="text-slate-500">Prima</p><p className="font-display text-lg font-bold text-[#0F1A5A] tabular-nums">{sinErrores ? m(r.prima) : '—'}</p></div>
-                  {r.nota && <p className="sm:col-span-4 text-slate-500">{r.nota}</p>}
-                </div>
-              )}
+          {/* Vista cliente: sin tasa ni ajuste (el descuento requiere validación técnica). */}
+          {!MODO_CLIENTE && (
+            <div className="gf-campos gf-campos--3" {...entra(1)}>
+              <Field label="Tasa básica (%)">
+                <Input type="number" step="any" value={x.tasa} onChange={(e) => setRcProducto(r.k, { tasa: e.target.value })} />
+              </Field>
+              <Field label="Ajuste (−/+) %" tip="Ajuste: descuento (−) o recargo (+) %. Relativo, máximo ±10 %. El descuento requiere validación técnica.">
+                <Input type="number" min={-10} max={10} step="0.01" value={x.ajuste} onChange={(e) => setRcProducto(r.k, { ajuste: e.target.value })} aria-label="Ajuste: descuento (−) o recargo (+) %" />
+              </Field>
+              {coberturasRc}
             </div>
-          </SectionCard>
-        );
-      })}
+          )}
 
-      <TotalRc total={sinErrores ? m(cot.total) : '—'} detalle={cot.resultados.map((r) => `${r.k === 'p' ? 'Patronal' : 'Empresarial'}${r.opcion ? ` · Opción ${r.opcion}` : ''}`).join('  +  ')} />
+          <div {...entra(2)}>
+            {r.opciones ? (
+              <Comparador pesos={r.opciones.map((o) => x.opcion === o.id)}>
+                {r.opciones.map((o, oi) => (
+                  <TarjetaOpcion key={o.id} destacada={r.opciones!.length === 3 && oi === 1} titulo={`Opción ${o.id}`} activa={x.opcion === o.id}
+                    onClick={() => setRcProducto(r.k, { opcion: o.id as IdOpcion })}
+                    prima={sinErrores ? m(o.prima) : '—'} valor={sinErrores ? o.prima : undefined} moneda={cot.simbolo} etiqueta={o.ajusteMinimo > 0 ? 'Prima mínima aplicada' : 'Prima neta'}
+                    resumen={<p>Por trabajador <strong className="block tabular-nums">{importe(o.limites[0])}</strong></p>}>
+                    <p>Dos o más / evento: <strong>{importe(o.limites[1])}</strong></p>
+                    {vistaTecnica && o.primaOpcionales > 0 && <p>Adicionales: {importe(o.primaOpcionales)}</p>}
+                    {vistaTecnica && o.descuentoPct != null && o.tasaInicial != null && o.tasaAplicada != null && (
+                      <p>Descuento {porcentaje(o.descuentoPct)}: tasa {porcentaje(o.tasaInicial)} → {porcentaje(Number(o.tasaAplicada.toFixed(5)))}</p>
+                    )}
+                  </TarjetaOpcion>
+                ))}
+              </Comparador>
+            ) : (
+              <div className="rounded-2xl border border-[#E3E6F0] bg-[#F1F3FA] p-4 grid sm:grid-cols-4 gap-3 text-[0.78rem]">
+                <div><p className="text-slate-500">Por trabajador</p><p className="font-bold tabular-nums">{m(r.limites[0])}</p></div>
+                <div><p className="text-slate-500">Dos o más</p><p className="font-bold tabular-nums">{m(r.limites[1])}</p></div>
+                <div><p className="text-slate-500">Evento / año</p><p className="font-bold tabular-nums">{m(r.limites[2])}</p></div>
+                <div><p className="text-slate-500">Prima</p><p className="font-display text-lg font-bold text-[#0F1A5A] tabular-nums">{sinErrores ? m(r.prima) : '—'}</p></div>
+                {r.nota && <p className="sm:col-span-4 text-slate-500">{r.nota}</p>}
+              </div>
+            )}
+          </div>
 
-      {cot.avisos.map((a) => <Aviso key={a}>{a}</Aviso>)}
-      {intento && cot.erroresPorPaso.cotizacion.map((a) => <Aviso key={a} tono="error">{a}</Aviso>)}
+          {MODO_CLIENTE && (
+            <div className="gf-fila">
+              {coberturasRc}
+              {/* Total: el chip de prima lo muestra siempre; aquí, con qué opción de cada producto. */}
+              <div className="vm vm--total" {...entra(4)}>
+                <span className="min-w-0 flex-1">
+                  <span className="vm__tit">Prima total</span>
+                  <span className="vm__det">{cot.resultados.map((y) => `${y.k === 'p' ? 'Patronal' : 'Empresarial'}${y.opcion ? ` · Opción ${y.opcion}` : ''}`).join('  +  ')}</span>
+                </span>
+                <b className="tabular-nums"><CifraAnimada texto={sinErrores ? m(cot.total) : '—'} /></b>
+              </div>
+            </div>
+          )}
 
-      <StepActions continueLabel="Ver resumen" onContinue={() => {
+          <Hoja abierta={adicionalesAbierta} onCerrar={() => setAdicionalesAbierta(false)} titulo={`Coberturas adicionales · ${NOMBRES[r.k]}`}
+            descripcion="Las básicas van siempre; marca las adicionales que quieras incluir: la prima se recalcula al instante."
+            pie={<Button variant="primary" onClick={() => setAdicionalesAbierta(false)}>Listo</Button>}>
+            <p className="lm-ayuda !mt-0 mb-4"><strong>Coberturas básicas:</strong> {[...COBERTURAS_BASICAS, r.k === 'p' ? 'Gastos de entierro' : 'Secuelas o deformidades permanentes'].join(' · ')}.</p>
+            <p className="lm-sub mb-2">Coberturas adicionales</p>
+            <div className="grid gap-2">
+              {!ves
+                ? adicionales(r.k, prmRc).map((a, i) => (
+                    <Casilla key={a.nombre} checked={x.adicionales[i]} detalle={a.porEmpleado}
+                      onChange={(v) => setRcProducto(r.k, { adicionales: x.adicionales.map((y, j) => (j === i ? v : y)) })}>{a.nombre}</Casilla>
+                  ))
+                : opcionalesDe(r.k, prmRc).map((o, i, lista) => {
+                    const vacio = (rg: typeof o) => ({ seleccionada: false, tasa: String(rg[1]), limite: /m[eé]dic/i.test(rg[0]) ? '1000' : '650', grupo: '2000' });
+                    const op = x.opcionalesVes[i] ?? vacio(o);
+                    const cambiar = (c: Partial<typeof op>) => setRcProducto(r.k, {
+                      opcionalesVes: lista.map((oo, j) => (j === i ? { ...op, ...c } : x.opcionalesVes[j] ?? vacio(oo))),
+                    });
+                    const restringida = /Negligencia|Defensa Penal/i.test(o[0]);
+                    const medica = /m[eé]dic/i.test(o[0]);
+                    return (
+                      <div key={o[0]} className="space-y-2">
+                        <Casilla checked={op.seleccionada} onChange={(v) => cambiar({ seleccionada: v })} detalle={MODO_CLIENTE ? undefined : `Tasa ${o[1]} % – ${o[2]} %`}>{o[0]}</Casilla>
+                        {op.seleccionada && (
+                          <div className="grid grid-cols-2 gap-2 pl-2">
+                            {!MODO_CLIENTE && (
+                              <Field label="Tasa (%)">
+                                <Input type="number" step="any" value={r.k === 'e' ? String(o[1]) : op.tasa} readOnly={r.k === 'e'} onChange={(e) => cambiar({ tasa: e.target.value })} />
+                              </Field>
+                            )}
+                            {!restringida && (medica ? (
+                              <Field label="Límite por trabajador">
+                                <Select value={op.limite} onChange={(e) => cambiar({ limite: e.target.value })}>
+                                  <option value="1000">1.000</option><option value="1500">1.500</option><option value="2000">2.000</option><option value="tech">Mayor a 2.000 · Área técnica</option>
+                                </Select>
+                              </Field>
+                            ) : (
+                              <Field label="Límite por trabajador">
+                                <Input type="number" value={op.limite} onChange={(e) => cambiar({ limite: e.target.value })} />
+                              </Field>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+            </div>
+          </Hoja>
+        </>
+      )}
+
+      {/* Avisos y errores: en la última pantalla del paso. */}
+      {ultima && cot.avisos.map((a) => <Aviso key={a}>{a}</Aviso>)}
+      {ultima && intento && cot.erroresPorPaso.cotizacion.map((a) => <Aviso key={a} tono="error">{a}</Aviso>)}
+
+      <StepActions continueLabel={ultima ? 'Ver resumen' : 'Continuar'} onContinue={() => {
+        if (!ultima) return true;
         setIntento(true);
         if (cot.errores.length) { toast.error('Revisa la cotización', cot.errores[0]); return false; }
         return true;
       }} />
-    </div>
+    </>
   );
 }
+
 
 export function TotalRc({ total, detalle }: { total: string; detalle: string }) {
   return (
