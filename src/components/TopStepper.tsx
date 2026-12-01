@@ -52,6 +52,7 @@ export function TopStepper() {
           <ChevronRight size={22} strokeWidth={2.5} />
         </button>
       </div>
+      <p className="lm-paso-actual">Paso {step} de {steps.length} · {steps.find((x) => x.n === step)?.label}</p>
       <div className="lm-stepper__pista mt-4" aria-hidden="true">
         <div className="lm-stepper__relleno" style={{ width: `${Math.max(pct, 4)}%` }} />
       </div>

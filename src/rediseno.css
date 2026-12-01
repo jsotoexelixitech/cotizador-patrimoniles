@@ -49,7 +49,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible { outline: non
   background-image: linear-gradient(rgba(255,255,255,.06) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.06) 1px, transparent 1px);
   background-size: 44px 44px; mask-image: linear-gradient(180deg, #000, transparent 85%);
 }
-.lm-hero__iso { position: absolute; right: 6%; top: 18%; width: min(30vw, 380px); opacity: .1; filter: grayscale(1) brightness(3); z-index: -1; animation: lm-flota 14s ease-in-out infinite; pointer-events: none; }
+.lm-hero__iso { position: absolute; right: 6%; top: 18%; width: min(30vw, 380px); opacity: .2; filter: grayscale(1) invert(1); mix-blend-mode: screen; z-index: -1; animation: lm-flota 14s ease-in-out infinite; pointer-events: none; }
 @keyframes lm-flota { 0%, 100% { transform: translateY(0) rotate(0); } 50% { transform: translateY(14px) rotate(2.5deg); } }
 .lm-logo-chip { display: inline-flex; align-items: center; background: #fff; border-radius: 16px; padding: 8px 16px; box-shadow: 0 10px 30px -10px rgba(0,0,0,.45); transition: transform .35s var(--lm-ease); }
 .lm-logo-chip:hover { transform: translateY(-2px) scale(1.02); }
@@ -160,9 +160,9 @@ section table { border-collapse: separate; border-spacing: 0; }
 section table thead th { background: #F1F4FC; color: var(--lm-azul); font-weight: 700; font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; border-bottom: 1px solid var(--lm-linea); }
 section table tbody tr { transition: background .15s; }
 section table tbody tr:hover { background: #F7F9FF; }
-.lm-tabla-cot { width: 100%; min-width: 1000px; }
-.lm-tabla-cot th, .lm-tabla-cot td { padding: 14px 16px; text-align: left; vertical-align: middle; white-space: nowrap; font-size: .95rem; }
-.lm-tabla-cot td.lm-ancha { white-space: normal; min-width: 190px; }
+.lm-tabla-cot { width: 100%; min-width: 900px; }
+.lm-tabla-cot th, .lm-tabla-cot td { padding: 12px 9px; text-align: left; vertical-align: middle; white-space: nowrap; font-size: .88rem; }
+.lm-tabla-cot td.lm-ancha { white-space: normal; min-width: 120px; }
 .lm-tabla-cot tbody tr { cursor: pointer; }
 .lm-tabla-cot tbody td { border-top: 1px solid #EDF0F9; }
 .lm-tabla-cot tbody tr:hover { background: #F3F6FF; }
@@ -200,4 +200,15 @@ section table tbody tr:hover { background: #F7F9FF; }
   .lm-confeti { display: none; }
   .lm-opcion, .lm-btn, .lm-pill, .lm-step, .lm-stepper__relleno, .lm-btn--primary::after { transition: none !important; }
   .lm-opcion:hover, .lm-btn:hover { transform: none !important; }
+}
+
+/* Tablas de coberturas: ancho mínimo para que el nombre no se parta en móvil (el scroll queda dentro de la tabla). */
+.lm-seccion .overflow-x-auto > table.w-full { min-width: 560px; }
+.lm-seccion .overflow-x-auto.rounded-xl { border-radius: 16px; border-color: var(--lm-linea); }
+.lm-seccion td, .lm-seccion th { padding-block: .7rem; }
+.lm-paso-actual { display: none; }
+@media (max-width: 639px) {
+  .lm-paso-actual { display: block; text-align: center; margin-top: 12px; font-weight: 700; color: var(--lm-azul); font-size: .95rem; }
+  .lm-step__n, .lm-step__t { display: none !important; }
+  .lm-step { padding: 4px 0; min-height: 0; justify-content: center; }
 }
