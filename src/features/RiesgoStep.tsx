@@ -4,7 +4,11 @@ import { Aviso } from '../components/ui/Aviso';
 import { SectionCard } from '../components/ui/SectionCard';
 import { Field, Input, Select } from '../components/ui/FormField';
 import { StepActions } from '../components/ui/StepActions';
-import { importe, porcentaje } from '../tarifas/comun';
+import * as RadioGroup from '@radix-ui/react-radio-group';
+import { motion } from 'motion/react';
+import { Segmented } from '../components/ui/Segmented';
+import { Monto } from '../components/ui/Monto';
+import { porcentaje } from '../tarifas/comun';
 import { AVISO_MESA_TECNICA, INDOLE_OTRA, tasaPromedio } from '../tarifas/rcg';
 import { useParametrosStore } from '../store/parametrosStore';
 import { actividadesDeClase, tasaMedia, type BaseNomina, type MonedaRc } from '../tarifas/rcp-rce';
@@ -83,14 +87,27 @@ export function CamposClaseRcg({ errorIndole }: { errorIndole?: string }) {
   const clase = prm.clases[rcg.clase] ?? prm.clases[0];
   return (
     <>
-          <Field label="Clase de riesgo" full hint={MODO_CLIENTE ? undefined : `Rango de tasa: ${clase.min.toFixed(2)} % – ${clase.max.toFixed(2)} %`}>
-            <Select value={rcg.clase} onChange={(e) => {
-              const i = Number(e.target.value);
-              setRcg({ clase: i, tasa: String(tasaPromedio(prm.clases[i])) });
-            }}>
-              {prm.clases.map((c, i) => <option key={c.nombre} value={i}>{c.etiqueta}{MODO_CLIENTE ? '' : ` (${c.min.toFixed(2)} % – ${c.max.toFixed(2)} %)`}</option>)}
-            </Select>
-          </Field>
+          <div className="sm:col-span-2 min-w-0">
+            <p className="lm-etiqueta mb-2" id="clase-rcg">Clase de riesgo</p>
+            {/* Pocas clases: tarjetas de radio (flechas del teclado) en vez de un desplegable. */}
+            <RadioGroup.Root className="rd" aria-labelledby="clase-rcg" value={String(prm.clases[rcg.clase] ? rcg.clase : 0)}
+              onValueChange={(v) => { const i = Number(v); setRcg({ clase: i, tasa: String(tasaPromedio(prm.clases[i])) }); }}>
+              {prm.clases.map((c, i) => (
+                <RadioGroup.Item key={c.nombre} value={String(i)} className="rd__it">
+                  <span className="rd__p" aria-hidden="true">
+                    <RadioGroup.Indicator forceMount asChild>
+                      <motion.i initial={false} animate={{ scale: rcg.clase === i ? 1 : 0 }} transition={{ type: 'spring', stiffness: 600, damping: 28 }} />
+                    </RadioGroup.Indicator>
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-[0.95rem] text-[#0B1235] leading-snug">{c.etiqueta}</span>
+                    {!MODO_CLIENTE && <span className="block text-[0.82rem] text-slate-500 tabular-nums mt-0.5">Tasa {c.min.toFixed(2)} % – {c.max.toFixed(2)} %</span>}
+                  </span>
+                </RadioGroup.Item>
+              ))}
+            </RadioGroup.Root>
+            {!MODO_CLIENTE && <p className="lm-ayuda mt-2">Rango de tasa: {clase.min.toFixed(2)} % – {clase.max.toFixed(2)} %</p>}
+          </div>
           <Field label="Índole específica" full error={errorIndole}
             hint={rcg.indole === INDOLE_OTRA ? 'Describe claramente la actividad abajo. Sujeto a revisión de suscripción.' : 'Selección sujeta a revisión de suscripción.'}>
             <Select value={rcg.indole} onChange={(e) => setRcg({ indole: e.target.value })}>
@@ -120,8 +137,8 @@ function RiesgoRcg() {
 
   return (
     <div className="space-y-5">
-      <SectionCard title="Clase de riesgo" description={MODO_CLIENTE ? "Actividad del negocio a asegurar." : "Define el rango de tasa permitido."} Icon={Building2}>
-        <div className="grid sm:grid-cols-2 gap-4">
+      <SectionCard title="Actividad del negocio" description={MODO_CLIENTE ? "Actividad del negocio a asegurar." : "La clase define el rango de tasa permitido."} Icon={Building2}>
+        <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
           <CamposClaseRcg errorIndole={err('indole')} />
           <Field label="Actividad específica" full error={err('actividadEspecifica')}>
             <Input value={rcg.actividadEspecifica} maxLength={180} onChange={(e) => setRcg({ actividadEspecifica: e.target.value })} placeholder="Ej. Venta de medicinas y artículos de cuidado personal" />
@@ -224,33 +241,30 @@ export function CamposNominaRc() {
   const simbolo = ves ? 'Bs' : rc.moneda;
   return (
     <>
-          <Field label="Moneda">
-            <Select value={rc.moneda} onChange={(e) => setRc({ moneda: e.target.value as MonedaRc })}>
-              <option value="USD">Dólares (USD)</option>
-              <option value="EUR">Euros (EUR)</option>
-              <option value="VES">Bolívares (Bs)</option>
-            </Select>
-          </Field>
+          <div className="min-w-0">
+            <p className="lm-etiqueta mb-2">Moneda</p>
+            <Segmented<MonedaRc> bloque etiqueta="Moneda" value={rc.moneda} onChange={(v) => setRc({ moneda: v })}
+              opciones={[{ valor: 'USD', etiqueta: 'Dólares (USD)' }, { valor: 'EUR', etiqueta: 'Euros (EUR)' }, { valor: 'VES', etiqueta: 'Bolívares (Bs)' }]} />
+          </div>
           {ves && (
             <Field label="Tasa BCV del día (1 USD = Bs)" hint="Tasa oficial publicada por el BCV.">
               <Input type="number" min={0} step="0.0001" value={rc.tasaBcv} onChange={(e) => setRc({ tasaBcv: e.target.value })} />
             </Field>
           )}
-          <Field label="Base">
-            <Select value={rc.base} onChange={(e) => setRc({ base: e.target.value as BaseNomina })}>
-              <option value="employee">Salario anual promedio por empleado</option>
-              <option value="total">Nómina anual total</option>
-            </Select>
-          </Field>
+          <div className="min-w-0 sm:col-span-2">
+            <p className="lm-etiqueta mb-2">Base</p>
+            <Segmented<BaseNomina> bloque etiqueta="Base" value={rc.base} onChange={(v) => setRc({ base: v })}
+              opciones={[{ valor: 'employee', etiqueta: 'Salario anual promedio por empleado' }, { valor: 'total', etiqueta: 'Nómina anual total' }]} />
+          </div>
           <Field label={`Monto anual (${simbolo})`} hint={ves ? 'Monto en bolívares.' : `Promedio por empleado mínimo ${simbolo} 1.800.`}>
             <Input type="number" min={0} step="0.01" value={rc.monto} onChange={(e) => setRc({ monto: e.target.value })} />
           </Field>
           <Field label="Cantidad de empleados">
             <Input type="number" min={1} step={1} value={rc.empleados} onChange={(e) => setRc({ empleados: e.target.value })} />
           </Field>
-          <div className="rounded-xl bg-indigo-50/60 border border-indigo-100 px-4 py-3 self-end">
-            <p className="text-[0.65rem] font-bold uppercase tracking-wider text-indigo-500">Nómina anual total</p>
-            <p className="font-display text-xl font-black gradient-text-indigo tabular-nums">{simbolo} {importe(cot.nomina)}</p>
+          <div className="rounded-xl bg-[#F1F3FA] border border-[#E3E6F0] px-4 py-3 self-end">
+            <p className="lm-sub">Nómina anual total</p>
+            <Monto valor={cot.nomina} moneda={simbolo} className="suma-viva !text-[1.5rem] block mt-1" />
           </div>
     </>
   );
@@ -263,13 +277,13 @@ function RiesgoRc() {
   return (
     <div className="space-y-5">
       <SectionCard title="Clasificación del riesgo" description="La clase común define la tasa patronal; la actividad, la empresarial." Icon={Building2}>
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
           <CamposClaseRc intento={intento} />
         </div>
       </SectionCard>
 
       <SectionCard title="Nómina" description="Base del cálculo de la prima y de los límites por trabajador." Icon={Users}>
-        <div className="grid sm:grid-cols-2 gap-4">
+        <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
           <CamposNominaRc />
         </div>
       </SectionCard>
