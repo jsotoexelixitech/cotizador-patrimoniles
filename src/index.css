@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Animaciones por clases para Tailwind v4 (animate-in, fade-in, slide-in-from-*, zoom-in-*). */
+@import "tw-animate-css";
 
 @theme {
   /* Manual La Mundial → tokens reutilizables en cualquier módulo React */
