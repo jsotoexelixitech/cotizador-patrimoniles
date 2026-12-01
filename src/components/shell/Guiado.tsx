@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowLeft, ArrowRight, Check, ChevronUp, Headset, Lightbulb, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronUp, Headset, Lightbulb, ListChecks, ShieldCheck } from 'lucide-react';
 import NumberFlow from '@number-flow/react';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { latir } from '../../anim/latir';
@@ -21,6 +21,7 @@ import { Hoja } from '../ui/Hoja';
 import { Monto } from '../ui/Monto';
 import { Raymundo, MostrarRaymundo } from './Raymundo';
 import { useRaymundoStore } from '../../store/raymundoStore';
+import { EscenaCotizacion, useEscritorio } from './EscenaCotizacion';
 import { PublicarResumen, textoPrima, type Resumen } from './resumen';
 import { useResumenStore } from '../../store/resumenStore';
 
@@ -48,8 +49,8 @@ function useMinis(resumen: Resumen): Record<number, string | null> {
   };
 }
 
-/** Recorrido (panel lateral): los cinco pasos con lo ya elegido; los validados se pueden tocar para volver. */
-function Recorrido({ resumen, pantalla }: { resumen: Resumen; pantalla: Pantalla }) {
+/** Recorrido (hoja que abre la franja de progreso): los cinco pasos con lo ya elegido; los validados se pueden tocar para volver. */
+function Recorrido({ resumen, alIr }: { resumen: Resumen; alIr?: () => void }) {
   const step = useWizardStore((s) => s.step);
   const goTo = useWizardStore((s) => s.goTo);
   const alcanzado = useWizardStore((s) => s.alcanzado);
@@ -68,7 +69,7 @@ function Recorrido({ resumen, pantalla }: { resumen: Resumen; pantalla: Pantalla
           return (
             <li key={n}>
               <button type="button" className="sv__paso" data-estado={estado} disabled={n > alcanzado} aria-current={n === step ? 'step' : undefined}
-                onClick={() => { goTo(n); window.scrollTo({ top: 0 }); }}>
+                onClick={() => { goTo(n); window.scrollTo({ top: 0 }); alIr?.(); }}>
                 <span className="sv__punto">
                   <AnimatePresence mode="popLayout" initial={false}>
                     <motion.span key={estado === 'hecho' ? 'ok' : 'n'} className="grid place-items-center"
@@ -86,17 +87,6 @@ function Recorrido({ resumen, pantalla }: { resumen: Resumen; pantalla: Pantalla
           );
         })}
       </ol>
-      {/* Raymundo habla en cada pantalla; en la vista técnica se puede ocultar y vuelve el consejo. */}
-      {!oculto && <Raymundo variante="lateral" />}
-      {oculto && <MostrarRaymundo />}
-      {oculto && <div className="gf-consejo" aria-live="polite">
-        <span className="gf-consejo__ico"><Lightbulb size={18} /></span>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.p key={pantalla.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8, transition: { duration: 0.12 } }} transition={{ duration: 0.36, delay: 0.12 }}>
-            {pantalla.consejo}
-          </motion.p>
-        </AnimatePresence>
-      </div>}
       <p className="gf-rec__nota gf-rec__nota--asesor"><Headset size={15} /><span>¿Dudas? Tu asesor de seguros de La Mundial te acompaña en cada paso.</span></p>
       <p className="gf-rec__nota"><ShieldCheck size={15} /><span>{personalizado ? 'Tarifa personalizada en este navegador' : `Tarifa oficial ${MODULE_META.brandName}`} · la cotización no constituye emisión de póliza</span></p>
     </nav>
@@ -225,6 +215,27 @@ function Progreso({ r }: { r: Resumen }) {
   );
 }
 
+/** Columna izquierda: la escena animada de lo cotizado y, solapándola, la burbuja grande de Raymundo (o su consejo si se ocultó). */
+function ColumnaIzquierda({ r, pantalla }: { r: Resumen; pantalla: Pantalla }) {
+  const oculto = useRaymundoStore((s) => s.oculto) && !MODO_CLIENTE;
+  const escritorio = useEscritorio();
+  return (
+    <aside className="gf__izq no-imprimir" data-sin-ray={oculto || undefined}>
+      <EscenaCotizacion r={r} pantalla={pantalla} />
+      {escritorio && !oculto && <Raymundo variante="escena" />}
+      {escritorio && oculto && (
+        <div className="gf-consejo" aria-live="polite">
+          <span className="gf-consejo__ico"><Lightbulb size={18} /></span>
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.p key={pantalla.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8, transition: { duration: 0.12 } }} transition={{ duration: 0.36, delay: 0.12 }}>{pantalla.consejo}</motion.p>
+          </AnimatePresence>
+        </div>
+      )}
+      {escritorio && oculto && <MostrarRaymundo />}
+    </aside>
+  );
+}
+
 /** Barra de navegación fija: Atrás y la acción principal de la pantalla (la misma función que registra StepActions). */
 function Navegacion() {
   const accion = useAccionPasoStore((s) => s.accion);
@@ -248,7 +259,7 @@ function Navegacion() {
 }
 
 /**
- * Flujo guiado: franja de progreso, recorrido lateral, una pantalla corta a la vez y navegación fija. Cada cambio de
+ * Flujo guiado: franja de progreso, escena con Raymundo a la izquierda, una pantalla corta a la vez y navegación fija. Cada cambio de
  * pantalla desliza en la dirección del avance (la que sale se va rápido; la que entra llega con sus bloques escalonados).
  * `pantallaDe` pinta la pantalla pedida: la que sale sigue pintando la suya mientras se va.
  */
@@ -259,12 +270,13 @@ export function Guiado({ pantallaDe }: { pantallaDe: (id: IdPantalla) => ReactNo
   const dir = indice >= anterior.current ? 1 : -1;
   useEffect(() => { anterior.current = indice; }, [indice]);
   const r = useResumenStore((x) => x.resumen);
+  const escritorio = useEscritorio();
   return (
         <div className="gf">
           <PublicarResumen />
           <Progreso r={r} />
           <div className="gf__cuerpo">
-            <aside className="gf__lado no-imprimir"><Recorrido resumen={r} pantalla={pantalla} /></aside>
+            <ColumnaIzquierda r={r} pantalla={pantalla} />
             <div className="gf__centro">
               <AnimatePresence mode="wait" custom={dir} initial={false}>
                 <motion.section key={pantalla.id} custom={dir} className="gf-esc" data-pantalla={pantalla.id}
@@ -285,7 +297,7 @@ export function Guiado({ pantallaDe }: { pantallaDe: (id: IdPantalla) => ReactNo
               </AnimatePresence>
             </div>
           </div>
-          <Raymundo variante="movil" />
+          {!escritorio && <Raymundo variante="movil" />}
           <Navegacion />
         </div>
   );
