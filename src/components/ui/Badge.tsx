@@ -11,9 +11,9 @@ export function Badge({
   className?: string;
 }) {
   const tones = {
-    indigo: 'text-indigo-700 bg-indigo-50 ring-indigo-200',
-    success: 'text-emerald-700 bg-emerald-50 ring-emerald-200',
-    warn: 'text-amber-700 bg-amber-50 ring-amber-200',
+    indigo: 'text-[#14267A] bg-[#E7ECFB] ring-[#C5D0F2]',
+    success: 'text-[#0A6040] bg-[#DDF5EA] ring-[#A9E2C8]',
+    warn: 'text-[#7A4A00] bg-[#FFF0D1] ring-[#F2D28D]',
   };
 
   return (
