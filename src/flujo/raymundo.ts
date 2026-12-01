@@ -12,7 +12,7 @@ export const MENSAJES: Record<IdPantalla, string> = {
   producto: '¡Hola! Soy Raymundo. Cuéntame de tu negocio y en pocos pasos tendrás tu cotización. Elige el seguro para empezar.',
   modo: 'Puedes cotizar la cobertura Patronal, la Empresarial o las dos juntas. Con las dos, haces un solo pago.',
   identidad: 'Dime a nombre de quién va la cotización: con el nombre y el RIF o la cédula es suficiente.',
-  contacto: 'Dime a qué correo te enviamos la cotización y dónde está el negocio. Cuídamos tus datos como si fueran nuestros.',
+  contacto: 'Dime a qué correo te enviamos la cotización y dónde está el negocio. Cuidamos tus datos como si fueran nuestros.',
   elabora: 'Estos datos saldrán impresos en el documento de la cotización.',
   fianza: '¿Tu cotización responde a un contrato o a una fianza? Si no, solo marca «No» y seguimos.',
   clase: 'Elige la categoría que mejor describa tu negocio. Si dudas, escoge la más parecida: en el siguiente paso me das más detalle.',
