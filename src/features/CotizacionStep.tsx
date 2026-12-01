@@ -1,11 +1,14 @@
-import { useEffect, useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import * as Accordion from '@radix-ui/react-accordion';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
+import { latir } from '../anim/latir';
+import { prefiereMenosMovimiento } from '../components/carga/useReducedMotion';
 import { CargaCoberturas } from '../components/carga/CargaMarca';
 import { CifraAnimada } from '../components/carga/CifraAnimada';
 import { Calculator, Check, ChevronDown, Layers, ListChecks, Lock, RefreshCw, Scale, Shield, ShieldCheck, Stamp } from 'lucide-react';
 import { Casilla } from '../components/ui/Casilla';
 import { Monto } from '../components/ui/Monto';
+import { CheckTrazado } from '../components/ui/CheckTrazado';
 import { Segmented } from '../components/ui/Segmented';
 import { SectionCard } from '../components/ui/SectionCard';
 import { Field, Input, Select } from '../components/ui/FormField';
@@ -65,17 +68,29 @@ export function TarjetaOpcion({ titulo, activa, onClick, prima, valor, moneda, c
   /** Línea que se ve siempre; `children` es el detalle que despliega la opción elegida. */
   resumen?: ReactNode; etiqueta?: string; destacada?: boolean; disabled?: boolean;
 }) {
+  // Al recalcularse la prima (cambió la suma), la opción elegida late una vez; las cifras cuentan solas (NumberFlow).
+  const previo = useRef(valor);
+  const [latido, setLatido] = useState(0);
+  const cifra = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const cambio = previo.current != null && valor != null && previo.current !== valor;
+    previo.current = valor;
+    if (!cambio || !activa || prefiereMenosMovimiento()) return;
+    setLatido((n) => n + 1);
+    latir(cifra.current, 1.06);
+  }, [valor]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <motion.button layout type="button" onClick={onClick} disabled={disabled} aria-pressed={activa} data-activa={activa} className="cmp__op"
       transition={{ type: 'spring', stiffness: 360, damping: 34 }} whileTap={disabled ? undefined : { scale: 0.985 }}>
       {activa && <motion.span layoutId="cmp-fondo" className="cmp__fondo" transition={{ type: 'spring', stiffness: 360, damping: 34 }} />}
+      {activa && latido > 0 && <motion.span key={latido} className="cmp__latido" aria-hidden="true" initial={{ opacity: 0.6, scale: 1 }} animate={{ opacity: 0, scale: 1.05 }} transition={{ duration: 0.55, ease: 'easeOut' }} />}
       {destacada && <span className="cmp__cinta">Recomendada</span>}
       <motion.div layout="position" className="flex flex-col flex-1">
         <p className="cmp__nom">
           <span>{titulo}</span>
-          <span className="cmp__marca" aria-hidden="true">{activa && <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 600, damping: 26 }}><Check size={14} strokeWidth={3.2} /></motion.span>}</span>
+          <span className="cmp__marca" aria-hidden="true">{activa && <motion.span className="grid place-items-center" initial={{ scale: 0 }} animate={{ scale: 1 }} transition={{ type: 'spring', stiffness: 600, damping: 26 }}><CheckTrazado size={14} grosor={3.4} retraso={0.08} /></motion.span>}</span>
         </p>
-        <p className="cmp__prima">{valor != null && moneda ? <Monto valor={valor} moneda={moneda} /> : <CifraAnimada texto={prima} />}</p>
+        <p ref={cifra} className="cmp__prima">{valor != null && moneda ? <Monto valor={valor} moneda={moneda} /> : <CifraAnimada texto={prima} />}</p>
         {etiqueta && <p className="cmp__et">{etiqueta}</p>}
         {(resumen || children) && (
           <div className="cmp__det">
@@ -703,7 +718,7 @@ export function TablaCoberturas({ cot, elegida }: { cot: ReturnType<typeof useCo
             </Accordion.Trigger>
           </Accordion.Header>
           <Accordion.Content className="ac__cont">
-            <div className="overflow-x-auto">
+            <div className="ac__in overflow-x-auto">
               <table className="cb">
                 <thead>
                   <tr>

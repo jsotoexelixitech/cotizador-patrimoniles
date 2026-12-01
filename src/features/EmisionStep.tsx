@@ -21,6 +21,7 @@ import { usePlanesStore } from '../store/planesStore';
 import { RAMO_RCG, armarEmisionPlan, primasTarifaRcg } from '../tarifas/planes-rcg';
 import { Aviso } from '../components/ui/Aviso';
 import { BannerExito } from '../components/ui/BannerExito';
+import { BotonEstado } from '../components/ui/BotonEstado';
 import { TablaCoberturas, TotalRc } from './CotizacionStep';
 import { esPersonaNatural } from './TomadorStep';
 import { armarEmisionCoberturas } from '../tarifas/coberturas';
@@ -174,6 +175,8 @@ export function EmisionStep() {
   const vistaTecnica = useParametrosStore((p) => p.vistaTecnica);
   const vigenciaDias = useParametrosStore((p) => p.rcg.vigenciaDias);
   const [generando, setGenerando] = useState(false);
+  // Solo visual: el botón de descarga muestra un check un instante cuando el PDF salió bien.
+  const [descargada, setDescargada] = useState(false);
   const [correoAbierto, setCorreoAbierto] = useState(false);
   // Número provisional: se usa mientras Nexus guarda la cotización, o si Nexus falla (se sigue cotizando igual).
   const [provisional] = useState(() => `RCG-${new Date().getFullYear()}-P${String(Date.now()).slice(-6)}`);
@@ -338,6 +341,8 @@ export function EmisionStep() {
       const pdf = await generar();
       descargarPdf(pdf.bytes, pdf.nombre);
       toast.success('Cotización descargada', pdf.detalle);
+      setDescargada(true);
+      window.setTimeout(() => setDescargada(false), 1800);
     } catch (e) {
       toast.error('No se pudo generar el PDF', e instanceof Error ? e.message : String(e));
     } finally {
@@ -434,16 +439,16 @@ export function EmisionStep() {
 
       <StepActions continueLabel=""
         principal={rcg || planes || combo || esRc
-          ? { etiqueta: generando ? 'Generando PDF…' : 'Descargar cotización PDF', ocupada: generando, ejecutar: () => { void (rcg ? descargarRcg : combo ? descargarCombo : esRc ? descargarRc : descargarPlan)(); } }
+          ? { etiqueta: generando ? 'Generando PDF…' : 'Descargar cotización PDF', ocupada: generando, exito: descargada, ejecutar: () => { void (rcg ? descargarRcg : combo ? descargarCombo : esRc ? descargarRc : descargarPlan)(); } }
           : { etiqueta: 'Imprimir / guardar PDF', ejecutar: () => window.print() }}
         extra={(
         <>
           {rcg || planes || combo || esRc ? (
             <>
-              <Button variant="primary" size="lg" onClick={rcg ? descargarRcg : combo ? descargarCombo : esRc ? descargarRc : descargarPlan} disabled={generando}>
-                {generando ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} />}
+              <BotonEstado variant="primary" size="lg" onClick={rcg ? descargarRcg : combo ? descargarCombo : esRc ? descargarRc : descargarPlan}
+                estado={generando ? 'cargando' : descargada ? 'exito' : 'reposo'} icono={<Download size={15} />}>
                 {generando ? 'Generando PDF…' : 'Descargar cotización PDF'}
-              </Button>
+              </BotonEstado>
               {generando && <div className="w-full"><CargaMarca compacto mensaje="Generando el PDF de la cotización…" /></div>}
               {!SOLO_PASTORA && !MODO_CLIENTE && (
                 <Button variant="secondary" size="lg" onClick={() => setCorreoAbierto(true)} disabled={correoAbierto}>

@@ -7,7 +7,7 @@ export interface OpcionSegmento<T extends string> { valor: T; etiqueta: ReactNod
 
 /**
  * Control segmentado accesible (Radix ToggleGroup, flechas del teclado) para elegir entre pocas opciones. La pastilla
- * activa se desliza con layoutId. `chips` = variante de filtros (píldoras sueltas).
+ * activa se desliza con layoutId, también en `chips` (variante de filtros: píldoras sueltas).
  */
 export function Segmented<T extends string>({ value, onChange, opciones, etiqueta, bloque, chips, className }: {
   value: T | ''; onChange: (v: T) => void; opciones: OpcionSegmento<T>[]; etiqueta: string; bloque?: boolean; chips?: boolean; className?: string;
@@ -18,7 +18,7 @@ export function Segmented<T extends string>({ value, onChange, opciones, etiquet
       className={cn('sg', bloque && 'sg--bloque', chips && 'sg--chips', className)}>
       {opciones.map((o) => (
         <ToggleGroup.Item key={o.valor} value={o.valor} disabled={o.deshabilitada} title={o.titulo} className="sg__it">
-          {value === o.valor && !chips && <motion.span layoutId={`sg-${id}`} className="sg__pastilla" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
+          {value === o.valor && <motion.span layoutId={`sg-${id}`} className="sg__pastilla" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
           {o.etiqueta}
         </ToggleGroup.Item>
       ))}
