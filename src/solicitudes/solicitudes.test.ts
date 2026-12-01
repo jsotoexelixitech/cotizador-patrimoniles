@@ -10,6 +10,7 @@ import { cotizarRcg, PARAMETROS_RCG, tasaPromedio } from '../tarifas/rcg';
 import { actividadesDeClase, cotizarRc, opcionalesDe, PARAMETROS_RC, tasaMedia } from '../tarifas/rcp-rce';
 import { camposDe, controlesDe, documentoXml, llenarDocx, llenarXml } from './docx';
 import { adicionalesRc, solicitudesDeCotizacion } from './desdeEmision';
+import { cedulaRepresentanteValida, esJuridico, faltantesRepresentante, normalizarCedulaRepresentante, REPRESENTANTE_VACIO } from './representante';
 import { generarSolicitudPdf, type Posiciones } from './pdf';
 import { ARCHIVO_PLANTILLA, nombreArchivoSolicitud, rellenoSolicitud, type DatosSolicitud, type RamoSolicitud } from './solicitudes';
 
@@ -199,5 +200,77 @@ describe('solicitudes desde la cotización guardada', () => {
     expect(s).toHaveLength(1);
     expect(s[0]).toMatchObject({ cramo: 28, cnpoliza: '28-1-9', actividad: 'Farmacias · Venta de medicinas', coberturas: cot.coberturas.map((c) => c.nombre) });
     expect(solicitudesDeCotizacion({ datos, codigo: 'X', opcion: 'I', polizas: [], fecha: new Date() })).toEqual([]);
+  });
+});
+
+describe('representante legal del tomador jurídico', () => {
+  const rep = { nombre: 'María Gómez', cedula: 'v12345678' };
+  const llenar = (cramo: RamoSolicitud, d: DatosSolicitud) => documentoXml(llenarDocx(plantilla(cramo), rellenoSolicitud(documentoXml(plantilla(cramo)), d)));
+
+  it.each([28, 27, 37] as RamoSolicitud[])('J con representante (ramo %i): sección jurídica del tomador y declaración', (cramo) => {
+    const campos = camposDe(llenar(cramo, { ...ejemplo[cramo], representante: rep }));
+    const nombres = campos.filter((c) => /^Apellidos y Nombres del Representante Legal:$/.test(c.etiqueta));
+    const cedulas = campos.filter((c) => /^C\.I\. \/ Pasaporte:$/.test(c.etiqueta));
+    // Primera aparición = tomador; la segunda (propuesto asegurado) queda vacía.
+    expect(nombres[0].valor.trim()).toBe('María Gómez');
+    expect(cedulas[0].valor.trim()).toBe('V-12345678');
+    expect(nombres.slice(1).every((c) => !c.valor.trim())).toBe(true);
+    expect(cedulas.slice(1).every((c) => !c.valor.trim())).toBe(true);
+    // Declaración «Yo, ___, con C.I. N° ___»: el representante y su cédula, no la empresa.
+    const yo = campos.filter((c) => /Yo,$/.test(c.etiqueta));
+    expect(yo.length).toBeGreaterThan(0);
+    expect(yo.every((c) => c.valor.trim() === 'María Gómez')).toBe(true);
+    const ci = campos[campos.indexOf(yo[0]) + 2];
+    expect(ci.valor.trim()).toBe('V-12345678');
+    // Los datos de la empresa siguen en su sección.
+    expect(campos.find((c) => /Razón Social:$/.test(c.etiqueta))?.valor.trim()).toBe(ejemplo[cramo].tomador.nombre);
+    expect(campos.find((c) => /^C\.I\. \/ Pasaporte \/ R\.I\.F\.:$/.test(c.etiqueta))?.valor.trim()).toBe('J-123456789');
+  });
+
+  it('G con representante usa el mismo relleno; sin representante la declaración queda con el tomador (compatibilidad)', () => {
+    const g = camposDe(llenar(28, { ...ejemplo[28], tomador: { ...ejemplo[28].tomador, tipoDoc: 'G' }, representante: rep }));
+    expect(g.find((c) => /^Apellidos y Nombres del Representante Legal:$/.test(c.etiqueta))?.valor.trim()).toBe('María Gómez');
+    const sin = camposDe(llenar(28, ejemplo[28]));
+    expect(sin.find((c) => /^Apellidos y Nombres del Representante Legal:$/.test(c.etiqueta))?.valor.trim()).toBe('');
+    expect(sin.find((c) => /^Yo,$/.test(c.etiqueta))?.valor.trim()).toBe(ejemplo[28].tomador.nombre);
+  });
+
+  it('V con representante en los datos: no cambia nada (el relleno es idéntico)', () => {
+    const v: DatosSolicitud = { ...ejemplo[28], tomador: { ...ejemplo[28].tomador, tipoDoc: 'V', nombre: 'Pedro Rojas', documento: '9876543' } };
+    const xml0 = documentoXml(plantilla(28));
+    expect(rellenoSolicitud(xml0, { ...v, representante: rep })).toEqual(rellenoSolicitud(xml0, v));
+    const campos = camposDe(llenar(28, { ...v, representante: rep }));
+    expect(campos.find((c) => /^Yo,$/.test(c.etiqueta))?.valor.trim()).toBe('Pedro Rojas');
+    expect(campos.find((c) => /^Apellidos y Nombres del Representante Legal:$/.test(c.etiqueta))?.valor.trim()).toBe('');
+  });
+
+  it('PDF: el relleno con representante genera el documento', async () => {
+    if (!existsSync(ruta('solicitud-rcg.pdf'))) return;
+    const pos = JSON.parse(readFileSync(ruta('solicitud-rcg.posiciones.json'), 'utf8')) as Posiciones;
+    const xml0 = documentoXml(plantilla(28));
+    const r = rellenoSolicitud(xml0, { ...ejemplo[28], representante: rep });
+    const n = camposDe(xml0).findIndex((c) => /^Apellidos y Nombres del Representante Legal:$/.test(c.etiqueta));
+    expect(r.textos?.[n]).toBe('María Gómez');
+    expect(pos.campos[n]).toBeTruthy();
+  });
+
+});
+
+describe('validación del bloque representante legal', () => {
+  it('solo J y G lo exigen; V/E/P no piden nada', () => {
+    expect(esJuridico('J')).toBe(true);
+    expect(esJuridico('g')).toBe(true);
+    expect(['V', 'E', 'P'].some(esJuridico)).toBe(false);
+    expect(faltantesRepresentante('V', REPRESENTANTE_VACIO)).toEqual([]);
+    expect(faltantesRepresentante('J', REPRESENTANTE_VACIO)).toHaveLength(2);
+  });
+  it('nombre con nombre y apellido; cédula V/E con 6 a 9 dígitos', () => {
+    expect(faltantesRepresentante('J', { nombre: 'María Gómez', cedula: 'V-12345678' })).toEqual([]);
+    expect(faltantesRepresentante('G', { nombre: 'María', cedula: 'V-12345678' })).toHaveLength(1);
+    expect(faltantesRepresentante('J', { nombre: 'María Gómez', cedula: '12345678' })).toHaveLength(1);
+    expect(faltantesRepresentante('J', { nombre: 'María Gómez', cedula: 'V-12345' })).toHaveLength(1);
+    expect(faltantesRepresentante('J', { nombre: 'María Gómez', cedula: 'E1234567' })).toEqual([]);
+    expect(cedulaRepresentanteValida('V-1234567890')).toBe(false);
+    expect(normalizarCedulaRepresentante('v 12345678')).toBe('V-12345678');
   });
 });
