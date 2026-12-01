@@ -1,4 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Copy } from 'lucide-react';
+import { motion } from 'motion/react';
+import { Casilla } from '../components/ui/Casilla';
+import { Requisitos } from '../components/ui/Requisitos';
+import { esJuridico } from '../solicitudes/representante';
 import { CreditCard, Download, ExternalLink, FileCheck2, FileText, Loader2, Lock, Mail, Printer, RotateCcw, Send, ShieldCheck, Stamp, User } from 'lucide-react';
 import { documentosRcg, documentosRcgSis2000, urlDocumento, type DocumentoRcg } from '../pdf/condicionadosRcg';
 import { useParametrosStore } from '../store/parametrosStore';
@@ -47,9 +52,9 @@ type SolicitudEmision = Omit<Parameters<typeof solicitudDeAsistente>[1], 'cnpoli
 
 function Dato({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div>
-      <p className="text-[0.65rem] font-bold uppercase tracking-wider text-slate-400">{label}</p>
-      <p className="text-sm text-slate-800 font-medium mt-0.5 break-words">{children || '—'}</p>
+    <div className="lm-dato">
+      <p className="lm-dato__t">{label}</p>
+      <p className="lm-dato__v">{children || '—'}</p>
     </div>
   );
 }
@@ -348,8 +353,41 @@ export function EmisionStep() {
 
   return (
     <div className="space-y-5">
+      {/* Código oficial: con él el cliente trae la cotización, elige opción y paga; el canal la manda a pagar. */}
+      {(guardando || codigo) && (
+        <motion.div className="tk" initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }}>
+          <div className="tk__izq">
+            <p className="lm-sobre">Código de cotización</p>
+            {guardando || !codigo ? <div className="mt-3"><CargaMarca compacto mensaje="Guardando la cotización…" /></div> : (
+              <>
+                <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <motion.span className="tk__cod" initial={{ opacity: 0, x: -8 }} animate={{ opacity: 1, x: 0 }}>{codigo}</motion.span>
+                  <button type="button" className="lm-enlace text-[0.88rem]" onClick={() => { void navigator.clipboard.writeText(codigo).then(() => toast.success('Código copiado', codigo)); }}>
+                    <Copy size={15} /> Copiar
+                  </button>
+                </p>
+                <p className="lm-ayuda mt-2">
+                  {MODO_CLIENTE
+                    ? 'Guárdalo: con este código puedes volver durante 15 días, elegir una de las opciones y pagar en línea.'
+                    : 'Guardada en Exélixi Nexus. El cliente puede traerla con este código durante 15 días y pagar en línea.'}
+                </p>
+              </>
+            )}
+          </div>
+          {codigo && !guardando && (rcg || esRc) && (
+            <div className="tk__der">
+              <p className="lm-sub">Siguiente paso</p>
+              <Button variant="primary" size="lg" onClick={() => { abrirConsulta(codigo); window.scrollTo({ top: 0 }); }}>
+                <CreditCard size={16} /> {MODO_CLIENTE ? 'Elegir opción y pagar' : 'Mandar a pagar'}
+              </Button>
+              <p className="lm-ayuda">La póliza se emite al confirmarse el pago.</p>
+            </div>
+          )}
+        </motion.div>
+      )}
+
       <SectionCard title="Tomador / asegurado" Icon={User} statusLabel="Cotización" statusTone="success">
-        <div className="grid sm:grid-cols-3 gap-4">
+        <div className="grid sm:grid-cols-2 gap-x-6 gap-y-5">
           <Dato label="Nombre o razón social">{c.asegurado}</Dato>
           <Dato label="RIF">{rifCompleto(c)}</Dato>
           <Dato label="Correo">{c.correo}</Dato>
@@ -377,21 +415,9 @@ export function EmisionStep() {
         : import.meta.env.VITE_RC_EMITIR === '1' && (rcg ? <EmitirRcg numero={numero} /> : <EmitirRcpRce numero={numero} />))}
 
       {/* Código oficial de Nexus: con él el cliente trae la cotización, elige opción y paga; el canal la manda a pagar. */}
-      {guardando && <CargaMarca compacto mensaje="Guardando la cotización…" />}
-      {codigo && (
-        <SectionCard title={`Código de cotización: ${codigo}`} Icon={CreditCard} statusLabel="Guardada" statusTone="success"
-          description={MODO_CLIENTE
-            ? 'Guárdalo: con este código puedes volver durante 15 días, elegir una de las opciones y pagar en línea.'
-            : 'Guardada en Exélixi Nexus. El cliente puede traerla con este código durante 15 días y pagar en línea.'}>
-          {(rcg || esRc) && (
-            <Button variant={MODO_CLIENTE ? 'primary' : 'secondary'} size="lg" onClick={() => { abrirConsulta(codigo); window.scrollTo({ top: 0 }); }}>
-              <CreditCard size={15} /> {MODO_CLIENTE ? 'Elegir opción y pagar' : 'Mandar a pagar'}
-            </Button>
-          )}
-        </SectionCard>
-      )}
+
       {huella && !guardando && !codigo && guardada.error && (
-        <Aviso>No se pudo guardar la cotización en Exélixi Nexus ({guardada.error}) Sigue con el número provisional <strong>{provisional}</strong>: se puede descargar y enviar, pero no traer por código ni pagar en línea.</Aviso>
+        <Aviso>No se pudo guardar la cotización{MODO_CLIENTE ? '' : ' en Exélixi Nexus'} ({guardada.error}) Sigue con el número provisional <strong>{provisional}</strong>: se puede descargar y enviar, pero no traer por código ni pagar en línea.</Aviso>
       )}
 
       <p className="text-[0.72rem] text-slate-500">
@@ -406,7 +432,11 @@ export function EmisionStep() {
           generar={generarPdf} onCerrar={() => setCorreoAbierto(false)} auto={MODO_CLIENTE} />
       )}
 
-      <StepActions continueLabel="" extra={(
+      <StepActions continueLabel=""
+        principal={rcg || planes || combo || esRc
+          ? { etiqueta: generando ? 'Generando PDF…' : 'Descargar cotización PDF', ocupada: generando, ejecutar: () => { void (rcg ? descargarRcg : combo ? descargarCombo : esRc ? descargarRc : descargarPlan)(); } }
+          : { etiqueta: 'Imprimir / guardar PDF', ejecutar: () => window.print() }}
+        extra={(
         <>
           {rcg || planes || combo || esRc ? (
             <>
@@ -480,7 +510,7 @@ function ResumenPlan() {
   return (
     <SectionCard title={`${plan.nombre} · Sis2000`} Icon={ShieldCheck} statusLabel={plan.cplan}
       description={esRcg ? `${rcg.indole} · ${rcg.actividadEspecifica} · tasa ${porcentaje(Number(rcg.tasa))}` : `${xramo} · ${rcg.actividadEspecifica}`}>
-      <div className="grid sm:grid-cols-4 gap-4 mb-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-5 mb-4">
         <Dato label="Suma asegurada">{usd(cobCot ? cobCot.cot.suma_asegurada : plan.suma)}</Dato>
         <Dato label={cobCot ? 'Prima por coberturas (se emite)' : 'Prima Sis2000 (se emite)'}>{usd(cobCot ? cobCot.cot.prima_total : plan.prima)}</Dato>
         {esRcg ? <Dato label="Prima tarifa RCG (referencia)">{tarifa ? usd(tarifa.prima) : '—'}</Dato> : <Dato label="Ramo">{xramo}</Dato>}
@@ -552,15 +582,10 @@ function EmitirPlan({ docs }: { docs: DocumentoRcg[] }) {
     <SectionCard title="Emitir en Sis2000 QA" description={cobCot ? 'Cobertura por cobertura (nest-api riesgos-generales/emision).' : 'Partner patrimonial de nest-api (el mismo de Emisión).'} Icon={habilitada ? FileCheck2 : Lock}
       statusLabel={habilitada ? 'Solo QA' : 'Deshabilitada'} statusTone="warning">
       <div className="space-y-3">
-        <label className="flex items-start gap-2 text-sm text-slate-700">
-          <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={pep} onChange={(e) => setPep(e.target.checked)} />
-          El tomador es persona políticamente expuesta (PEP).
-        </label>
+        <Casilla checked={pep} onChange={setPep}>El tomador es persona políticamente expuesta (PEP).</Casilla>
         <RepresentanteDelTomador />
-        <label className="flex items-start gap-2 text-sm text-slate-700">
-          <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
-          El tomador declara que la información es veraz y acepta los Términos y Condiciones.
-        </label>
+        <Casilla checked={acepta} onChange={setAcepta}>El tomador declara que la información es veraz y acepta los Términos y Condiciones.</Casilla>
+        <RequisitosEmision acepta={acepta} />
         {error && <Aviso tono="error">{error}</Aviso>}
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="primary" size="lg" disabled={!habilitada || !acepta || !plan || emitiendo || faltaRepresentante.length > 0} onClick={() => void emitirAhora()}
@@ -597,15 +622,21 @@ function PolizaEmitida({ emision, prima, docs = [], producto = 'Responsabilidad 
   );
   return (
     <>
-      <BannerExito titulo="Póliza emitida" detalle={`N.º ${emision.cnpoliza}`} />
+      <BannerExito titulo="Póliza emitida" detalle={producto} polizas={[{ etiqueta: 'N.º de póliza', numero: emision.cnpoliza }]}
+        acciones={emision.urlpoliza ? <a className="lm-btn lm-btn--primary" href={emision.urlpoliza} target="_blank" rel="noreferrer"><Download size={16} /> Ver y descargar la póliza</a> : undefined}
+        pasos={[
+          { titulo: 'Envía la póliza', texto: 'Mándala por correo al tomador con sus anexos, desde esta misma pantalla.' },
+          { titulo: 'Solicitud de Seguro', texto: 'Descárgala llena y hazla firmar por el tomador.' },
+          { titulo: 'Recibo', texto: 'Queda pendiente de cobro en Sis2000.' },
+        ]} />
       <SectionCard title="Póliza emitida en Sis2000 QA" Icon={FileCheck2} statusLabel="Emitida" statusTone="success">
-        <div className="grid sm:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-x-5 gap-y-5">
           <Dato label="N.º de póliza">{emision.cnpoliza}</Dato>
           <Dato label="Prima total">{prima}</Dato>
           <Dato label="N.º de recibo">{emision.cnrecibo}</Dato>
           <Dato label="Documento">
             {emision.urlpoliza
-              ? <a className="text-indigo-600 font-bold inline-flex items-center gap-1" href={emision.urlpoliza} target="_blank" rel="noreferrer">Ver póliza <ExternalLink size={12} /></a>
+              ? <a className="text-[#2E6DBF] font-semibold inline-flex items-center gap-1" href={emision.urlpoliza} target="_blank" rel="noreferrer">Ver póliza <ExternalLink size={12} /></a>
               : '—'}
           </Dato>
         </div>
@@ -823,10 +854,8 @@ function EmitirCombo({ numero, docs }: { numero: string; docs: DocumentoRcg[] })
           )}
         </div>
         <RepresentanteDelTomador />
-        <label className="flex items-start gap-2 text-sm text-slate-700">
-          <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
-          El tomador declara que la información es veraz y acepta los Términos y Condiciones.
-        </label>
+        <Casilla checked={acepta} onChange={setAcepta}>El tomador declara que la información es veraz y acepta los Términos y Condiciones.</Casilla>
+        <RequisitosEmision acepta={acepta} />
         {error && <Aviso tono="error">{error}</Aviso>}
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="primary" size="lg" disabled={!habilitada || !acepta || faltan.length > 0 || emitiendo} onClick={() => void emitirAhora()}
@@ -885,12 +914,12 @@ function ResumenRcg() {
       <SectionCard title="Responsabilidad Civil General" description={`${rcg.indole} · ${rcg.actividadEspecifica} · tasa ${porcentaje(Number(rcg.tasa))}`} Icon={ShieldCheck}>
         <div className="grid sm:grid-cols-3 gap-3 mb-4">
           {cot.alternativas.map((a) => (
-            <div key={a.opcion} className={`rounded-2xl border p-4 ${a.opcion === elegida?.opcion ? 'border-indigo-400 bg-indigo-50/60 ring-2 ring-indigo-200' : 'border-slate-200'}`}>
+            <div key={a.opcion} className={`rounded-2xl border-[1.5px] p-4 min-w-0 ${a.opcion === elegida?.opcion ? 'border-[#0F1A5A] bg-[#F7F9FF]' : 'border-[#E3E6F0]'}`}>
               <div className="flex items-center justify-between">
                 <p className="font-display font-bold text-slate-900">Opción {a.opcion}</p>
                 {a.opcion === elegida?.opcion && <Badge tone="indigo">Elegida</Badge>}
               </div>
-              <p className="font-display text-2xl font-black gradient-text-indigo tabular-nums mt-1">{m(a.prima)}</p>
+              <p className="font-display text-[1.4rem] font-bold text-[#0F1A5A] tabular-nums mt-1 whitespace-nowrap">{m(a.prima)}</p>
               <p className="text-[0.78rem] text-slate-500 mt-1">Límite: {m(a.limite)}</p>
               {vistaTecnica && a.descuentoPct != null && a.tasaInicial != null && a.tasaAplicada != null && (
                 <p className="text-[0.72rem] text-slate-500 mt-1">Descuento {porcentaje(a.descuentoPct)}: tasa {porcentaje(a.tasaInicial)} → {porcentaje(Number(a.tasaAplicada.toFixed(5)))}</p>
@@ -898,7 +927,7 @@ function ResumenRcg() {
             </div>
           ))}
         </div>
-        <TablaCoberturas cot={cot} />
+        <TablaCoberturas cot={cot} elegida={elegida?.opcion} />
         <p className="text-[0.72rem] text-slate-500 mt-3"><strong>Deducible:</strong> {cot.deducible}</p>
         {cot.notaIgtf && <p className="text-[0.72rem] text-slate-500 mt-1">No incluye el 3 % del IGTF; tómelo en cuenta al pagar la prima.</p>}
       </SectionCard>
@@ -961,6 +990,20 @@ function ResumenRc() {
   );
 }
 
+
+/** Requisitos de la emisión directa: representante legal (tomador J/G) y aceptación. Solo muestra; la regla es la del botón. */
+function RequisitosEmision({ acepta }: { acepta: boolean }) {
+  const c = useCotizacionStore((x) => x.comun);
+  const juridico = esJuridico(c.tipoDoc);
+  return (
+    <div className="rounded-xl border border-[#E3E6F0] bg-[#F1F3FA] p-4">
+      <Requisitos titulo="Para emitir" items={[
+        ...(juridico ? [{ ok: faltantesRepresentante(c.tipoDoc, { nombre: c.representanteNombre, cedula: c.representanteCedula }).length === 0, texto: 'Representante legal: nombre y cédula' }] : []),
+        { ok: acepta, texto: 'Declaración de veracidad y Términos y Condiciones aceptados' },
+      ]} />
+    </div>
+  );
+}
 
 /** RCG (ramo 28): emite la opción elegida con su prima; plan contenedor sugerido PLANI / PLANII / PLAN3 si está vigente. */
 function EmitirRcg({ numero }: { numero: string }) {
@@ -1135,10 +1178,8 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
           )}
         </div>
         <RepresentanteDelTomador />
-        <label className="flex items-start gap-2 text-sm text-slate-700">
-          <input type="checkbox" className="mt-0.5 w-4 h-4 accent-indigo-600" checked={acepta} onChange={(e) => setAcepta(e.target.checked)} />
-          El tomador declara que la información es veraz y acepta los Términos y Condiciones.
-        </label>
+        <Casilla checked={acepta} onChange={setAcepta}>El tomador declara que la información es veraz y acepta los Términos y Condiciones.</Casilla>
+        <RequisitosEmision acepta={acepta} />
         {error && <Aviso tono="error">{error}</Aviso>}
         <div className="flex flex-wrap items-center gap-3">
           <Button variant="primary" size="lg" disabled={!habilitada || !acepta || faltan.length > 0 || emitiendo} onClick={() => void emitirAhora()}

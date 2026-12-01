@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import * as Tabs from '@radix-ui/react-tabs';
+import { motion } from 'motion/react';
 import {
   Banknote, Building2, Calculator, Download, FileText, Layers, ListChecks, Percent, Plus, RotateCcw, Scale, Search, ShieldAlert,
   Stamp, Trash2, Upload, Users,
@@ -158,17 +160,18 @@ export function ParametrosView() {
         description="Muestra la tasa y la prima de cada cobertura (perfiles técnicos). Apagada, el cliente solo ve la prima total, también en el resumen y en el PDF."
       />
 
-      <div className="flex flex-wrap gap-2">
-        {([['rcg', 'RC General'], ['rc', 'RC Patronal / Empresarial']] as const).map(([v, t]) => (
-          <button key={v} type="button" onClick={() => setPestana(v)}
-            className={cn('px-4 py-2 rounded-full text-sm font-bold border transition-all',
-              pestana === v ? 'bg-indigo-700 text-white border-indigo-700' : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300')}>
-            {t}
-          </button>
-        ))}
-      </div>
-
-      {pestana === 'rcg' ? <ParametrosRcgView /> : <ParametrosRcView />}
+      <Tabs.Root value={pestana} onValueChange={(v) => setPestana(v as 'rcg' | 'rc')}>
+        <Tabs.List className="sg" aria-label="Producto">
+          {([['rcg', 'RC General'], ['rc', 'RC Patronal / Empresarial']] as const).map(([v, t]) => (
+            <Tabs.Trigger key={v} value={v} className="sg__it">
+              {pestana === v && <motion.span layoutId="prm-pestana" className="sg__pastilla" transition={{ type: 'spring', stiffness: 520, damping: 40 }} />}
+              {t}
+            </Tabs.Trigger>
+          ))}
+        </Tabs.List>
+        <Tabs.Content value="rcg" className="mt-5 outline-none"><ParametrosRcgView /></Tabs.Content>
+        <Tabs.Content value="rc" className="mt-5 outline-none"><ParametrosRcView /></Tabs.Content>
+      </Tabs.Root>
     </div>
   );
 }
