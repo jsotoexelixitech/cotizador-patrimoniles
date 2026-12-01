@@ -20,7 +20,7 @@ export function SliderSuma({ valor, min, max, onChange, formato }: {
           // El último paso puede no caer exacto en el tope: al final del recorrido se deja el tope.
           onChange(String(v + step > max ? max : v));
         }}
-        className="w-full accent-indigo-600 cursor-pointer" />
+        className="w-full accent-[#0F1A5A] cursor-pointer h-2" />
       <div className="flex justify-between text-[0.65rem] text-slate-400 font-medium">
         <span>Mín. {formato(min)}</span>
         <span>Tope {formato(max)}</span>

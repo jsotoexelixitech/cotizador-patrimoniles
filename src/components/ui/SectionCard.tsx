@@ -1,6 +1,6 @@
 import type { ElementType, ReactNode } from 'react';
 
-/** Tarjeta de sección como en EmissionStep RCV. */
+/** Sección de formulario: cabecera con ícono de marca y acento degradado, cuerpo amplio. */
 export function SectionCard({
   title,
   description,
@@ -17,31 +17,21 @@ export function SectionCard({
   statusTone?: 'neutral' | 'warning' | 'success';
 }) {
   const toneClasses =
-    statusTone === 'warning'
-      ? 'bg-amber-50 text-amber-700 border-amber-200'
-      : statusTone === 'success'
-        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-        : 'bg-slate-100 text-slate-600 border-slate-200';
+    statusTone === 'warning' ? 'lm-chip--ambar' : statusTone === 'success' ? 'lm-chip--verde' : 'lm-chip--gris';
 
   return (
-    <section className="rounded-2xl border border-slate-200 bg-white overflow-hidden hover:border-slate-300 transition-colors">
-      <div className="flex items-start gap-3 p-4 sm:p-5 pb-4 border-b border-slate-100">
-        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-500 grid place-items-center flex-shrink-0 shadow-[0_4px_14px_rgba(15,26,90,0.3)]">
-          <Icon size={16} className="text-white" strokeWidth={2.2} />
+    <section className="lm-seccion">
+      <div className="lm-seccion__cab">
+        <div className="lm-icono">
+          <Icon size={20} strokeWidth={2.1} />
         </div>
         <div className="flex-1 min-w-0">
-          <h3 className="font-display font-bold text-slate-900 text-[0.95rem] leading-tight">{title}</h3>
-          {description && (
-            <p className="text-[0.78rem] text-slate-500 mt-1 leading-relaxed">{description}</p>
-          )}
+          <h3 className="lm-seccion__titulo">{title}</h3>
+          {description && <p className="text-[0.9rem] text-slate-500 mt-1 leading-relaxed">{description}</p>}
         </div>
-        {statusLabel && (
-          <span className={`inline-flex items-center px-2 py-1 rounded-md border text-[0.6rem] font-bold uppercase tracking-wider ${toneClasses}`}>
-            {statusLabel}
-          </span>
-        )}
+        {statusLabel && <span className={`lm-chip ${toneClasses}`}>{statusLabel}</span>}
       </div>
-      <div className="p-4 sm:p-5">{children}</div>
+      <div className="p-4 sm:p-6">{children}</div>
     </section>
   );
 }
