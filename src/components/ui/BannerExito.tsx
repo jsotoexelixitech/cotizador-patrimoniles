@@ -6,7 +6,9 @@ import { Coreo, useEspera } from '../../anim/Coreo';
  * acciones (ver / descargar) y próximos pasos. La celebración (≤ 2,5 s) es una línea de tiempo GSAP que se carga aparte;
  * al terminar todo queda quieto. Sin GSAP o con movimiento reducido, el contenido se muestra completo y sin animar.
  */
-export function BannerExito({ titulo, detalle, polizas = [], acciones, pasos = [] }: {
+export function BannerExito({ titulo, detalle, polizas = [], acciones, pasos = [], compacto }: {
+  /** Pantalla corta: sello, título y número en una sola franja (las acciones van aparte, en tarjetas grandes). */
+  compacto?: boolean;
   titulo: string; detalle?: string; polizas?: { etiqueta: string; numero: string }[]; acciones?: ReactNode; pasos?: { titulo: string; texto: string }[];
 }) {
   const raiz = useRef<HTMLDivElement>(null);
@@ -14,7 +16,7 @@ export function BannerExito({ titulo, detalle, polizas = [], acciones, pasos = [
   return (
     <div ref={raiz} className={espera ? 'no-imprimir coreo-espera' : 'no-imprimir'}>
       {!tarde && <Coreo tipo="exito" alcance={raiz} onListo={listo} />}
-      <div className="ex" role="status" data-c="tarjeta">
+      <div className={compacto ? 'ex ex--compacta' : 'ex'} role="status" data-c="tarjeta">
         {/* El confeti lo crea y lo retira la coreografía; aquí solo está su caja. */}
         <div className="lm-confeti no-imprimir" aria-hidden="true" />
         <svg className="ex__sello" viewBox="0 0 84 84" fill="none" aria-hidden="true">
@@ -23,8 +25,10 @@ export function BannerExito({ titulo, detalle, polizas = [], acciones, pasos = [
           <circle className="ex__aro" cx="42" cy="42" r="38" stroke="#fff" strokeWidth="3" strokeLinecap="round" transform="rotate(-90 42 42)" />
           <path className="ex__check" d="M26 43.5l11 11 21-23" stroke="#fff" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
-        <h2 data-c="titulo">{titulo}</h2>
-        {detalle && <p className="ex__det" data-c="detalle">{detalle}</p>}
+        <div className="ex__txt">
+          <h2 data-c="titulo">{titulo}</h2>
+          {detalle && <p className="ex__det" data-c="detalle">{detalle}</p>}
+        </div>
         {polizas.length > 0 && (
           <div className="ex__pols">
             {polizas.map((p) => (
