@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CalendarClock, ChevronLeft, ChevronRight, Copy, ExternalLink, FileCheck2, FileText, Layers, Loader2, Plus, Search, X } from 'lucide-react';
 import { motion } from 'motion/react';
 import NumberFlow from '@number-flow/react';
@@ -11,6 +11,8 @@ import { Field, Input } from '../components/ui/FormField';
 import { Hoja } from '../components/ui/Hoja';
 import { Segmented } from '../components/ui/Segmented';
 import { IlustraVacio } from '../components/Ilustraciones';
+import { BotonEstado } from '../components/ui/BotonEstado';
+import { Coreo, useEspera } from '../anim/Coreo';
 import { useWizardStore } from '../store/wizardStore';
 import { toast } from '../store/toastStore';
 import { importe } from '../tarifas/comun';
@@ -33,14 +35,19 @@ const POR_PAGINA = 20;
 const TRES_DIAS = 3 * 24 * 60 * 60 * 1000;
 const polizasTxt = (f: CotizacionGuardada) => polizasDe(f.poliza).map((p) => p.cnpoliza).join(' · ') || '—';
 
-function Kpi({ titulo, valor, detalle, Icon, tono, i }: { titulo: string; valor: number; detalle: string; Icon: typeof Layers; tono?: 'alerta'; i: number }) {
+/**
+ * KPI: entra con la coreografía de la vista (GSAP + ScrollTrigger); al entrar, la cifra cuenta desde cero (NumberFlow) y
+ * la barra inferior se llena hasta su parte del total (CSS, solo transform).
+ */
+function Kpi({ titulo, valor, detalle, Icon, tono, parte, visto }: { titulo: string; valor: number; detalle: string; Icon: typeof Layers; tono?: 'alerta'; parte: number; visto: boolean }) {
   return (
-    <motion.div className="kpi" data-tono={tono && valor > 0 ? tono : undefined} initial={{ opacity: 0, y: 14 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06, duration: 0.45 }}>
+    <div className="kpi" data-c="kpi" data-tono={tono && valor > 0 ? tono : undefined}>
       <span className="kpi__marca" aria-hidden="true"><Icon size={18} /></span>
       <p className="kpi__t">{titulo}</p>
-      <p className="kpi__v"><NumberFlow value={valor} locales="es-VE" /></p>
+      <p className="kpi__v"><NumberFlow value={visto ? valor : 0} locales="es-VE" /></p>
       <p className="kpi__d">{detalle}</p>
-    </motion.div>
+      <span className="kpi__barra" aria-hidden="true"><i style={{ ['--parte' as string]: visto ? Math.max(0, Math.min(1, parte)) : 0 }} /></span>
+    </div>
   );
 }
 
@@ -131,6 +138,10 @@ export function CotizacionesView() {
   // Estado solo visual: página de la tabla y fila abierta en la hoja lateral.
   const [pagina, setPagina] = useState(0);
   const [ver, setVer] = useState<CotizacionGuardada | null>(null);
+  // Solo visual: entrada de los KPIs y check del botón «Copiar código».
+  const cajaKpis = useRef<HTMLDivElement>(null);
+  const [espera, listo] = useEspera();
+  const [copiado, setCopiado] = useState(false);
 
   const buscar = async (f = { codigo, q, desde, hasta }) => {
     setCargando(true);
@@ -167,11 +178,12 @@ export function CotizacionesView() {
 
   return (
     <div className="space-y-6">
-      <div className="kpis">
-        <Kpi i={0} titulo="En este resultado" valor={kpis.total} detalle={total >= 200 ? 'Las 200 más recientes' : 'Cotizaciones encontradas'} Icon={Layers} />
-        <Kpi i={1} titulo="Cotizadas" valor={kpis.cotizadas} detalle="Vigentes, sin pagar" Icon={FileText} />
-        <Kpi i={2} titulo="Emitidas" valor={kpis.emitidas} detalle="Con póliza" Icon={FileCheck2} />
-        <Kpi i={3} titulo="Vencen en 3 días o menos" valor={kpis.vencen} detalle="Sin pagar todavía" Icon={CalendarClock} tono="alerta" />
+      <div ref={cajaKpis} className={espera ? 'kpis coreo-espera' : 'kpis'}>
+        <Coreo tipo="kpis" alcance={cajaKpis} onListo={listo} />
+        <Kpi visto={!espera} parte={kpis.total ? 1 : 0} titulo="En este resultado" valor={kpis.total} detalle={total >= 200 ? 'Las 200 más recientes' : 'Cotizaciones encontradas'} Icon={Layers} />
+        <Kpi visto={!espera} parte={kpis.total ? kpis.cotizadas / kpis.total : 0} titulo="Cotizadas" valor={kpis.cotizadas} detalle="Vigentes, sin pagar" Icon={FileText} />
+        <Kpi visto={!espera} parte={kpis.total ? kpis.emitidas / kpis.total : 0} titulo="Emitidas" valor={kpis.emitidas} detalle="Con póliza" Icon={FileCheck2} />
+        <Kpi visto={!espera} parte={kpis.total ? kpis.vencen / kpis.total : 0} titulo="Vencen en 3 días o menos" valor={kpis.vencen} detalle="Sin pagar todavía" Icon={CalendarClock} tono="alerta" />
       </div>
 
       <section className="lm-panel p-5" aria-label="Filtros">
@@ -204,17 +216,17 @@ export function CotizacionesView() {
       {error && <Aviso tono="error">{error}</Aviso>}
 
       {!filas && cargando && (
-        <div className="lm-panel p-4 space-y-3" aria-hidden="true">{Array.from({ length: 8 }, (_, k) => <div key={k} className="esq h-11 rounded-lg" />)}</div>
+        <div className="lm-panel p-4 space-y-3 animate-in fade-in duration-300" aria-hidden="true">{Array.from({ length: 8 }, (_, k) => <div key={k} className="esq h-11 rounded-lg" />)}</div>
       )}
 
       {filas && (filas.length === 0 ? (
-        <div className="lm-panel vacio">
+        <div className="lm-panel vacio animate-in fade-in zoom-in-95 duration-300">
           <IlustraVacio />
           <h3>No hay cotizaciones con esos filtros</h3>
           <p>Prueba con otro estado, amplía las fechas o busca por una parte del código.</p>
         </div>
       ) : (
-        <div className="lm-panel overflow-hidden">
+        <div className="lm-panel overflow-hidden animate-in fade-in duration-300">
           {/* Escritorio: tabla con cabecera fija, columnas que no se parten y fila clicable (abre el detalle). */}
           <div className="hidden md:block tc-marco" id="tabla-cotizaciones">
             <table className="lm-tabla-cot">
@@ -224,7 +236,7 @@ export function CotizacionesView() {
               <tbody>
                 {visibles.map((f, i) => (
                   <motion.tr key={f.codigo} data-activa={ver?.codigo === f.codigo} onClick={() => setVer(f)}
-                    initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 14) * 0.02, duration: 0.3 }}>
+                    initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 14) * 0.028, duration: 0.34, ease: [0.22, 1, 0.36, 1] }}>
                     <td className="font-semibold tabular-nums text-[#0F1A5A]">{f.codigo}</td>
                     <td className="lm-trunca font-medium" title={f.tomador.nombre}>{f.tomador.nombre}</td>
                     <td className="tabular-nums">{f.tomador.documento ?? '—'}</td>
@@ -243,8 +255,9 @@ export function CotizacionesView() {
           </div>
           {/* Móvil: tarjetas apiladas. */}
           <div className="md:hidden grid gap-3 p-3">
-            {visibles.map((f) => (
-              <button key={f.codigo} type="button" className="lm-card-cot" onClick={() => setVer(f)}>
+            {visibles.map((f, i) => (
+              <motion.button key={f.codigo} type="button" className="lm-card-cot" onClick={() => setVer(f)}
+                initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: Math.min(i, 6) * 0.03, duration: 0.26 }} whileTap={{ scale: 0.985 }}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <span className="font-semibold tabular-nums text-[#0F1A5A] whitespace-nowrap text-[0.95rem]">{f.codigo}</span>
                   <ChipEstado estado={estadoVisible(f)} />
@@ -256,7 +269,7 @@ export function CotizacionesView() {
                   <div className="lm-dato"><dt>Creada</dt><dd className="tabular-nums">{fecha(f.creadaEn)}</dd></div>
                   <div className="lm-dato"><dt>Póliza</dt><dd className="tabular-nums">{polizasTxt(f)}</dd></div>
                 </dl>
-              </button>
+              </motion.button>
             ))}
           </div>
           <div className="pg">
@@ -278,7 +291,10 @@ export function CotizacionesView() {
         pie={ver && (
           <>
             <Button variant="primary" size="lg" className="flex-1" onClick={() => abrir(ver.codigo)}>Abrir cotización <ArrowRight size={16} /></Button>
-            <Button variant="secondary" size="lg" onClick={() => { void navigator.clipboard.writeText(ver.codigo).then(() => toast.success('Código copiado', ver.codigo)); }}><Copy size={16} /> Copiar código</Button>
+            <BotonEstado variant="secondary" size="lg" estado={copiado ? 'exito' : 'reposo'} icono={<Copy size={16} />}
+              onClick={() => { void navigator.clipboard.writeText(ver.codigo).then(() => { toast.success('Código copiado', ver.codigo); setCopiado(true); window.setTimeout(() => setCopiado(false), 1600); }); }}>
+              Copiar código
+            </BotonEstado>
           </>
         )}>
         {ver && <Detalle fila={ver} onAbrir={() => abrir(ver.codigo)} />}

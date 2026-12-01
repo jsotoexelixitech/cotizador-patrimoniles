@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CargaCoberturas, CargaMarca } from '../components/carga/CargaMarca';
 import { ArrowRight, BadgeCheck, CalendarClock, Check, CreditCard, FlaskConical, FolderSearch, Puzzle, RefreshCw, Search } from 'lucide-react';
 import { AnimatePresence, LayoutGroup, motion } from 'motion/react';
@@ -7,6 +7,7 @@ import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/FormField';
 import { Segmented } from '../components/ui/Segmented';
 import { IlustraRc, IlustraRcg } from '../components/Ilustraciones';
+import { Coreo, useEspera } from '../anim/Coreo';
 import { cn } from '../lib/utils';
 import { importe } from '../tarifas/comun';
 import { detalleRamo, filtrarRamos, RAMO_NO_EXISTE, ramoDeBusqueda, seleccionable, type RamoPatrimonial } from '../tarifas/ramos';
@@ -82,7 +83,11 @@ export function TraerPorCodigo({ boton = 'Traer cotización' }: { boton?: string
         <Button variant="secondary" size="lg" type="submit"><Search size={16} /> {boton}</Button>
       </div>
       <AnimatePresence initial={false}>
-        {error && <motion.p role="alert" className="lm-error mt-2" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}>{error}</motion.p>}
+        {error && (
+          <motion.div key="e" className="overflow-hidden" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} transition={{ duration: 0.24 }}>
+            <p role="alert" className="lm-error lm-error--entra pt-2">{error}</p>
+          </motion.div>
+        )}
       </AnimatePresence>
     </form>
   );
@@ -109,6 +114,13 @@ export function ProductoStep() {
   const ramo = ramos.find((r) => r.cramo === ramoSel);
   const elegido = PRODUCTOS.find((p) => p.id === producto);
 
+  // Entrada coreografiada (GSAP, chunk aparte): hasta que toma el control, los bloques marcados con data-c esperan ocultos.
+  const raiz = useRef<HTMLDivElement>(null);
+  const [espera, listo] = useEspera();
+  // Solo visual: la tarjeta recién elegida vuelve a trazar el check de su escudo.
+  const [pulso, setPulso] = useState<Producto | null>(null);
+  const elegir = (id: Producto) => { setProducto(id); setPulso(id); };
+
   const continuar = () => {
     if (!producto) { toast.warning('Selecciona un producto', 'Elige RC General, RC Patronal / Empresarial, los planes de Sis2000 o un combo de coberturas.'); return; }
     if (producto === 'planes' && !ramo) { toast.warning('Selecciona un ramo', 'Elige el ramo de Sis2000 que deseas cotizar.'); return; }
@@ -119,48 +131,46 @@ export function ProductoStep() {
   };
 
   return (
-    <div className="hero">
+    <div ref={raiz} className={cn('hero', espera && 'coreo-espera')}>
+      <Coreo tipo="portada" alcance={raiz} onListo={listo} />
       <div className="hero__in">
-        <motion.div initial="o" animate="v" variants={{ v: { transition: { staggerChildren: 0.07 } } }}>
-          {[
-            <p key="s" className="lm-sobre">Paso 1 de 5 · Responsabilidad Civil</p>,
-            <h1 key="h">Cotiza la protección de tu operación, <em>de principio a fin.</em></h1>,
-            <p key="b" className="hero__bajada">
-              {MODO_CLIENTE
-                ? 'Elige el seguro de Responsabilidad Civil que necesitas. En pocos pasos tendrás tu prima anual y un código para volver cuando quieras.'
-                : 'Tarifa oficial de La Mundial de Seguros: elige el producto, clasifica el riesgo y entrega la cotización lista para pagar en línea.'}
-            </p>,
-            <ul key="p" className="hero__puntos">
-              <li><BadgeCheck size={20} /><span>Hasta tres opciones de suma asegurada con su prima anual.</span></li>
-              <li><CalendarClock size={20} /><span>Código de cotización válido por 15 días continuos.</span></li>
-              <li><CreditCard size={20} /><span>Pago en línea: la póliza se emite al confirmarse el pago.</span></li>
-            </ul>,
-            <div key="c" className="cod">
-              <p className="font-semibold text-[#0B1235]">¿Ya tienes un código de cotización?</p>
-              <p className="lm-ayuda mt-0.5">Tráela para elegir la opción, pagar y recibir la póliza.</p>
-              <TraerPorCodigo />
-              {!MODO_CLIENTE && (
-                <button type="button" className="lm-enlace mt-3 text-[0.9rem]" onClick={() => { setVista('cotizaciones'); window.scrollTo({ top: 0 }); }}>
-                  <FolderSearch size={16} /> Buscar en todas las cotizaciones
-                </button>
-              )}
-            </div>,
-          ].map((el) => (
-            <motion.div key={el.key} variants={{ o: { opacity: 0, y: 18 }, v: { opacity: 1, y: 0, transition: { duration: 0.5, ease: [0.22, 1, 0.36, 1] } } }}>{el}</motion.div>
-          ))}
-        </motion.div>
+        <div>
+          <p data-c="sobre" className="lm-sobre">Paso 1 de 5 · Responsabilidad Civil</p>
+          <h1 data-c="titulo">Cotiza la protección de tu operación, <em>de principio a fin.</em></h1>
+          <p data-c="bajada" className="hero__bajada">
+            {MODO_CLIENTE
+              ? 'Elige el seguro de Responsabilidad Civil que necesitas. En pocos pasos tendrás tu prima anual y un código para volver cuando quieras.'
+              : 'Tarifa oficial de La Mundial de Seguros: elige el producto, clasifica el riesgo y entrega la cotización lista para pagar en línea.'}
+          </p>
+          <ul className="hero__puntos">
+            <li data-c="punto"><BadgeCheck size={20} /><span>Hasta tres opciones de suma asegurada con su prima anual.</span></li>
+            <li data-c="punto"><CalendarClock size={20} /><span>Código de cotización válido por 15 días continuos.</span></li>
+            <li data-c="punto"><CreditCard size={20} /><span>Pago en línea: la póliza se emite al confirmarse el pago.</span></li>
+          </ul>
+          <div data-c="cod" className="cod">
+            <p className="font-semibold text-[#0B1235]">¿Ya tienes un código de cotización?</p>
+            <p className="lm-ayuda mt-0.5">Tráela para elegir la opción, pagar y recibir la póliza.</p>
+            <TraerPorCodigo />
+            {!MODO_CLIENTE && (
+              <button type="button" className="lm-enlace mt-3 text-[0.9rem]" onClick={() => { setVista('cotizaciones'); window.scrollTo({ top: 0 }); }}>
+                <FolderSearch size={16} /> Buscar en todas las cotizaciones
+              </button>
+            )}
+          </div>
+        </div>
 
         <div>
-          <p className="lm-sub mb-4">¿Qué deseas cotizar?</p>
+          <p data-c="sub" className="lm-sub mb-4">¿Qué deseas cotizar?</p>
           <LayoutGroup>
             <div className="prod" role="radiogroup" aria-label="Producto a cotizar">
-              {PRODUCTOS_VISIBLES.map((p, i) => {
+              {PRODUCTOS_VISIBLES.map((p) => {
                 const activa = producto === p.id;
                 return (
-                  <motion.button key={p.id} type="button" role="radio" aria-checked={activa} data-activa={activa} className="prod__t"
-                    onClick={() => setProducto(p.id)}
-                    initial={{ opacity: 0, y: 28 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.12 + i * 0.09, duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-                    whileHover={{ y: -6 }} whileTap={{ scale: 0.985 }}>
+                  // El envoltorio es de la coreografía de entrada (GSAP); el botón, de la interacción (motion): no comparten transform.
+                  <div key={p.id} data-c="tarjeta" className="flex min-w-0">
+                  <motion.button type="button" role="radio" aria-checked={activa} data-activa={activa} data-pulso={pulso === p.id && activa} className="prod__t w-full"
+                    onClick={() => elegir(p.id)}
+                    whileHover={{ y: -6 }} whileTap={{ scale: 0.985 }} transition={{ type: 'spring', stiffness: 420, damping: 30 }}>
                     {activa && <motion.span layoutId="prod-aro" className="prod__aro" transition={{ type: 'spring', stiffness: 380, damping: 32 }} />}
                     <AnimatePresence>
                       {activa && (
@@ -180,6 +190,7 @@ export function ProductoStep() {
                       <div className="prod__pie"><span>{activa ? 'Seleccionado' : 'Elegir este producto'}</span><ArrowRight size={18} /></div>
                     </div>
                   </motion.button>
+                  </div>
                 );
               })}
             </div>
@@ -235,10 +246,17 @@ export function ProductoStep() {
 
           {producto === 'combo' && <div className="lm-panel p-5 mt-5"><RamoCombo /></div>}
 
+          <div data-c="sigue">
           <motion.div layout className="sigue">
+            {/* «Has elegido»: al elegir (o cambiar) el producto, el texto entra con resorte. */}
             <div className="min-w-0">
-              <p className="text-[0.78rem] font-bold uppercase tracking-[0.14em] text-[#BFC9F2]">{elegido ? 'Has elegido' : 'Para continuar'}</p>
-              <p className="font-display font-bold text-[1.1rem] leading-snug">{elegido ? elegido.nombre : 'Elige uno de los productos'}</p>
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.div key={elegido?.id ?? 'nada'} initial={{ opacity: 0, y: 16, scale: 0.96 }} animate={{ opacity: 1, y: 0, scale: 1 }} exit={{ opacity: 0, y: -10, transition: { duration: 0.12 } }}
+                  transition={{ type: 'spring', stiffness: 460, damping: 26 }} style={{ transformOrigin: '0 50%' }}>
+                  <p className="text-[0.78rem] font-bold uppercase tracking-[0.14em] text-[#BFC9F2]">{elegido ? 'Has elegido' : 'Para continuar'}</p>
+                  <p className="font-display font-bold text-[1.1rem] leading-snug">{elegido ? elegido.nombre : 'Elige uno de los productos'}</p>
+                </motion.div>
+              </AnimatePresence>
               <AnimatePresence initial={false}>
                 {producto === 'rc' && (
                   <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }} className="overflow-hidden">
@@ -249,6 +267,7 @@ export function ProductoStep() {
             </div>
             <Button variant="primary" size="lg" onClick={continuar}>Continuar <ArrowRight size={16} /></Button>
           </motion.div>
+          </div>
         </div>
       </div>
     </div>

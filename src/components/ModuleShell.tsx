@@ -1,4 +1,4 @@
-import { useRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowLeft, Calculator, FolderSearch, HelpCircle, Home, Settings2, ShieldCheck } from 'lucide-react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
@@ -6,6 +6,7 @@ import { Toaster } from './Toaster';
 import { Badge } from './ui/Badge';
 import { ConTip } from './ui/Tip';
 import { Asistente } from './shell/Asistente';
+import { Coreo } from '../anim/Coreo';
 import logo from '../assets/logo-la-mundial.png';
 import { SesionSso } from './SesionSso';
 import { MODULE_META, MODULE_STEPS } from '../config/module.config';
@@ -86,11 +87,26 @@ export function ModuleShell({ children }: { children: ReactNode }) {
   const dir = step >= anterior.current ? 1 : -1;
   anterior.current = step;
 
+  // El paso que sale se va rápido (no retrasa al que entra); el que entra llega con resorte y sus bloques, escalonados (CSS).
+  const cuerpoPaso = useRef<HTMLDivElement>(null);
+  // El escalonado de bloques solo vale al llegar al paso: lo que aparezca después (campos condicionales) no espera.
+  const [llegando, setLlegando] = useState(false);
+  useEffect(() => {
+    setLlegando(true);
+    const t = window.setTimeout(() => setLlegando(false), 750);
+    return () => window.clearTimeout(t);
+  }, [step]);
   const centro = (
     <AnimatePresence mode="wait" custom={dir} initial={false}>
-      <motion.div key={step} custom={dir}
-        variants={{ entra: (d: number) => ({ opacity: 0, x: 32 * d }), quieto: { opacity: 1, x: 0 }, sale: (d: number) => ({ opacity: 0, x: -24 * d }) }}
-        initial="entra" animate="quieto" exit="sale" transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}>
+      <motion.div key={step} ref={cuerpoPaso} custom={dir} className={llegando ? 'paso paso--llega' : 'paso'}
+        variants={{
+          entra: (d: number) => ({ opacity: 0, x: 44 * d }),
+          quieto: { opacity: 1, x: 0, transition: { x: { type: 'spring', stiffness: 300, damping: 32, mass: 0.9 }, opacity: { duration: 0.24 } } },
+          sale: (d: number) => ({ opacity: 0, x: -28 * d, transition: { duration: 0.14, ease: 'easeIn' } }),
+        }}
+        initial="entra" animate="quieto" exit="sale">
+        {/* Bloques y filas bajo el pliegue: se descubren al hacer scroll (GSAP ScrollTrigger, chunk aparte). */}
+        <Coreo tipo="revelado" alcance={cuerpoPaso} />
         <header className="ap-cab">
           <p className="lm-sobre">Paso {step} de {MODULE_STEPS.length}</p>
           <h1 className="lm-titulo">{paso.title}</h1>
