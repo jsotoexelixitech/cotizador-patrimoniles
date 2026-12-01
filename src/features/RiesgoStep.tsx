@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Building2, Search, Users } from 'lucide-react';
+import { Briefcase, Building2, Factory, GraduationCap, Hotel, Search, Store } from 'lucide-react';
 import { Aviso } from '../components/ui/Aviso';
-import { SectionCard } from '../components/ui/SectionCard';
 import { Field, Input, Select } from '../components/ui/FormField';
 import { StepActions } from '../components/ui/StepActions';
+import { Eleccion, Elecciones, entra } from '../components/ui/Eleccion';
+import { avanzarTrasElegir } from '../flujo/useFlujo';
+import type { IdPantalla } from '../flujo/pantallas';
 import * as RadioGroup from '@radix-ui/react-radio-group';
 import { motion } from 'motion/react';
 import { Segmented } from '../components/ui/Segmented';
@@ -15,15 +17,17 @@ import { actividadesDeClase, tasaMedia, type BaseNomina, type MonedaRc } from '.
 import { claseRc, useCotizacionRc, useCotizacionRcg, useCotizacionStore, useMesaTecnica } from '../store/cotizacionStore';
 import { usePlanesStore } from '../store/planesStore';
 import { MODO_CLIENTE } from '../config/modoCliente';
-import { RAMO_RCG } from '../tarifas/planes-rcg';
 import { toast } from '../store/toastStore';
 
-export function RiesgoStep() {
-  const producto = useCotizacionStore((s) => s.producto);
-  const ramoSel = useCotizacionStore((s) => s.ramoSel);
-  if (producto === 'combo' || (producto === 'planes' && ramoSel !== RAMO_RCG)) return <RiesgoPlan />;
-  return producto === 'rc' ? <RiesgoRc /> : <RiesgoRcg />;
+/** Paso «Riesgo» por pantallas: RCG (clase → actividad), RCP/RCE (clasificación → nómina) o la descripción del bien. */
+export function RiesgoStep({ pantalla }: { pantalla: IdPantalla }) {
+  if (pantalla === 'riesgo') return <RiesgoPlan />;
+  if (pantalla === 'clase-rc' || pantalla === 'nomina') return <RiesgoRc pantalla={pantalla} />;
+  return <RiesgoRcg pantalla={pantalla} />;
 }
+
+/** Ícono de cada clase del RCG, por su posición en Parámetros (decorativo; si hay más clases, el genérico). */
+const ICONOS_CLASE = [Briefcase, Store, Hotel, GraduationCap, Factory];
 
 /** Actividad restringida: ya no bloquea; se avisa aquí y en la cotización, y el resumen y el PDF lo indican. */
 export function AvisoMesaTecnica() {
@@ -51,8 +55,9 @@ function RiesgoPlan() {
   const error = intento && !rcg.actividadEspecifica.trim() ? 'Describe el bien o la actividad asegurada.' : undefined;
 
   return (
-    <div className="space-y-5">
-      <SectionCard title="Riesgo asegurado" description={xramo ? `Ramo ${xramo}` : cramo != null ? `Ramo ${cramo}` : undefined} Icon={Building2}>
+    <div className="gf-bloques">
+      <div {...entra(0)}>
+        {(xramo || cramo != null) && <p className="lm-sub mb-3">{xramo ? `Ramo ${xramo}` : `Ramo ${cramo}`}</p>}
         <Field label="Bien o actividad asegurada" full error={error}
           hint={combo ? 'Aparece en la cotización como bien o actividad asegurada.' : 'Va en la descripción del bien de la póliza (p. ej. nombre y matrícula de la embarcación, o el inmueble).'}>
           <Input value={rcg.actividadEspecifica} maxLength={250} onChange={(e) => setRcg({ actividadEspecifica: e.target.value })} placeholder="Ej. Apartamento 5-B, Residencias Los Palos Grandes" />
@@ -64,7 +69,7 @@ function RiesgoPlan() {
             </Field>
           </div>
         )}
-      </SectionCard>
+      </div>
 
       {mesaTecnica && <AvisoMesaTecnica />}
 
@@ -108,6 +113,18 @@ export function CamposClaseRcg({ errorIndole }: { errorIndole?: string }) {
             </RadioGroup.Root>
             {!MODO_CLIENTE && <p className="lm-ayuda mt-2">Rango de tasa: {clase.min.toFixed(2)} % – {clase.max.toFixed(2)} %</p>}
           </div>
+          <CampoIndoleRcg errorIndole={errorIndole} />
+    </>
+  );
+}
+
+/** Índole específica del RCG: las de la clase elegida, las de industrias y las restringidas (mismo store y reglas). */
+export function CampoIndoleRcg({ errorIndole }: { errorIndole?: string }) {
+  const prm = useParametrosStore((s) => s.rcg);
+  const rcg = useCotizacionStore((s) => s.rcg);
+  const setRcg = useCotizacionStore((s) => s.setRcg);
+  const clase = prm.clases[rcg.clase] ?? prm.clases[0];
+  return (
           <Field label="Índole específica" full error={errorIndole}
             hint={rcg.indole === INDOLE_OTRA ? 'Describe claramente la actividad abajo. Sujeto a revisión de suscripción.' : 'Selección sujeta a revisión de suscripción.'}>
             <Select value={rcg.indole} onChange={(e) => setRcg({ indole: e.target.value })}>
@@ -124,27 +141,44 @@ export function CamposClaseRcg({ errorIndole }: { errorIndole?: string }) {
               </optgroup>
             </Select>
           </Field>
-    </>
   );
 }
 
-function RiesgoRcg() {
+/** RCG en dos pantallas: la clase (tarjetas; al elegirla se sigue solo) y la índole con la actividad específica. */
+function RiesgoRcg({ pantalla }: { pantalla: IdPantalla }) {
+  const prm = useParametrosStore((s) => s.rcg);
   const rcg = useCotizacionStore((s) => s.rcg);
   const setRcg = useCotizacionStore((s) => s.setRcg);
   const cot = useCotizacionRcg();
   const [intento, setIntento] = useState(false);
   const err = (k: 'indole' | 'actividadEspecifica') => (intento || rcg[k] ? cot.errores[k] : undefined);
+  const elegida = prm.clases[rcg.clase] ? rcg.clase : 0;
+
+  if (pantalla === 'clase') {
+    return (
+      <div className="gf-bloques">
+        <Elecciones etiqueta="Clase de riesgo" columnas={2}>
+          {prm.clases.map((c, i) => (
+            <Eleccion key={c.nombre} i={i} Icon={ICONOS_CLASE[i] ?? Building2} titulo={c.etiqueta} activa={elegida === i}
+              detalle={MODO_CLIENTE ? undefined : <span className="tabular-nums">Tasa {c.min.toFixed(2)} % – {c.max.toFixed(2)} %</span>}
+              // Igual que antes: cambiar de clase propone su tasa promedio; volver a tocar la misma no la pisa.
+              onElegir={() => { if (i !== rcg.clase) setRcg({ clase: i, tasa: String(tasaPromedio(prm.clases[i])) }); avanzarTrasElegir('clase'); }} />
+          ))}
+        </Elecciones>
+        <StepActions />
+      </div>
+    );
+  }
 
   return (
-    <div className="space-y-5">
-      <SectionCard title="Actividad del negocio" description={MODO_CLIENTE ? "Actividad del negocio a asegurar." : "La clase define el rango de tasa permitido."} Icon={Building2}>
-        <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
-          <CamposClaseRcg errorIndole={err('indole')} />
-          <Field label="Actividad específica" full error={err('actividadEspecifica')}>
-            <Input value={rcg.actividadEspecifica} maxLength={180} onChange={(e) => setRcg({ actividadEspecifica: e.target.value })} placeholder="Ej. Venta de medicinas y artículos de cuidado personal" />
-          </Field>
-        </div>
-      </SectionCard>
+    <div className="gf-bloques">
+      <div className="gf-campos" {...entra(0)}>
+        <p className="sm:col-span-2 lm-ayuda !mt-0">Clase: <strong className="text-[#0F1A5A]">{(prm.clases[rcg.clase] ?? prm.clases[0]).etiqueta}</strong>{!MODO_CLIENTE && <> · rango de tasa {(prm.clases[rcg.clase] ?? prm.clases[0]).min.toFixed(2)} % – {(prm.clases[rcg.clase] ?? prm.clases[0]).max.toFixed(2)} %</>}</p>
+        <CampoIndoleRcg errorIndole={err('indole')} />
+        <Field label="Actividad específica" full error={err('actividadEspecifica')}>
+          <Input value={rcg.actividadEspecifica} maxLength={180} onChange={(e) => setRcg({ actividadEspecifica: e.target.value })} placeholder="Ej. Venta de medicinas y artículos de cuidado personal" />
+        </Field>
+      </div>
 
       {cot.restringida && <AvisoMesaTecnica />}
 
@@ -241,7 +275,7 @@ export function CamposNominaRc() {
   const simbolo = ves ? 'Bs' : rc.moneda;
   return (
     <>
-          <div className="min-w-0">
+          <div className="min-w-0 sm:col-span-2">
             <p className="lm-etiqueta mb-2">Moneda</p>
             <Segmented<MonedaRc> bloque etiqueta="Moneda" value={rc.moneda} onChange={(v) => setRc({ moneda: v })}
               opciones={[{ valor: 'USD', etiqueta: 'Dólares (USD)' }, { valor: 'EUR', etiqueta: 'Euros (EUR)' }, { valor: 'VES', etiqueta: 'Bolívares (Bs)' }]} />
@@ -262,37 +296,33 @@ export function CamposNominaRc() {
           <Field label="Cantidad de empleados">
             <Input type="number" min={1} step={1} value={rc.empleados} onChange={(e) => setRc({ empleados: e.target.value })} />
           </Field>
-          <div className="rounded-xl bg-[#F1F3FA] border border-[#E3E6F0] px-4 py-3 self-end">
+          <div className="sm:col-span-2 rounded-xl bg-[#F1F3FA] border border-[#E3E6F0] px-4 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
             <p className="lm-sub">Nómina anual total</p>
-            <Monto valor={cot.nomina} moneda={simbolo} className="suma-viva !text-[1.5rem] block mt-1" />
+            <Monto valor={cot.nomina} moneda={simbolo} className="suma-viva !text-[1.4rem]" />
           </div>
     </>
   );
 }
 
-function RiesgoRc() {
+/** RCP/RCE en dos pantallas: clasificación (índole, clase común y actividad) y nómina. */
+function RiesgoRc({ pantalla }: { pantalla: IdPantalla }) {
   const cot = useCotizacionRc();
   const [intento, setIntento] = useState(false);
+  // Mismos errores del motor (paso «riesgo»): la primera pantalla revisa los de la clasificación; la segunda, todos.
+  const deClase = (e: string) => /índole|Actividad del Riesgo/i.test(e);
+  const errores = pantalla === 'clase-rc' ? cot.erroresPorPaso.riesgo.filter(deClase) : cot.erroresPorPaso.riesgo;
 
   return (
-    <div className="space-y-5">
-      <SectionCard title="Clasificación del riesgo" description="La clase común define la tasa patronal; la actividad, la empresarial." Icon={Building2}>
-        <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
-          <CamposClaseRc intento={intento} />
-        </div>
-      </SectionCard>
+    <div className="gf-bloques">
+      <div className="gf-campos" {...entra(0)}>
+        {pantalla === 'clase-rc' ? <CamposClaseRc intento={intento} /> : <CamposNominaRc />}
+      </div>
 
-      <SectionCard title="Nómina" description="Base del cálculo de la prima y de los límites por trabajador." Icon={Users}>
-        <div className="grid sm:grid-cols-2 gap-x-5 gap-y-5">
-          <CamposNominaRc />
-        </div>
-      </SectionCard>
-
-      {intento && cot.erroresPorPaso.riesgo.map((x) => <Aviso key={x} tono="error">{x}</Aviso>)}
+      {intento && errores.map((x) => <Aviso key={x} tono="error">{x}</Aviso>)}
 
       <StepActions onContinue={() => {
         setIntento(true);
-        const e = cot.erroresPorPaso.riesgo[0];
+        const e = errores[0];
         if (e) { toast.error('Revisa el riesgo', e); return false; }
         return true;
       }} />
