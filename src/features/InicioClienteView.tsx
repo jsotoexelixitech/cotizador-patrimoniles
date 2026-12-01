@@ -41,8 +41,8 @@ export function InicioClienteView() {
           <motion.button type="button" onClick={cotizar} className="prod__t w-full !flex-row max-[719px]:!flex-col overflow-hidden" aria-label="Nueva cotización"
             whileHover={{ y: -5 }} whileTap={{ scale: 0.99 }} transition={{ type: 'spring', stiffness: 420, damping: 30 }}>
             <div className="grid grid-cols-2 min-[720px]:w-[46%] flex-none">
-              <div className="prod__arte !rounded-none !aspect-auto min-h-[200px]"><IlustraRcg /></div>
-              <div className="prod__arte !rounded-none !aspect-auto min-h-[200px]"><IlustraRc /></div>
+              <div className="prod__arte !rounded-none !aspect-auto min-h-[200px] flex items-center px-2 !bg-[linear-gradient(135deg,#EEF2FD,#DCE4F8)]"><IlustraRcg entera /></div>
+              <div className="prod__arte !rounded-none !aspect-auto min-h-[200px] flex items-center px-2 !bg-[linear-gradient(135deg,#EEF2FD,#DCE4F8)]"><IlustraRc entera /></div>
             </div>
             <div className="prod__cuerpo">
               <p className="lm-sub !text-[#2E6DBF]">Empieza aquí</p>
