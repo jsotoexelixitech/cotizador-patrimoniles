@@ -119,8 +119,8 @@ export function CotizacionesView() {
                   return (
                     <button key={f.codigo} type="button" className="lm-card-cot fila-entra" style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}
                       onClick={() => { abrirConsulta(f.codigo); window.scrollTo({ top: 0 }); }}>
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="font-bold tabular-nums text-[#0F1A5A] break-all">{f.codigo}</span>
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <span className="font-bold tabular-nums text-[#0F1A5A] whitespace-nowrap">{f.codigo}</span>
                         <ChipEstado estado={visible} />
                       </div>
                       <p className="mt-2 font-semibold text-[#091133]">{f.tomador.nombre}</p>
