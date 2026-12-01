@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { CargaCoberturas, CargaMarca } from '../components/carga/CargaMarca';
 import { Building2, Check, FlaskConical, HardHat, Layers, Loader2, Puzzle, RefreshCw, Search } from 'lucide-react';
 import { Aviso } from '../components/ui/Aviso';
 import { Button } from '../components/ui/Button';
@@ -125,7 +126,7 @@ export function ProductoStep() {
         {producto === 'planes' && (
           <div className="mt-4">
             <p className="text-[0.78rem] font-bold text-slate-600 tracking-wide mb-2">Ramo de Sis2000</p>
-            {cargandoRamos && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={14} className="animate-spin" /> Consultando los planes de Sis2000…</p>}
+            {cargandoRamos && <CargaMarca compacto mensaje="Consultando los ramos y planes disponibles…" />}
             {errorRamos && (
               <div className="space-y-3">
                 <Aviso tono="error">{errorRamos}</Aviso>
@@ -318,7 +319,7 @@ function RamoCombo() {
           <span className="text-[0.7rem] text-slate-500">Para emitir, Sis2000 necesita un plan vigente del ramo (como Condominio, que emite con su único plan y las coberturas elegidas).</span>
         </div>
       )}
-      {cargandoRamos && <p className="mt-3 flex items-center gap-2 text-sm text-slate-500"><Loader2 size={14} className="animate-spin" /> Consultando los ramos de Sis2000…</p>}
+      {cargandoRamos && <div className="mt-3"><CargaMarca compacto mensaje="Consultando los ramos disponibles…" /></div>}
       {errorRamos && (
         <div className="mt-3 space-y-3">
           <Aviso tono="error">{errorRamos}</Aviso>
@@ -364,7 +365,7 @@ function RamoCombo() {
       {ramoCombo != null && (
         <div className="mt-4">
           {(!catalogo || catalogo.cargando) && (
-            <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={14} className="animate-spin" /> Consultando las coberturas de {xramo}…</p>
+            <CargaCoberturas mensaje={`Consultando las coberturas de ${xramo}…`} />
           )}
           {catalogo?.error && (
             <div className="space-y-3">

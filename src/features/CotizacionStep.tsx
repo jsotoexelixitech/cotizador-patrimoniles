@@ -1,4 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { CargaCoberturas } from '../components/carga/CargaMarca';
+import { CifraAnimada } from '../components/carga/CifraAnimada';
 import { Calculator, Check, ListChecks, Loader2, RefreshCw, Scale, ShieldCheck, Stamp } from 'lucide-react';
 import { SectionCard } from '../components/ui/SectionCard';
 import { Field, Input, Select } from '../components/ui/FormField';
@@ -61,7 +63,7 @@ function TarjetaOpcion({ titulo, activa, onClick, prima, children, etiqueta }: {
           </span>
         )}
       </div>
-      <p className="font-display text-2xl font-black gradient-text-indigo tabular-nums">{prima}</p>
+      <p className="font-display text-2xl font-black gradient-text-indigo tabular-nums"><CifraAnimada texto={prima} /></p>
       {etiqueta && <p className="text-[0.65rem] font-bold uppercase tracking-wider text-slate-400 mt-1">{etiqueta}</p>}
       {children && <div className="text-[0.78rem] text-slate-500 mt-2 leading-relaxed space-y-0.5">{children}</div>}
     </button>
@@ -237,9 +239,9 @@ function CotizacionPlanes() {
 
       <SectionCard title={`Planes de ${ramo?.xramo ?? 'Sis2000'}`} description={`Ramo ${ramoSel ?? '—'} · suma y prima de cada plan según spCalculoRiesgoGeneral.`} Icon={ShieldCheck}
         statusLabel="Prueba" statusTone="warning">
-        {cargando && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={14} className="animate-spin" /> Cotizando en Sis2000…</p>}
+        {cargando && <CargaCoberturas variante="tarjetas" mensaje="Consultando los planes, sus coberturas y primas…" />}
         {!cargando && planes.length > 0 && (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3 entra-escalonado">
             {planes.map((p) => {
               const t = tarifa.find((x) => x.cplan === p.cplan);
               return (
@@ -326,7 +328,7 @@ function CoberturasElegibles() {
   const vistaTecnica = useParametrosStore((s) => s.vistaTecnica);
   const usd = (n: number) => `USD ${importe(n)}`;
 
-  if (cargandoTarifa) return <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={14} className="animate-spin" /> Cargando la tarifa por cobertura…</p>;
+  if (cargandoTarifa) return <CargaCoberturas mensaje="Consultando la tarifa de cada cobertura…" />;
   if (errorTarifa || !r) {
     return (
       <div className="space-y-3">
@@ -360,7 +362,7 @@ function CoberturasElegibles() {
               const err = marcada ? cot.errores[c.ccober] : undefined;
               const limites = topes(c.msumamin, c.msumamax);
               return (
-                <tr key={c.ccober} className={cn('border-t border-slate-100 align-top', !marcada && 'text-slate-400')}>
+                <tr key={c.ccober} className={cn('fila-entra border-t border-slate-100 align-top', !marcada && 'text-slate-400')}>
                   <td className="px-3 py-2">
                     <label className="flex items-center gap-2 cursor-pointer">
                       <input type="checkbox" className="w-4 h-4 accent-indigo-600" checked={marcada} disabled={c.obligatoria} onChange={(e) => alternar(c.ccober, e.target.checked)} />
@@ -416,7 +418,7 @@ function CotizacionCombo() {
             <Aviso tono="error">{error}</Aviso>
             <Button variant="secondary" size="sm" onClick={() => void cargarCatalogo(cramo)}><RefreshCw size={13} /> Reintentar</Button>
           </div>
-        ) : <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={14} className="animate-spin" /> Consultando las coberturas de {xramo}…</p>}
+        ) : <CargaCoberturas mensaje={`Consultando las coberturas de ${xramo}…`} />}
 
       <StepActions continueLabel="Ver resumen" onContinue={() => {
         setIntento(true);
@@ -495,7 +497,7 @@ function TablaCombo({ r, intento }: { r: NonNullable<ReturnType<typeof useCotiza
               const bloqueada = c.obligatoria || esBasicaOficial || (otraMon && !marcada);
               const tec = tecnico[c.ccober] ?? {};
               return (
-                <tr key={c.ccober} className={cn('border-t border-slate-100 align-top', !activa && 'text-slate-400', esBasicaOficial && 'bg-indigo-50/50')}>
+                <tr key={c.ccober} className={cn('fila-entra border-t border-slate-100 align-top', !activa && 'text-slate-400', esBasicaOficial && 'bg-indigo-50/50')}>
                   <td className="px-3 py-2">
                     <label className={cn('flex items-center gap-2 flex-wrap', bloqueada ? 'cursor-default' : 'cursor-pointer')}
                       title={sinTar ? 'Sin tarifa todavía: Técnico la carga en el «Tarificador (Configuración de tarifas)» y se aplica sola. Se puede cotizar; para emitir hace falta la tarifa.' : undefined}>
@@ -865,7 +867,7 @@ export function TotalRc({ total, detalle }: { total: string; detalle: string }) 
         <p className="text-[0.65rem] font-bold uppercase tracking-[0.18em] text-indigo-100">Prima total</p>
         <p className="text-[0.78rem] text-indigo-100/90">{detalle}</p>
       </div>
-      <p className="font-display text-3xl font-black tabular-nums">{total}</p>
+      <p className="font-display text-3xl font-black tabular-nums"><CifraAnimada texto={total} /></p>
     </div>
   );
 }

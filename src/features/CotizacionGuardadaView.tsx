@@ -29,6 +29,7 @@ import type { DatosSolicitud } from '../solicitudes/solicitudes';
 import { SolicitudesParaFirmar } from './SolicitudesFirma';
 import { RepresentanteLegalBloque } from './RepresentanteLegalBloque';
 import { esJuridico, faltantesRepresentante, REPRESENTANTE_VACIO, type RepresentanteLegal } from '../solicitudes/representante';
+import { CargaMarca } from '../components/carga/CargaMarca';
 
 const fecha = (v: string) => new Date(v).toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' });
 
@@ -217,7 +218,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
       </div>
     );
   }
-  if (!cot || !cot.datos) return <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={14} className="animate-spin" /> Buscando la cotización {codigo}…</p>;
+  if (!cot || !cot.datos) return <CargaMarca mensaje={`Buscando la cotización ${codigo}…`} />;
 
   const d: DatosCotizacion = cot.datos;
   const m = (n: number) => `${d.moneda} ${importe(n)}`;
@@ -390,7 +391,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
             ? <p className="text-sm text-slate-700">Tu asesor de seguros está emitiendo tu póliza.</p>
             : cot.error
               ? <Aviso>La emisión sin pago de la opción {cot.canal.opcion} no se completó{errorPago ? `: ${errorPago}` : '. Revisa el log de nexus-api y reintenta.'}</Aviso>
-              : <p className="flex items-center gap-2 text-sm text-slate-700"><Loader2 size={14} className="animate-spin" /> Emitiendo sin pago la opción {cot.canal.opcion}…</p>}
+              : <CargaMarca compacto mensaje={`Emitiendo sin pago la opción ${cot.canal.opcion}…`} />}
           {admin && polizas.length > 0 && (
             <ul className="mt-3 space-y-1 text-[0.8rem] text-slate-700">
               {polizas.map((p) => (
@@ -467,7 +468,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
                   </Button>
                 )}
                 {cot.estado === 'pendiente_pago' && (
-                  <p className="text-[0.78rem] text-slate-500 flex items-center gap-2"><Loader2 size={13} className="animate-spin" /> Esperando la confirmación del pago… Si ya pagaste, la póliza aparecerá aquí.</p>
+                  <CargaMarca compacto mensaje="Esperando la confirmación del pago… Si ya pagaste, la póliza aparecerá aquí." />
                 )}
               </div>
               {admin && checkout && urlPago && (
@@ -489,7 +490,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
         <SectionCard title="Pago recibido" Icon={CreditCard} statusLabel="Pagada" statusTone="success">
           {cot.error
             ? <Aviso>{admin ? 'El pago está confirmado pero la emisión falló: revisa el log de nexus-api y reintenta.' : cot.error}</Aviso>
-            : <p className="flex items-center gap-2 text-sm text-slate-700"><Loader2 size={14} className="animate-spin" /> Recibimos tu pago{cot.pago?.referencia ? ` (referencia ${cot.pago.referencia})` : ''}. Estamos emitiendo {aPagar.length > 1 ? 'las pólizas' : 'la póliza'}…</p>}
+            : <CargaMarca compacto mensaje={`Recibimos tu pago${cot.pago?.referencia ? ` (referencia ${cot.pago.referencia})` : ''}. Estamos emitiendo ${aPagar.length > 1 ? 'las pólizas' : 'la póliza'}…`} />}
           {/* Emisión a medias (RCP + RCE): lo que ya salió queda guardado y el reintento emite solo lo que falta. */}
           {polizas.length > 0 && (
             <ul className="mt-3 space-y-1 text-[0.8rem] text-slate-700">
@@ -540,7 +541,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
               </p>
             )}
             {!correoEnviado && esperaCorreo && (
-              <p className="mt-3 flex items-center gap-2 text-[0.8rem] text-slate-600"><Loader2 size={13} className="animate-spin" /> Enviando {varias ? 'las pólizas' : 'la póliza'} a {d.tomador.correo}…</p>
+              <div className="mt-3"><CargaMarca compacto mensaje={`Enviando ${varias ? 'las pólizas' : 'la póliza'} a ${d.tomador.correo}…`} /></div>
             )}
             {admin && !correoEnviado && cot.correoPoliza?.error && (
               <div className="mt-3"><Aviso tono="error">El correo automático de la póliza no salió: {cot.correoPoliza.error}</Aviso></div>
