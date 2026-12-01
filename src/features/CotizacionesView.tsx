@@ -140,7 +140,7 @@ export function CotizacionesView() {
   const [ver, setVer] = useState<CotizacionGuardada | null>(null);
   // Solo visual: entrada de los KPIs y check del botón «Copiar código».
   const cajaKpis = useRef<HTMLDivElement>(null);
-  const [espera, listo] = useEspera();
+  const [espera, listo, tarde] = useEspera();
   const [copiado, setCopiado] = useState(false);
 
   const buscar = async (f = { codigo, q, desde, hasta }) => {
@@ -179,7 +179,7 @@ export function CotizacionesView() {
   return (
     <div className="space-y-6">
       <div ref={cajaKpis} className={espera ? 'kpis coreo-espera' : 'kpis'}>
-        <Coreo tipo="kpis" alcance={cajaKpis} onListo={listo} />
+        {!tarde && <Coreo tipo="kpis" alcance={cajaKpis} onListo={listo} />}
         <Kpi visto={!espera} parte={kpis.total ? 1 : 0} titulo="En este resultado" valor={kpis.total} detalle={total >= 200 ? 'Las 200 más recientes' : 'Cotizaciones encontradas'} Icon={Layers} />
         <Kpi visto={!espera} parte={kpis.total ? kpis.cotizadas / kpis.total : 0} titulo="Cotizadas" valor={kpis.cotizadas} detalle="Vigentes, sin pagar" Icon={FileText} />
         <Kpi visto={!espera} parte={kpis.total ? kpis.emitidas / kpis.total : 0} titulo="Emitidas" valor={kpis.emitidas} detalle="Con póliza" Icon={FileCheck2} />

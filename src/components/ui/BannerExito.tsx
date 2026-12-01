@@ -10,10 +10,10 @@ export function BannerExito({ titulo, detalle, polizas = [], acciones, pasos = [
   titulo: string; detalle?: string; polizas?: { etiqueta: string; numero: string }[]; acciones?: ReactNode; pasos?: { titulo: string; texto: string }[];
 }) {
   const raiz = useRef<HTMLDivElement>(null);
-  const [espera, listo] = useEspera();
+  const [espera, listo, tarde] = useEspera();
   return (
     <div ref={raiz} className={espera ? 'no-imprimir coreo-espera' : 'no-imprimir'}>
-      <Coreo tipo="exito" alcance={raiz} onListo={listo} />
+      {!tarde && <Coreo tipo="exito" alcance={raiz} onListo={listo} />}
       <div className="ex" role="status" data-c="tarjeta">
         {/* El confeti lo crea y lo retira la coreografía; aquí solo está su caja. */}
         <div className="lm-confeti no-imprimir" aria-hidden="true" />
