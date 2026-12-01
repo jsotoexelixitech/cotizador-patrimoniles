@@ -19,6 +19,8 @@ import { Button } from '../ui/Button';
 import { CheckTrazado } from '../ui/CheckTrazado';
 import { Hoja } from '../ui/Hoja';
 import { Monto } from '../ui/Monto';
+import { Raymundo, MostrarRaymundo } from './Raymundo';
+import { useRaymundoStore } from '../../store/raymundoStore';
 import { PublicarResumen, textoPrima, type Resumen } from './resumen';
 import { useResumenStore } from '../../store/resumenStore';
 
@@ -53,6 +55,7 @@ function Recorrido({ resumen, pantalla }: { resumen: Resumen; pantalla: Pantalla
   const alcanzado = useWizardStore((s) => s.alcanzado);
   const personalizado = useParametrosStore((s) => esPersonalizado(s));
   const minis = useMinis(resumen);
+  const oculto = useRaymundoStore((s) => s.oculto) && !MODO_CLIENTE;
   return (
     <nav aria-label="Pasos de la cotización" className="gf-rec">
       <p className="gf-rec__sobre">Tu recorrido</p>
@@ -83,15 +86,17 @@ function Recorrido({ resumen, pantalla }: { resumen: Resumen; pantalla: Pantalla
           );
         })}
       </ol>
-      {/* Consejo de la pantalla: cambia con ella. */}
-      <div className="gf-consejo" aria-live="polite">
+      {/* Raymundo habla en cada pantalla; en la vista técnica se puede ocultar y vuelve el consejo. */}
+      {!oculto && <Raymundo variante="lateral" />}
+      {oculto && <MostrarRaymundo />}
+      {oculto && <div className="gf-consejo" aria-live="polite">
         <span className="gf-consejo__ico"><Lightbulb size={18} /></span>
         <AnimatePresence mode="wait" initial={false}>
           <motion.p key={pantalla.id} initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -8, transition: { duration: 0.12 } }} transition={{ duration: 0.36, delay: 0.12 }}>
             {pantalla.consejo}
           </motion.p>
         </AnimatePresence>
-      </div>
+      </div>}
       <p className="gf-rec__nota gf-rec__nota--asesor"><Headset size={15} /><span>¿Dudas? Tu asesor de seguros de La Mundial te acompaña en cada paso.</span></p>
       <p className="gf-rec__nota"><ShieldCheck size={15} /><span>{personalizado ? 'Tarifa personalizada en este navegador' : `Tarifa oficial ${MODULE_META.brandName}`} · la cotización no constituye emisión de póliza</span></p>
     </nav>
@@ -170,14 +175,31 @@ function ChipPrima({ r }: { r: Resumen }) {
   );
 }
 
+/**
+ * Coberturas de la opción o cotización en curso (las mismas que ya muestra el detalle de la prima). Al empezar, y en el
+ * RC General sin suma aún, es la cobertura básica (1); si no hay dato, null.
+ */
+export function coberturasIncluidas(r: Resumen, producto: 'rcg' | 'rc' | 'planes' | 'combo' | null): number | null {
+  if (r.coberturas.length) return r.coberturas.length;
+  return producto == null || producto === 'rcg' ? 1 : null;
+}
+
 /** Franja de progreso: «Paso X de N», nombre de la pantalla, un segmento por pantalla y la prima en vivo. */
 function Progreso({ r }: { r: Resumen }) {
   const { pantallas, indice, pantalla, puedeIr } = useFlujo();
+  const producto = useCotizacionStore((s) => s.producto);
+  const cobs = coberturasIncluidas(r, producto);
   return (
     <div className="gf-prog no-imprimir">
-      <div className="gf-prog__paso">
-        <small>Paso</small>
-        <b><NumberFlow value={indice + 1} /><i>/{pantallas.length}</i></b>
+      <div className="gf-prog__duo">
+        <div className="gf-prog__paso">
+          <small>Paso</small>
+          <b><NumberFlow value={indice + 1} /><i>/{pantallas.length}</i></b>
+        </div>
+        <div className="gf-prog__cob">
+          <small>Coberturas</small>
+          <b aria-label={cobs == null ? 'Coberturas: sin dato' : `Coberturas incluidas: ${cobs}`}>{cobs == null ? '—' : <NumberFlow value={cobs} />}</b>
+        </div>
       </div>
       <nav className="gf-prog__centro" aria-label="Progreso de la cotización">
         <p className="gf-prog__nombre" aria-live="polite">
@@ -263,6 +285,7 @@ export function Guiado({ pantallaDe }: { pantallaDe: (id: IdPantalla) => ReactNo
               </AnimatePresence>
             </div>
           </div>
+          <Raymundo variante="movil" />
           <Navegacion />
         </div>
   );
