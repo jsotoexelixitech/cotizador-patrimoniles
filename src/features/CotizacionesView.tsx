@@ -3,12 +3,12 @@ import { Eye, Loader2, Search } from 'lucide-react';
 import { buscarCotizaciones, textoEmitidaPor, type CotizacionGuardada, type FiltroCotizaciones } from '../api/cotizaciones';
 import { Aviso } from '../components/ui/Aviso';
 import { polizasDe } from '../cotizaciones/polizas';
-import { Badge } from '../components/ui/Badge';
+import { ChipEstado } from '../components/ui/ChipEstado';
 import { Button } from '../components/ui/Button';
 import { Field, Input, Select } from '../components/ui/FormField';
 import { SectionCard } from '../components/ui/SectionCard';
 import { useWizardStore } from '../store/wizardStore';
-import { ETIQUETA_ESTADO, estadoVisible } from './CotizacionGuardadaView';
+import { estadoVisible } from './CotizacionGuardadaView';
 
 const fecha = (v: string) => new Date(v).toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -51,7 +51,7 @@ export function CotizacionesView() {
   return (
     <div className="space-y-5">
       <SectionCard title="Buscar cotizaciones" description="El cliente puede traer y pagar su cotización durante 15 días; aquí queda todo el historial." Icon={Search}>
-        <form className="grid sm:grid-cols-3 gap-4" onSubmit={(e) => { e.preventDefault(); void buscar(); }}>
+        <form className="lm-filtros" onSubmit={(e) => { e.preventDefault(); void buscar(); }}>
           <Field label="Código de cotización" hint="Completo o una parte.">
             <Input value={codigo} maxLength={24} placeholder="RCG-2026-000123" className="uppercase" onChange={(e) => setCodigo(e.target.value.toUpperCase())} />
           </Field>
@@ -65,7 +65,7 @@ export function CotizacionesView() {
           </Field>
           <Field label="Creada desde"><Input type="date" value={desde} onChange={(e) => setDesde(e.target.value)} /></Field>
           <Field label="Creada hasta"><Input type="date" value={hasta} onChange={(e) => setHasta(e.target.value)} /></Field>
-          <div className="sm:pt-7">
+          <div>
             <Button variant="primary" size="lg" disabled={cargando} onClick={() => void buscar()}>
               {cargando ? <Loader2 size={15} className="animate-spin" /> : <Search size={15} />} Buscar
             </Button>
@@ -77,40 +77,66 @@ export function CotizacionesView() {
 
       {filas && (
         filas.length === 0
-          ? <p className="text-sm text-slate-500">No hay cotizaciones con esos filtros.</p>
+          ? <p className="text-base text-slate-500">No hay cotizaciones con esos filtros.</p>
           : (
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full text-[0.8rem]">
-                <thead className="bg-slate-50 text-slate-600">
-                  <tr>
-                    {['Código', 'Tomador', 'RIF / cédula', 'Creada', 'Emitida por', 'Vence', 'Estado', 'Póliza', ''].map((c) => <th key={c} className="text-left font-bold px-3 py-2 whitespace-nowrap">{c}</th>)}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filas.map((f) => {
-                    const visible = estadoVisible(f);
-                    return (
-                      <tr key={f.codigo} className="border-t border-slate-100">
-                        <td className="px-3 py-2 font-bold tabular-nums whitespace-nowrap">{f.codigo}</td>
-                        <td className="px-3 py-2">{f.tomador.nombre}</td>
-                        <td className="px-3 py-2 tabular-nums whitespace-nowrap">{f.tomador.documento ?? '—'}</td>
-                        <td className="px-3 py-2 tabular-nums whitespace-nowrap">{fecha(f.creadaEn)}</td>
-                        <td className="px-3 py-2">{textoEmitidaPor(f.emitidaPor) ?? '—'}</td>
-                        <td className="px-3 py-2 tabular-nums whitespace-nowrap">{fecha(f.expiraEn)}</td>
-                        <td className="px-3 py-2 whitespace-nowrap">
-                          <Badge tone={visible === 'emitida' || visible === 'pagada' ? 'success' : visible === 'cotizada' ? 'indigo' : 'warn'}>{ETIQUETA_ESTADO[visible]}</Badge>
-                        </td>
-                        <td className="px-3 py-2 tabular-nums whitespace-nowrap">{polizasDe(f.poliza).map((p) => p.cnpoliza).join(' · ') || '—'}</td>
-                        <td className="px-3 py-2 text-right">
-                          <Button variant="ghost" size="sm" onClick={() => { abrirConsulta(f.codigo); window.scrollTo({ top: 0 }); }}><Eye size={13} /> Ver</Button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-              {filas.length >= 200 && <p className="text-[0.72rem] text-slate-500 px-3 py-2">Se muestran las 200 más recientes: afina los filtros para ver otras.</p>}
-            </div>
+            <>
+              <p className="text-[0.9rem] text-slate-500 font-medium">{filas.length} {filas.length === 1 ? 'cotización' : 'cotizaciones'}</p>
+              {/* Escritorio: tabla ancha, columnas que no se parten y fila clicable. */}
+              <div className="hidden md:block overflow-x-auto lm-panel">
+                <table className="lm-tabla-cot">
+                  <thead>
+                    <tr>
+                      {['Código', 'Tomador', 'RIF / cédula', 'Creada', 'Emitida por', 'Vence', 'Estado', 'Póliza', ''].map((c) => <th key={c}>{c}</th>)}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filas.map((f, i) => {
+                      const visible = estadoVisible(f);
+                      const abrir = () => { abrirConsulta(f.codigo); window.scrollTo({ top: 0 }); };
+                      return (
+                        <tr key={f.codigo} className="fila-entra" style={{ animationDelay: `${Math.min(i, 12) * 25}ms` }} onClick={abrir}>
+                          <td className="font-bold tabular-nums text-[#0F1A5A]">{f.codigo}</td>
+                          <td className="lm-ancha font-medium">{f.tomador.nombre}</td>
+                          <td className="tabular-nums">{f.tomador.documento ?? '—'}</td>
+                          <td className="tabular-nums">{fecha(f.creadaEn)}</td>
+                          <td className="lm-ancha text-slate-500">{textoEmitidaPor(f.emitidaPor) ?? '—'}</td>
+                          <td className="tabular-nums">{fecha(f.expiraEn)}</td>
+                          <td><ChipEstado estado={visible} /></td>
+                          <td className="tabular-nums">{polizasDe(f.poliza).map((p) => p.cnpoliza).join(' · ') || '—'}</td>
+                          <td className="text-right">
+                            <Button variant="ghost" size="sm" onClick={(e) => { e.stopPropagation(); abrir(); }}><Eye size={15} /> Ver</Button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {/* Móvil: tarjetas apiladas. */}
+              <div className="md:hidden grid gap-3">
+                {filas.map((f, i) => {
+                  const visible = estadoVisible(f);
+                  return (
+                    <button key={f.codigo} type="button" className="lm-card-cot fila-entra" style={{ animationDelay: `${Math.min(i, 8) * 30}ms` }}
+                      onClick={() => { abrirConsulta(f.codigo); window.scrollTo({ top: 0 }); }}>
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="font-bold tabular-nums text-[#0F1A5A] break-all">{f.codigo}</span>
+                        <ChipEstado estado={visible} />
+                      </div>
+                      <p className="mt-2 font-semibold text-[#091133]">{f.tomador.nombre}</p>
+                      <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 text-[0.9rem] text-slate-500">
+                        <div><dt className="text-[0.8rem] uppercase tracking-wider">RIF / cédula</dt><dd className="text-[#3F4258] tabular-nums">{f.tomador.documento ?? '—'}</dd></div>
+                        <div><dt className="text-[0.8rem] uppercase tracking-wider">Vence</dt><dd className="text-[#3F4258] tabular-nums">{fecha(f.expiraEn)}</dd></div>
+                        <div><dt className="text-[0.8rem] uppercase tracking-wider">Creada</dt><dd className="text-[#3F4258] tabular-nums">{fecha(f.creadaEn)}</dd></div>
+                        <div><dt className="text-[0.8rem] uppercase tracking-wider">Póliza</dt><dd className="text-[#3F4258] tabular-nums break-all">{polizasDe(f.poliza).map((p) => p.cnpoliza).join(' · ') || '—'}</dd></div>
+                      </dl>
+                      <p className="mt-2 text-[0.85rem] text-slate-500">{textoEmitidaPor(f.emitidaPor) ?? ''}</p>
+                    </button>
+                  );
+                })}
+              </div>
+              {filas.length >= 200 && <p className="text-[0.9rem] text-slate-500 px-1">Se muestran las 200 más recientes: afina los filtros para ver otras.</p>}
+            </>
           )
       )}
     </div>
