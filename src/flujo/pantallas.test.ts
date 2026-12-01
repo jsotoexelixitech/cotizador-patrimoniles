@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { indiceDe, pantallasDe, posicionDe, type EstadoFlujo } from './pantallas';
+import { indiceDe, pantallasDe, posicionDe, type EstadoFlujo, type IdPantalla } from './pantallas';
+import { MENSAJES, MENSAJE_EXITO, MENSAJE_FALTA_DATO, MENSAJE_POR_CODIGO, REACCIONES, mensajeRaymundo, textoFalta, type ContextoRaymundo } from './raymundo';
 
 const base: EstadoFlujo = { producto: 'rcg', modo: 'both', moneda: 'USD', planRcg: false };
 const ids = (e: Partial<EstadoFlujo>, cliente = false) => pantallasDe({ ...base, ...e }, cliente).map((p) => p.id);
@@ -44,5 +45,29 @@ describe('flujo guiado: pantallas', () => {
     expect(ps[indiceDe(ps, 2, 99)].id).toBe('fianza');
     expect(posicionDe(ps, 3)).toEqual({ paso: 2, sub: 2 });
     expect(posicionDe(ps, 99)).toEqual({ paso: 5, sub: 0 });
+  });
+});
+
+describe('Raymundo: mensajes por pantalla', () => {
+  const ctx: ContextoRaymundo = { juridico: false, contrato: false, opcionRcg: 'I', opcionP: '', opcionE: '', modo: 'both', producto: 'rcg', plan: '', codigo: false };
+  const todas = [...new Set((['rcg', 'rc', 'planes', 'combo'] as const).flatMap((producto) => pantallasDe({ ...base, producto, planRcg: true }, false).map((p) => p.id)))];
+
+  it('cada pantalla del flujo tiene su mensaje', () => {
+    for (const id of todas) expect(MENSAJES[id], id).toBeTruthy();
+    for (const id of Object.keys(MENSAJES) as IdPantalla[]) expect(mensajeRaymundo(id, ctx).length, id).toBeGreaterThan(20);
+  });
+
+  it('nunca nombra sistemas internos ni dice «vendedor»', () => {
+    const textos = [...Object.values(MENSAJES), MENSAJE_EXITO, MENSAJE_POR_CODIGO, MENSAJE_FALTA_DATO, REACCIONES.fianzaSi, REACCIONES.juridico, REACCIONES.opcion('II'), REACCIONES.plan('X'), ...Object.values(REACCIONES.modo)];
+    for (const t of textos) expect(t).not.toMatch(/sis\s?2000|nexus|sysip|ex[eé]lixi|\bqa\b|vendedor/i);
+  });
+
+  it('reacciona a lo elegido y avisa del dato faltante', () => {
+    expect(mensajeRaymundo('identidad', { ...ctx, juridico: true })).toContain('representante legal');
+    expect(mensajeRaymundo('fianza', { ...ctx, contrato: true })).toBe(REACCIONES.fianzaSi);
+    expect(mensajeRaymundo('opcion', { ...ctx, opcionRcg: 'II' })).toContain('Opción II');
+    expect(mensajeRaymundo('resumen', { ...ctx, codigo: true })).toBe(MENSAJE_EXITO);
+    expect(textoFalta('Indica el tomador / asegurado.')).toBe('Casi listo: indica el tomador / asegurado.');
+    expect(textoFalta('Error en Sis2000')).toBe(MENSAJE_FALTA_DATO);
   });
 });
