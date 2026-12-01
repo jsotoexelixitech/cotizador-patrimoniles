@@ -166,3 +166,51 @@ body {
   section.surface-card { break-inside: auto !important; overflow: visible !important; }
   main { min-height: 0 !important; padding-top: 0 !important; }
 }
+
+/* ===== Animaciones de carga (identidad La Mundial) ===== */
+.esq {
+  background: linear-gradient(90deg, #ECEFF8 0%, #D2D8EE 50%, #ECEFF8 100%);
+  background-size: 200% 100%;
+  animation: esq-shimmer 1.4s ease-in-out infinite;
+}
+@keyframes esq-shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.esq-entrada { animation: fadeIn 0.4s ease both; }
+
+.carga-marca { display: flex; align-items: center; gap: 14px; padding: 12px 14px; border-radius: 16px; background: #ECEFF8; border: 1px solid #D2D8EE; }
+.carga-marca--compacta { padding: 8px 12px; gap: 10px; border-radius: 12px; }
+.carga-marca__cuerpo { flex: 1; min-width: 0; }
+.carga-marca__texto { font-size: 0.82rem; font-weight: 600; color: #0F1A5A; margin-bottom: 6px; }
+.carga-barra { height: 6px; border-radius: 999px; background: #D2D8EE; overflow: hidden; }
+.carga-barra__relleno {
+  height: 100%; border-radius: 999px; transition: width 0.4s ease-out;
+  background: linear-gradient(90deg, #0F1A5A, #2E6DBF 60%, #E84F51);
+  background-size: 200% 100%; animation: esq-shimmer 2s linear infinite;
+}
+.isotipo-carga .iso-b, .isotipo-carga .iso-esfera { transform-box: fill-box; transform-origin: center; }
+.isotipo-carga .iso-b { animation: iso-pulso 1.8s ease-in-out infinite; }
+.isotipo-carga .iso-b2 { animation-delay: 0.15s; }
+.isotipo-carga .iso-b3 { animation-delay: 0.3s; }
+.isotipo-carga .iso-esfera { animation: iso-esfera 1.8s ease-in-out infinite; }
+@keyframes iso-pulso { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+@keyframes iso-esfera { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+
+/* Entrada escalonada al llegar los datos */
+.entra-escalonado > * { animation: spring-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.entra-escalonado > *:nth-child(2) { animation-delay: 60ms; }
+.entra-escalonado > *:nth-child(3) { animation-delay: 120ms; }
+.entra-escalonado > *:nth-child(4) { animation-delay: 180ms; }
+.entra-escalonado > *:nth-child(5) { animation-delay: 240ms; }
+.entra-escalonado > *:nth-child(n+6) { animation-delay: 300ms; }
+.fila-entra { animation: fadeIn 0.4s ease both; }
+
+/* Éxito / error con color de marca */
+.estado-exito { animation: spring-in 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both; }
+.estado-error { animation: sacudir 0.4s ease both; }
+@keyframes sacudir { 0%, 100% { transform: translateX(0); } 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .esq, .esq-entrada, .carga-barra__relleno, .isotipo-carga *, .entra-escalonado > *, .fila-entra,
+  .estado-exito, .estado-error, .animate-spring-in, .animate-fade-in, .animate-slide-up, .animate-spin { animation: none !important; }
+  .carga-barra__relleno { transition: none; }
+}
+@media print { .carga-marca, .esq { display: none !important; } }
