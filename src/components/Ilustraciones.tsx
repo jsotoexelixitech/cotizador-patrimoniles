@@ -1,6 +1,8 @@
 /**
  * Ilustraciones propias (SVG plano, geometría del isotipo: rombos y esfera) en los colores del manual de marca.
  * Decorativas: van con aria-hidden; el texto de la tarjeta dice lo mismo.
+ * Las piezas llevan clases `il-*`: la entrada de la portada las coreografía con GSAP (toldo que baja, escudo que crece,
+ * check que se dibuja) y el CSS les da vida sutil al pasar el cursor o al elegir la tarjeta.
  */
 const AZUL = '#0F1A5A';
 const AZUL3 = '#2E6DBF';
@@ -27,28 +29,38 @@ export function IlustraRcg() {
   return (
     <svg viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <Fondo id="rcg" />
-      <circle cx="392" cy="62" r="24" fill="url(#rcg-s)" />
+      <circle className="il-sol" cx="392" cy="62" r="24" fill="url(#rcg-s)" />
       {/* edificios de fondo */}
-      <rect x="64" y="104" width="62" height="126" rx="6" fill="#C5D0F0" />
-      <rect x="338" y="124" width="74" height="106" rx="6" fill="#C5D0F0" />
-      {[0, 1, 2, 3].map((f) => [0, 1].map((c) => <rect key={`${f}${c}`} x={76 + c * 22} y={118 + f * 24} width="14" height="12" rx="2" fill="#fff" opacity=".8" />))}
-      {[0, 1, 2].map((f) => [0, 1, 2].map((c) => <rect key={`b${f}${c}`} x={349 + c * 19} y={138 + f * 24} width="12" height="12" rx="2" fill="#fff" opacity=".8" />))}
+      <g className="il-edif">
+        <rect x="64" y="104" width="62" height="126" rx="6" fill="#C5D0F0" />
+        {[0, 1, 2, 3].map((f) => [0, 1].map((c) => <rect key={`${f}${c}`} x={76 + c * 22} y={118 + f * 24} width="14" height="12" rx="2" fill="#fff" opacity=".8" />))}
+      </g>
+      <g className="il-edif">
+        <rect x="338" y="124" width="74" height="106" rx="6" fill="#C5D0F0" />
+        {[0, 1, 2].map((f) => [0, 1, 2].map((c) => <rect key={`b${f}${c}`} x={349 + c * 19} y={138 + f * 24} width="12" height="12" rx="2" fill="#fff" opacity=".8" />))}
+      </g>
       {/* local */}
-      <rect x="140" y="92" width="184" height="138" rx="10" fill={AZUL} />
-      <path d="M132 92h200l-14 36a10 10 0 0 1-9 6H155a10 10 0 0 1-9-6z" fill="url(#rcg-a)" />
-      {[0, 1, 2, 3, 4].map((i) => <path key={i} d={`M${150 + i * 36} 92h18l-4 42h-18z`} fill="#fff" opacity=".28" />)}
-      <rect x="158" y="150" width="62" height="52" rx="6" fill="#DCE4F8" />
-      <path d="M158 176h62M189 150v52" stroke={AZUL} strokeWidth="3" />
-      <rect x="244" y="150" width="56" height="80" rx="6" fill="#fff" />
-      <circle cx="289" cy="192" r="4" fill={ROJO} />
+      <g className="il-local">
+        <rect x="140" y="92" width="184" height="138" rx="10" fill={AZUL} />
+        <rect x="158" y="150" width="62" height="52" rx="6" fill="#DCE4F8" />
+        <path d="M158 176h62M189 150v52" stroke={AZUL} strokeWidth="3" />
+        <rect x="244" y="150" width="56" height="80" rx="6" fill="#fff" />
+        <circle cx="289" cy="192" r="4" fill={ROJO} />
+      </g>
+      <g className="il-toldo">
+        <path d="M132 92h200l-14 36a10 10 0 0 1-9 6H155a10 10 0 0 1-9-6z" fill="url(#rcg-a)" />
+        {[0, 1, 2, 3, 4].map((i) => <path key={i} d={`M${150 + i * 36} 92h18l-4 42h-18z`} fill="#fff" opacity=".28" />)}
+      </g>
       <rect x="40" y="228" width="400" height="6" rx="3" fill={AZUL} opacity=".2" />
       {/* escudo */}
-      <path d="M356 150l44 14v36c0 26-18 46-44 56-26-10-44-30-44-56v-36z" fill="#fff" stroke={AZUL} strokeWidth="5" strokeLinejoin="round" />
-      <path d="M337 204l14 14 26-30" fill="none" stroke={ROJO} strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+      <g className="il-escudo">
+        <path d="M356 150l44 14v36c0 26-18 46-44 56-26-10-44-30-44-56v-36z" fill="#fff" stroke={AZUL} strokeWidth="5" strokeLinejoin="round" />
+        <path className="il-check" d="M337 204l14 14 26-30" fill="none" stroke={ROJO} strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
       {/* terceros */}
-      <g fill={AZUL3}><circle cx="96" cy="196" r="10" /><path d="M78 232a18 18 0 0 1 36 0z" /></g>
-      <g fill={VIOLETA} opacity=".85"><circle cx="124" cy="204" r="8" /><path d="M110 232a14 14 0 0 1 28 0z" /></g>
-      <path d="M100 172c30-40 150-64 232-22" fill="none" stroke={AZUL} strokeWidth="2.5" strokeDasharray="2 9" strokeLinecap="round" opacity=".55" />
+      <g className="il-gente" fill={AZUL3}><circle cx="96" cy="196" r="10" /><path d="M78 232a18 18 0 0 1 36 0z" /></g>
+      <g className="il-gente" fill={VIOLETA} opacity=".85"><circle cx="124" cy="204" r="8" /><path d="M110 232a14 14 0 0 1 28 0z" /></g>
+      <path className="il-arco" d="M100 172c30-40 150-64 232-22" fill="none" stroke={AZUL} strokeWidth="2.5" strokeDasharray="2 9" strokeLinecap="round" opacity=".55" />
     </svg>
   );
 }
@@ -58,24 +70,28 @@ export function IlustraRc() {
   return (
     <svg viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
       <Fondo id="rc" />
-      <circle cx="88" cy="64" r="22" fill="url(#rc-s)" />
+      <circle className="il-sol" cx="88" cy="64" r="22" fill="url(#rc-s)" />
       {/* casco */}
-      <path d="M150 128a90 90 0 0 1 180 0v14H150z" fill="url(#rc-a)" />
-      <path d="M222 44h36a8 8 0 0 1 8 8v76h-52V52a8 8 0 0 1 8-8z" fill="#fff" opacity=".3" />
-      <rect x="130" y="136" width="220" height="20" rx="10" fill={AZUL} />
-      {/* equipo */}
-      <g>
-        <circle cx="170" cy="190" r="16" fill="#C5D0F0" /><path d="M140 250a30 30 0 0 1 60 0z" fill="#C5D0F0" />
-        <circle cx="310" cy="190" r="16" fill="#C5D0F0" /><path d="M280 250a30 30 0 0 1 60 0z" fill="#C5D0F0" />
-        <circle cx="240" cy="184" r="20" fill={AZUL} /><path d="M202 252a38 38 0 0 1 76 0z" fill={AZUL} />
+      <g className="il-casco">
+        <path d="M150 128a90 90 0 0 1 180 0v14H150z" fill="url(#rc-a)" />
+        <path d="M222 44h36a8 8 0 0 1 8 8v76h-52V52a8 8 0 0 1 8-8z" fill="#fff" opacity=".3" />
+        <rect x="130" y="136" width="220" height="20" rx="10" fill={AZUL} />
       </g>
+      {/* equipo */}
+      <g className="il-gente"><circle cx="170" cy="190" r="16" fill="#C5D0F0" /><path d="M140 250a30 30 0 0 1 60 0z" fill="#C5D0F0" /></g>
+      <g className="il-gente"><circle cx="310" cy="190" r="16" fill="#C5D0F0" /><path d="M280 250a30 30 0 0 1 60 0z" fill="#C5D0F0" /></g>
+      <g className="il-gente il-gente--frente"><circle cx="240" cy="184" r="20" fill={AZUL} /><path d="M202 252a38 38 0 0 1 76 0z" fill={AZUL} /></g>
       <rect x="40" y="248" width="400" height="6" rx="3" fill={AZUL} opacity=".2" />
       {/* escudo */}
-      <path d="M388 150l40 13v32c0 24-16 42-40 51-24-9-40-27-40-51v-32z" fill="#fff" stroke={AZUL} strokeWidth="5" strokeLinejoin="round" />
-      <path d="M371 199l12 12 23-27" fill="none" stroke={ROJO} strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+      <g className="il-escudo">
+        <path d="M388 150l40 13v32c0 24-16 42-40 51-24-9-40-27-40-51v-32z" fill="#fff" stroke={AZUL} strokeWidth="5" strokeLinejoin="round" />
+        <path className="il-check" d="M371 199l12 12 23-27" fill="none" stroke={ROJO} strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+      </g>
       {/* engrane */}
-      <g transform="translate(92 176)" fill="none" stroke={AZUL3} strokeWidth="6" strokeLinecap="round">
-        <circle r="14" /><path d="M0-24v-6M0 24v6M-24 0h-6M24 0h6M-17-17l-4-4M17 17l4 4M-17 17l-4 4M17-17l4-4" />
+      <g transform="translate(92 176)">
+        <g className="il-engrane" fill="none" stroke={AZUL3} strokeWidth="6" strokeLinecap="round">
+          <circle r="14" /><path d="M0-24v-6M0 24v6M-24 0h-6M24 0h6M-17-17l-4-4M17 17l4 4M-17 17l-4 4M17-17l4-4" />
+        </g>
       </g>
     </svg>
   );
