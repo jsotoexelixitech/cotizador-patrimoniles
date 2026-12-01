@@ -24,6 +24,8 @@ import { Badge } from '../components/ui/Badge';
 import { Button } from '../components/ui/Button';
 import { SectionCard } from '../components/ui/SectionCard';
 import { MODO_CLIENTE } from '../config/modoCliente';
+import { Raymundo } from '../components/shell/Raymundo';
+import { MENSAJE_POR_CODIGO } from '../flujo/raymundo';
 import { EnviarPolizaCorreo } from './EmisionStep';
 import { nombrePoliza, polizasDe, polizasDeOpcion, todasCobradas } from '../cotizaciones/polizas';
 import { estadoParaReabrir, huellaCotizacion, type DatosCotizacion, type Opcion } from '../cotizaciones/snapshot';
@@ -355,6 +357,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
 
   return (
     <div className="cg" data-emitida={emitidaLista || undefined}>
+      {MODO_CLIENTE && <Raymundo variante="inline" texto={MENSAJE_POR_CODIGO} />}
       <div className="tk cg__cab" {...entra(0)}>
         <div className="tk__izq">
           <div className="flex flex-wrap items-center gap-3"><p className="lm-sobre">Cotización</p><ChipEstado estado={visible} /></div>
