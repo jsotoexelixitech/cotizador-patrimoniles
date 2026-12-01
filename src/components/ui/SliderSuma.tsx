@@ -12,16 +12,17 @@ export function SliderSuma({ valor, min, max, onChange, formato }: {
   const step = [1, 2, 5, 10].map((f) => f * pot).find((s) => s >= bruto) ?? pot * 10;
   const n = Number(valor);
   const actual = Number.isFinite(n) && valor.trim() !== '' ? Math.min(Math.max(n, min), max) : min;
+  const pct = ((actual - min) / (max - min)) * 100;
   return (
-    <div className="mt-2">
+    <div className="mt-3">
       <input type="range" min={min} max={max} step={step} value={actual} aria-label="Suma asegurada"
         onChange={(e) => {
           const v = Number(e.target.value);
           // El último paso puede no caer exacto en el tope: al final del recorrido se deja el tope.
           onChange(String(v + step > max ? max : v));
         }}
-        className="w-full accent-[#0F1A5A] cursor-pointer h-2" />
-      <div className="flex justify-between text-[0.65rem] text-slate-400 font-medium">
+        className="sl" style={{ ['--p' as string]: `${pct}%` }} />
+      <div className="flex justify-between text-[0.8rem] text-slate-500 font-medium mt-2">
         <span>Mín. {formato(min)}</span>
         <span>Tope {formato(max)}</span>
       </div>
