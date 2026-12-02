@@ -132,8 +132,8 @@ export const emitirComoPendiente = (codigo: string, opcion: Opcion, anexos?: Ane
   pedir<CotizacionGuardada>(`/${encodeURIComponent(codigo)}/emitir-pendiente`, json('POST', { opcion, ...(anexos ? { anexos } : {}), ...cuerpoRepresentante(representante) }));
 
 /** Emisión hecha por el canal con recibo pendiente de cobro. */
-export const registrarEmisionPendiente = (codigo: string, opcion: Opcion | null, poliza: { cnpoliza: string; cnrecibo: string; urlpoliza: string }) =>
-  pedir<CotizacionGuardada>(`/${encodeURIComponent(codigo)}/estado`, json('PATCH', { estado: 'emitida', opcion, poliza }));
+export const registrarEmisionPendiente = (codigo: string, opcion: Opcion | null, poliza: { cnpoliza: string; cnrecibo: string; urlpoliza: string }, representante?: RepresentanteLegal | null) =>
+  pedir<CotizacionGuardada>(`/${encodeURIComponent(codigo)}/estado`, json('PATCH', { estado: 'emitida', opcion, poliza, ...cuerpoRepresentante(representante) }));
 
 /**
  * Admin: reintenta la emisión de una pagada sin póliza (o con una de sus dos pólizas sin emitir: no reemite la que ya
