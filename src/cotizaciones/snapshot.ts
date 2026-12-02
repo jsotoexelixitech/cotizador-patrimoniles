@@ -257,8 +257,13 @@ export function datosCotizacionRc(s: EstadoCotizador, cot: CotizacionRc, x: { vi
  * Huella de lo cotizado: mientras no cambie se conserva el mismo código (volver atrás y regresar al resumen no crea
  * otra cotización). La opción marcada no cuenta: la cotización guarda las tres.
  */
+/** Datos que se piden al emitir o pagar: no cambian lo cotizado, así que no entran en la huella. */
+const SOLO_EMISION = new Set(['apartamento', 'representanteNombre', 'representanteCedula']);
+
 export function huellaCotizacion(s: EstadoCotizador, parametros: unknown): string {
-  return JSON.stringify([s.producto, s.comun, s.contrato, s.producto === 'rcg' ? { ...s.rcg, opcion: '' } : s.rc, parametros]);
+  // Si entraran, cada tecla en el panel de emisión guardaría una cotización nueva en Nexus.
+  const comun = Object.fromEntries(Object.entries(s.comun).filter(([k]) => !SOLO_EMISION.has(k)));
+  return JSON.stringify([s.producto, comun, s.contrato, s.producto === 'rcg' ? { ...s.rcg, opcion: '' } : s.rc, parametros]);
 }
 
 const esObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
