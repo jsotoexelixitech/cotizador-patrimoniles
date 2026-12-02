@@ -94,7 +94,8 @@ describe('cotización RCG guardada', () => {
     const prm = { rcg: PARAMETROS_RCG };
     expect(huellaCotizacion(estado, prm)).toBe(huellaCotizacion({ ...estado, rcg: { ...rcg, opcion: 'III' } }, prm));
     expect(huellaCotizacion(estado, prm)).not.toBe(huellaCotizacion({ ...estado, rcg: { ...rcg, limite: '60000' } }, prm));
-    // El representante legal se escribe al emitir: no cambia lo cotizado ni debe guardar otra cotización.
+    // El apartamento o unidad se escribe al emitir: no cambia lo cotizado ni debe guardar otra cotización.
+    expect(huellaCotizacion(estado, prm)).toBe(huellaCotizacion({ ...estado, comun: { ...estado.comun, apartamento: '52' } }, prm));
     expect(huellaCotizacion(estado, prm)).toBe(huellaCotizacion({ ...estado, comun: { ...estado.comun, representanteNombre: 'Ana Pérez', representanteCedula: 'V-12345678' } }, prm));
     expect(huellaCotizacion(estado, prm)).not.toBe(huellaCotizacion({ ...estado, comun: { ...estado.comun, asegurado: 'Otra Empresa C.A.' } }, prm));
     expect(huellaCotizacion(estado, prm)).not.toBe(huellaCotizacion(estado, { rcg: { ...PARAMETROS_RCG, descuentos: [{ desde: 1, pct: 5 }] } }));
