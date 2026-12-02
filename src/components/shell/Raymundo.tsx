@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, EyeOff, Eye } from 'lucide-react';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { MODO_CLIENTE } from '../../config/modoCliente';
@@ -14,14 +14,11 @@ import imagen from '../../assets/raymundo.webp';
 
 const MS_POR_CARACTER = 25;
 
-/** El personaje animado (SVG + GSAP) se carga aparte: GSAP no entra al bundle inicial. */
-const RaymundoActor = lazy(() => import('../raymundo/RaymundoActor'));
-
 /**
  * Texto que se escribe solo (máquina de escribir con cursor). Un clic lo completa; con movimiento reducido sale entero.
  * El texto completo ocupa su lugar (invisible) para que la burbuja no cambie de alto mientras se escribe.
  */
-export function Maquina({ texto, onHabla }: { texto: string; onHabla?: (v: boolean) => void }) {
+function Maquina({ texto, onHabla }: { texto: string; onHabla?: (v: boolean) => void }) {
   const [n, setN] = useState(() => (prefiereMenosMovimiento() ? texto.length : 0));
   useEffect(() => {
     if (prefiereMenosMovimiento()) { setN(texto.length); return; }
@@ -97,20 +94,10 @@ interface Props { variante: 'escena' | 'movil' | 'inline'; texto?: string }
 
 /** Raymundo, tu asesor de seguros de La Mundial: burbuja con el mensaje de la pantalla. */
 export function Raymundo({ variante, texto: fijo }: Props) {
-  if (fijo != null) return <Burbuja variante={variante} texto={fijo} />;
-  return <ConPantalla variante={variante} />;
+  return fijo == null ? <ConPantalla variante={variante} /> : <Burbuja variante={variante} texto={fijo} />;
 }
 
 function ConPantalla({ variante }: { variante: Props['variante'] }) {
-  const plegado = useRaymundoStore((s) => s.plegado);
-  // Escritorio y móvil desplegado: Raymundo de cuerpo entero. Plegado en móvil: el botón con su retrato.
-  if (variante === 'escena' || (variante === 'movil' && !plegado)) {
-    return <Suspense fallback={null}><RaymundoActor modo={variante === 'escena' ? 'escritorio' : 'movil'} /></Suspense>;
-  }
-  return <ConTexto variante={variante} />;
-}
-
-function ConTexto({ variante }: { variante: Props['variante'] }) {
   return <Burbuja variante={variante} texto={useMensajeRaymundo()} />;
 }
 
