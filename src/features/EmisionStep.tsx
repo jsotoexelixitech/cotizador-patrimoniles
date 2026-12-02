@@ -1159,7 +1159,8 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
       // La cotización guardada en Nexus queda emitida (recibo pendiente); si falla el aviso, la póliza ya está emitida.
       if (esCodigoOficial(ncotizacion)) {
         const opcion = /opción (I{1,3})$/.exec(titulo)?.[1] as 'I' | 'II' | 'III' | undefined;
-        void registrarEmisionPendiente(ncotizacion, opcion ?? null, r).catch(() => undefined);
+        const representante = /^[JG]/i.test(c.tipoDoc) ? { nombre: c.representanteNombre, cedula: c.representanteCedula } : null;
+        void registrarEmisionPendiente(ncotizacion, opcion ?? null, r, representante).catch(() => undefined);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

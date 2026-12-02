@@ -260,7 +260,10 @@ export function datosCotizacionRc(s: EstadoCotizador, cot: CotizacionRc, x: { vi
  * otra cotización). La opción marcada no cuenta: la cotización guarda las tres.
  */
 export function huellaCotizacion(s: EstadoCotizador, parametros: unknown): string {
-  return JSON.stringify([s.producto, s.comun, s.contrato, s.producto === 'rcg' ? { ...s.rcg, opcion: '' } : s.rc, parametros]);
+  // El representante legal se pide al emitir o pagar: escribirlo no cambia lo cotizado, así que no entra en la huella
+  // (si entrara, cada tecla guardaría una cotización nueva en Nexus).
+  const { representanteNombre: _rn, representanteCedula: _rc, ...comun } = s.comun;
+  return JSON.stringify([s.producto, comun, s.contrato, s.producto === 'rcg' ? { ...s.rcg, opcion: '' } : s.rc, parametros]);
 }
 
 const esObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
