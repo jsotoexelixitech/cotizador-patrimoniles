@@ -3,7 +3,8 @@
 // sin ajuste: el servidor rehace la cotización con el `estado` guardado y esas reglas, y rechaza la que no coincida
 // (prima o suma de cada opción, y el body de emisión que Nexus usará al confirmarse el pago). Módulo puro: sin React,
 // zustand, window ni import.meta.env.
-// La vista admin no pasa por aquí: puede usar Parámetros propios (tasas, descuentos) que el servidor no conoce.
+// También pasan por aquí los usuarios del SSO que no son del área Técnica. Solo Técnica (o la vista admin local sin
+// token) usa Parámetros propios (tasas, descuentos) que el servidor no conoce.
 import { redondear } from '../tarifas/comun';
 import {
   BASICA_RCE, BASICA_RCG, BASICA_RCP, MAPEO_RCE, MAPEO_RCG, MAPEO_RCP, RAMOS_RC, type MapeoCobertura,

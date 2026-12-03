@@ -3,6 +3,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { PARAMETROS_RCG, type ParametrosRcg } from '../tarifas/rcg';
 import { PARAMETROS_RC, type ParametrosRc } from '../tarifas/rcp-rce';
 import { MODO_CLIENTE } from '../config/modoCliente';
+import { hayRestriccionSso, parametrosPermitidos, suscribirAcceso } from '../sso/accesoParametros';
 
 /** Copia profunda para no mutar nunca los valores oficiales. */
 const clonar = <T,>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
@@ -39,16 +40,17 @@ export const useParametrosStore = create<ParametrosState>()(
       rc: clonar(PARAMETROS_RC),
       actualizado: null,
       vistaTecnica: false,
-      setRcg: (c) => set((s) => ({ rcg: { ...s.rcg, ...c }, actualizado: ahora() })),
-      setRc: (c) => set((s) => ({ rc: { ...s.rc, ...c }, actualizado: ahora() })),
+      setRcg: (c) => set((s) => !parametrosPermitidos() ? s : ({ rcg: { ...s.rcg, ...c }, actualizado: ahora() })),
+      setRc: (c) => set((s) => !parametrosPermitidos() ? s : ({ rc: { ...s.rc, ...c }, actualizado: ahora() })),
       // Vista cliente: nunca la técnica (ni por localStorage ni por el interruptor).
-      setVistaTecnica: (vistaTecnica) => set({ vistaTecnica: vistaTecnica && !MODO_CLIENTE }),
+      setVistaTecnica: (vistaTecnica) => set({ vistaTecnica: vistaTecnica && !MODO_CLIENTE && parametrosPermitidos() }),
       restaurar: (que) => set((s) => ({
         rcg: que === 'rc' ? s.rcg : clonar(PARAMETROS_RCG),
         rc: que === 'rcg' ? s.rc : clonar(PARAMETROS_RC),
         actualizado: que === 'todo' ? null : ahora(),
       })),
       importar: (json) => {
+        if (!parametrosPermitidos()) throw new Error('Solo el área Técnica puede importar parámetros.');
         const j = json as { version?: number; rcg?: Partial<ParametrosRcg>; rc?: Partial<ParametrosRc> };
         if (!j || typeof j !== 'object' || (!j.rcg && !j.rc)) throw new Error('El archivo no contiene parámetros del cotizador.');
         set({
@@ -61,7 +63,12 @@ export const useParametrosStore = create<ParametrosState>()(
     {
       name: 'cotizador-rc.parametros',
       version: VERSION_PARAMETROS,
-      storage: createJSONStorage(() => localStorage),
+      // Con SSO sin confirmar como Técnica no se lee ni se escribe localStorage: siempre los parámetros oficiales.
+      storage: createJSONStorage(() => ({
+        getItem: (k: string) => (hayRestriccionSso() ? null : localStorage.getItem(k)),
+        setItem: (k: string, v: string) => { if (!hayRestriccionSso()) localStorage.setItem(k, v); },
+        removeItem: (k: string) => { if (!hayRestriccionSso()) localStorage.removeItem(k); },
+      })),
       // Completa con los oficiales cualquier campo nuevo que no exista en lo guardado.
       merge: (guardado, actual) => {
         const g = (guardado ?? {}) as Partial<ParametrosState>;
@@ -83,3 +90,7 @@ export const exportarParametros = (s: Pick<ParametrosState, 'rcg' | 'rc'>) =>
 /** true si los parámetros difieren de los oficiales de La Mundial. */
 export const esPersonalizado = (s: Pick<ParametrosState, 'rcg' | 'rc'>) =>
   JSON.stringify(s.rcg) !== JSON.stringify(PARAMETROS_RCG) || JSON.stringify(s.rc) !== JSON.stringify(PARAMETROS_RC);
+
+// SSO: al confirmar el servidor que el usuario es del área Técnica se recuperan sus parámetros guardados (hasta
+// entonces el store trabajó con los oficiales y sin tocar localStorage).
+suscribirAcceso(() => { if (parametrosPermitidos()) void useParametrosStore.persist.rehydrate(); });

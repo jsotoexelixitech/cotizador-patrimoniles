@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { MODULE_STEPS } from '../config/module.config';
 import { MODO_CLIENTE } from '../config/modoCliente';
+import { parametrosPermitidos } from '../sso/accesoParametros';
 
 interface WizardState {
   step: number;
@@ -72,7 +73,7 @@ export const useWizardStore = create<WizardState>((set) => ({
   alcanzado: 1,
   vista: vistaInicial(),
   codigoConsulta: SOLO_PASTORA ? '' : codigoDeUrl(),
-  setVista: (vista) => set({ vista: SOLO_PASTORA ? 'pastora' : vista }),
+  setVista: (vista) => set({ vista: SOLO_PASTORA ? 'pastora' : vista === 'parametros' && !parametrosPermitidos() ? vistaBase() : vista }),
   abrirConsulta: (codigo = '') => set(SOLO_PASTORA ? {} : { vista: 'consulta', codigoConsulta: codigo.trim().toUpperCase() }),
   abrirEnPaso: (step) => set(SOLO_PASTORA ? {} : { vista: 'cotizador', step: Math.min(Math.max(step, 1), maxStep), sub: ULTIMA, alcanzado: Math.min(Math.max(step, 1), maxStep) }),
   goTo: (step) => set((s) => ({ step: Math.min(Math.max(step, 1), s.alcanzado, maxStep), sub: 0 })),
