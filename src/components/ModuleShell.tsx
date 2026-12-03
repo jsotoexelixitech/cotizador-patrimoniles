@@ -14,6 +14,7 @@ import { useWizardStore, type Vista } from '../store/wizardStore';
 import { esPersonalizado, useParametrosStore } from '../store/parametrosStore';
 import { toast } from '../store/toastStore';
 import { MODO_CLIENTE } from '../config/modoCliente';
+import { usePuedeParametros } from '../store/sesionStore';
 
 const VISTAS: Partial<Record<Vista, { eyebrow: string; title: string; description: string }>> = {
   parametros: {
@@ -43,6 +44,7 @@ const ir = (setVista: (v: Vista) => void, v: Vista) => { setVista(v); window.scr
 function Navegacion() {
   const vista = useWizardStore((s) => s.vista);
   const setVista = useWizardStore((s) => s.setVista);
+  const puedeParametros = usePuedeParametros();
   const items: { v: Vista; t: string; Icon: typeof Calculator; activa: boolean }[] = [
     { v: 'cotizador', t: 'Cotizar', Icon: Calculator, activa: vista === 'cotizador' },
     { v: 'cotizaciones', t: 'Cotizaciones', Icon: FolderSearch, activa: vista === 'cotizaciones' || vista === 'consulta' },
@@ -50,7 +52,7 @@ function Navegacion() {
   ];
   return (
     <nav className="ap-nav" aria-label="Secciones">
-      {items.map(({ v, t, Icon, activa }) => (
+      {items.filter((i) => i.v !== 'parametros' || puedeParametros).map(({ v, t, Icon, activa }) => (
         <button key={v} type="button" className="ap-nav__btn" aria-current={activa ? 'page' : undefined} aria-label={t} onClick={() => ir(setVista, v)}>
           <Icon size={17} /><span>{t}</span>
           {activa && <motion.i layoutId="ap-nav-raya" className="ap-nav__raya" transition={{ type: 'spring', stiffness: 480, damping: 38 }} />}

@@ -2,6 +2,8 @@ import { create } from 'zustand';
 import { rutaApi } from '../api/base';
 import { PRODUCTOR_WEB_POR_DEFECTO, sesionDeActor, type SesionCotizador } from '../sso/actor';
 import { cabecerasSso, hayTokenSso } from '../sso/token';
+import { confirmarTecnica, parametrosPermitidos, suscribirAcceso } from '../sso/accesoParametros';
+import { useSyncExternalStore } from 'react';
 
 /** Productor del canal web (landing de La Mundial): el mismo que usa el servidor sin token. */
 export const PRODUCTOR_WEB = Number(import.meta.env.VITE_RCG_PLANES_CPRODUCTOR) || PRODUCTOR_WEB_POR_DEFECTO;
@@ -29,13 +31,17 @@ export const useSesionStore = create<SesionState>((set) => ({
     try {
       const res = await fetch(rutaApi('/sso/sesion'), { headers: cabecerasSso(), cache: 'no-store' });
       const body = await res.json().catch(() => null) as { success?: boolean; data?: SesionCotizador; message?: string } | null;
-      if (res.ok && body?.success && body.data) set({ cargando: false, sesion: body.data });
-      else set({ cargando: false, error: body?.message || `No se pudo validar la sesión de Sys2000 (HTTP ${res.status}).` });
+      if (res.ok && body?.success && body.data) { confirmarTecnica(body.data.puedeParametros === true); set({ cargando: false, sesion: body.data }); }
+      else { confirmarTecnica(false); set({ cargando: false, error: body?.message || `No se pudo validar la sesión de Sys2000 (HTTP ${res.status}).` }); }
     } catch {
+      confirmarTecnica(false);
       set({ cargando: false, error: 'No se pudo validar la sesión de Sys2000: sin conexión con el servidor del cotizador.' });
     }
   },
 }));
+
+/** ¿Este usuario puede ver y usar Parámetros? (área Técnica en el SSO; vista admin local sin token). */
+export const usePuedeParametros = (): boolean => useSyncExternalStore(suscribirAcceso, parametrosPermitidos);
 
 /** Productor con el que se arma la emisión en pantalla (el servidor lo impone igual). */
 export const productorActual = (): number => useSesionStore.getState().sesion.productor;

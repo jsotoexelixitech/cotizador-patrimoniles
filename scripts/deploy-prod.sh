@@ -25,6 +25,7 @@ if [ "${1:-}" != "--actualizado" ]; then
   for v in NEST_API_URL NEST_API_KEY NEXUS_API_URL NEXUS_API_KEY COTIZACIONES_RC_SECRET; do
     grep -qE "^$v=.+" .env.local || { echo "Falta $v en .env.local"; exit 1; }
   done
+  grep -qE '^COTIZADOR_TECNICA_(LOGINS|ROLES)=.+' .env.local || echo "AVISO: COTIZADOR_TECNICA_LOGINS/ROLES vacías en .env.local: nadie con SSO verá Parámetros (cotizan con tarifa oficial)."
   if grep -qE 'nexusqa|cierrelmds|trycloudflare' .env.local; then echo ".env.local apunta a QA/dev: no se despliega"; exit 1; fi
   if grep -qE '^VITE_(RCG_PLANES_EMITIR|RC_EMITIR)=1' .env.local; then echo "Botones de emisión de prueba encendidos en .env.local (VITE_*_EMITIR=1)"; exit 1; fi
   # Puertos: libres o ya usados por nuestra propia app.
