@@ -2,8 +2,9 @@ import { createHmac } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { configTecnica } from '../src/sso/tecnica';
 import { firmarCuerpo, proxyNexusFirmado } from './proxyNexus';
-import { configSso, escribirCuerpoReescrito, sesionDe, sesionSso, verificarTokenNexus, type ConfigSso } from './sesionSso';
+import { configSso, escribirCuerpoReescrito, exigePrimaOficial, sesionDe, sesionSso, verificarTokenNexus, type ConfigSso } from './sesionSso';
 
 const SECRETO = 'tenant-secret-de-prueba-con-32-caracteres!!';
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -90,16 +91,39 @@ function respuesta() {
 const esperar = () => new Promise((ok) => setTimeout(ok, 20));
 const sinBase = (u: string) => u.replace(/^\/cotizador-rc/, '');
 
+describe('SSO · área Técnica (puedeParametros)', () => {
+  const sesion = async (cfgX: ConfigSso, meta2: Record<string, unknown> = {}) => {
+    const mw = middlewareDe(sesionSso({ cfg: cfgX, sinBase, habilitado: true }));
+    const a = respuesta();
+    mw(peticion('GET', '/sso/sesion', { 'x-nexus-token': valido({ metadata: { ...meta, ...meta2 } }) }), a.res, () => undefined);
+    return JSON.parse(a.r.body).data.puedeParametros as boolean;
+  };
+  it('por login (sin distinguir mayúsculas) o por rol; otro usuario no; listas vacías nadie', async () => {
+    expect(await sesion(cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'x, APerez' }) }))).toBe(true);
+    expect(await sesion(cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_ROLES: '7' }) }))).toBe(true);
+    expect(await sesion(cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'otro', COTIZADOR_TECNICA_ROLES: '9' }) }))).toBe(false);
+    expect(await sesion(cfg())).toBe(false);
+  });
+  it('exigePrimaOficial: cliente y no técnicos sí; técnico y web admin local no', () => {
+    const tec = cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'aperez' }) });
+    const actor = { login: 'aperez', crol: '7' } as never;
+    expect(exigePrimaOficial({ modo: 'intermediario', actor }, false, tec)).toBe(false);
+    expect(exigePrimaOficial({ modo: 'intermediario', actor }, false, cfg())).toBe(true);
+    expect(exigePrimaOficial({ modo: 'web' }, false, cfg())).toBe(false);
+    expect(exigePrimaOficial({ modo: 'web' }, true, cfg())).toBe(true);
+  });
+});
+
 describe('SSO de Nexus · GET /sso/sesion y emisión directa', () => {
   const mw = middlewareDe(sesionSso({ cfg: cfg(), sinBase, habilitado: true }));
 
   it('sesión web sin token e intermediario con token; token malo → 401 marcado sso', async () => {
     const a = respuesta();
     mw(peticion('GET', '/cotizador-rc/sso/sesion', {}), a.res, () => undefined);
-    expect(JSON.parse(a.r.body)).toEqual({ success: true, data: { modo: 'web', productor: 80080, actor: null } });
+    expect(JSON.parse(a.r.body)).toEqual({ success: true, data: { modo: 'web', productor: 80080, actor: null, puedeParametros: false } });
     const b = respuesta();
     mw(peticion('GET', '/cotizador-rc/sso/sesion', { 'x-nexus-token': valido() }), b.res, () => undefined);
-    expect(JSON.parse(b.r.body).data).toMatchObject({ modo: 'intermediario', productor: 1051, actor: { nombre: 'ANA PÉREZ' } });
+    expect(JSON.parse(b.r.body).data).toMatchObject({ modo: 'intermediario', productor: 1051, actor: { nombre: 'ANA PÉREZ' }, puedeParametros: false });
     const c = respuesta();
     mw(peticion('GET', '/cotizador-rc/sso/sesion', { 'x-nexus-token': 'a.b.c' }), c.res, () => undefined);
     expect(c.r.statusCode).toBe(401);
@@ -152,12 +176,12 @@ describe('SSO de Nexus · guardado de la cotización en Nexus (proxy firmado)', 
     creador: { modo: 'intermediario', cproductor: 5555 },
     datos: { producto: 'rcg', emisiones: { I: { cramo: 28, productor: 80080 }, II: [{ cramo: 27, productor: 1 }, { cramo: 37 }] } },
   };
-  const enviar = async (headers: Record<string, string>) => {
+  const enviar = async (headers: Record<string, string>, sso: ConfigSso = cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'APEREZ' }) })) => {
     const fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true, data: { codigo: 'RCG-2026-000001-ABCD' } }), { status: 201 }));
     vi.stubGlobal('fetch', fetchMock);
     const mw = middlewareDe(proxyNexusFirmado({
       nexus: 'https://nexus.test', apiKey: 'k', secreto: 'firma', exigirFirma: true, habilitado: true, sinBase,
-      esCliente: () => false, verificacion: { cproductor: 80080 }, sso: cfg(),
+      esCliente: () => false, verificacion: { cproductor: 80080 }, sso,
     }));
     const { res, r } = respuesta();
     mw(peticion('POST', '/cotizador-rc/nexus/api/cotizaciones-rc', headers, cuerpo), res, () => undefined);
@@ -176,6 +200,12 @@ describe('SSO de Nexus · guardado de la cotización en Nexus (proxy firmado)', 
     expect(enviado.datos.emisiones.I).toEqual({ cramo: 28, productor: 1051, cusuario: 20364172 });
     expect(enviado.datos.emisiones.II.map((b: { productor: number }) => b.productor)).toEqual([1051, 1051]);
     expect(init.headers['x-cotizador-firma']).toBe(firmarCuerpo('firma', init.body));
+  });
+
+  it('intermediario NO técnico (listas vacías): la prima se valida en el servidor y una cotización alterada se rechaza con 400', async () => {
+    const { fetchMock, r } = await enviar({ 'x-nexus-token': valido() }, cfg());
+    expect(r.statusCode).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('web: sin creador (aunque el navegador lo mande) y productor La Mundial directo', async () => {

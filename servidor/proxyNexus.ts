@@ -1,7 +1,7 @@
 // Guardado de cotizaciones en Nexus (POST /api/cotizaciones-rc) desde el servidor de Vite (dev y `vite preview`).
 // Va antes del proxy /nexus de vite.config.ts y reenvía él mismo la petición para:
-//  1. Vista cliente: recalcular la prima con la tarifa oficial (src/cotizaciones/verificarPrima.ts) y responder 400 si
-//     la prima, las sumas o el body de emisión no coinciden. La vista admin no se recalcula (usa Parámetros propios).
+//  1. Vista cliente y usuarios del SSO que no son del área Técnica (COTIZADOR_TECNICA_*): recalcular la prima con la tarifa oficial (src/cotizaciones/verificarPrima.ts) y responder 400 si
+//     la prima, las sumas o el body de emisión no coinciden. Solo el área Técnica (o la vista admin local sin token) no se recalcula: usa Parámetros propios.
 //  2. SSO de Nexus (servidor/sesionSso.ts): con un nexus_token válido en x-nexus-token, `creador` y el productor y el
 //     usuario de cada body de emisión salen del token (modo intermediario); sin token, productor La Mundial directo
 //     (modo web). Lo que traiga el navegador en esos campos se descarta siempre. Token inválido o vencido: 401.
@@ -13,7 +13,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { verificarCotizacionCliente, type ConfigVerificacion } from '../src/cotizaciones/verificarPrima';
 import { aplicarSesionACotizacion, productorDe } from '../src/sso/actor';
-import { actorDeSesion, responderSesionInvalida, sesionDe, type ConfigSso } from './sesionSso';
+import { actorDeSesion, exigePrimaOficial, responderSesionInvalida, sesionDe, type ConfigSso } from './sesionSso';
 
 export const CABECERA_FIRMA = 'x-cotizador-firma';
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -76,7 +76,8 @@ async function crearCotizacion(o: OpcionesProxyNexus, req: IncomingMessage, res:
   json = aplicarSesionACotizacion(json, actor, o.sso.productorWeb);
   const cuerpo = Buffer.from(JSON.stringify(json));
   const cliente = o.esCliente(req);
-  if (cliente) {
+  // Vista cliente y todo usuario del SSO que no es del área Técnica: prima recalculada con la tarifa oficial.
+  if (exigePrimaOficial(sesion, cliente, o.sso)) {
     const j = (json && typeof json === 'object' ? json : {}) as { producto?: unknown; datos?: { producto?: unknown } };
     const error = j.producto !== j.datos?.producto
       ? 'El producto no coincide con la cotización.'

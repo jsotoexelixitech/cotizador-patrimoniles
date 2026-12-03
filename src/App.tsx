@@ -6,6 +6,7 @@ import { TomadorStep } from './features/TomadorStep';
 import { RiesgoStep } from './features/RiesgoStep';
 import { CotizacionStep } from './features/CotizacionStep';
 import { EmisionStep } from './features/EmisionStep';
+import { usePuedeParametros } from './store/sesionStore';
 import { ParametrosView } from './features/ParametrosView';
 import { PastoraView } from './features/PastoraView';
 import { CotizacionesView } from './features/CotizacionesView';
@@ -30,9 +31,10 @@ function pantallaDe(id: IdPantalla): ReactNode {
  */
 export default function App() {
   const vista = useWizardStore((s) => s.vista);
+  const puedeParametros = usePuedeParametros();
 
   let content: ReactNode = null;
-  if (vista === 'parametros') content = <ParametrosView />;
+  if (vista === 'parametros' && puedeParametros) content = <ParametrosView />;
   else if (vista === 'pastora') content = <PastoraView />;
   else if (vista === 'cotizaciones') content = <CotizacionesView />;
   else if (vista === 'consulta') content = <CotizacionGuardadaView />;
