@@ -10,8 +10,8 @@ describe('SSO · actor y productor', () => {
     expect(actorDeMetadata({ cproductor: '12a' }, 1, 1).cproductor).toBeNull();
     expect(productorDe(actorDeMetadata({ cusuario: '9' }, 1, 1), 80080)).toBe(80080);
     expect(productorDe(null, 80080)).toBe(80080);
-    expect(sesionDeActor(actor, 80080)).toEqual({ modo: 'intermediario', productor: 1051, actor });
-    expect(sesionDeActor(null, 80080)).toEqual({ modo: 'web', productor: 80080, actor: null });
+    expect(sesionDeActor(actor, 80080)).toEqual({ modo: 'intermediario', productor: 1051, actor, puedeParametros: false });
+    expect(sesionDeActor(null, 80080)).toEqual({ modo: 'web', productor: 80080, actor: null, puedeParametros: false });
   });
 
   it('nombre a mostrar y creador sin datos de empresa', () => {

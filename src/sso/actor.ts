@@ -32,6 +32,8 @@ export interface SesionCotizador {
   /** Productor con el que se guarda y se emite. */
   productor: number;
   actor: ActorSso | null;
+  /** Solo el área Técnica ve y usa Parámetros; lo decide el servidor (src/sso/tecnica.ts). Sin token: false. */
+  puedeParametros: boolean;
 }
 
 /** Creador que se guarda con la cotización en Nexus (cotizaciones-rc). La cotización web no lleva creador. */
@@ -83,8 +85,8 @@ export function actorDeMetadata(meta: unknown, empresaId: number, submoduloId: n
 /** Productor efectivo: el del token validado o, sin token (o sin productor en el token), el de La Mundial directo. */
 export const productorDe = (actor: ActorSso | null, productorWeb: number): number => actor?.cproductor ?? productorWeb;
 
-export function sesionDeActor(actor: ActorSso | null, productorWeb: number): SesionCotizador {
-  return { modo: actor ? 'intermediario' : 'web', productor: productorDe(actor, productorWeb), actor };
+export function sesionDeActor(actor: ActorSso | null, productorWeb: number, puedeParametros = false): SesionCotizador {
+  return { modo: actor ? 'intermediario' : 'web', productor: productorDe(actor, productorWeb), actor, puedeParametros: !!actor && puedeParametros };
 }
 
 export function creadorDe(actor: ActorSso | null): CreadorCotizacion | null {

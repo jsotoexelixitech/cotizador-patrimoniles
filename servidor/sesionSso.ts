@@ -10,6 +10,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { actorDeMetadata, aplicarSesionAEmision, sesionDeActor, type ActorSso } from '../src/sso/actor';
+import { configTecnica, esActorTecnico, tecnicaSinConfigurar, type ConfigTecnica } from '../src/sso/tecnica';
 
 export const CABECERA_TOKEN = 'x-nexus-token';
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -23,12 +24,14 @@ export interface ConfigSso {
   horas: number;
   /** Productor del canal web (VITE_RCG_PLANES_CPRODUCTOR, 80080). */
   productorWeb: number;
+  /** COTIZADOR_TECNICA_LOGINS / COTIZADOR_TECNICA_ROLES: quién del SSO es del área Técnica (ve Parámetros). */
+  tecnica: ConfigTecnica;
 }
 
 export function configSso(env: Record<string, string | undefined>, productorWeb: number): ConfigSso {
   const ids = String(env.COTIZADOR_SSO_SUBMODULO_ID ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
   const horas = Number(env.COTIZADOR_SSO_HORAS);
-  return { secreto: env.TENANT_TOKEN_SECRET || undefined, submoduloIds: ids, horas: horas > 0 ? horas : 8, productorWeb };
+  return { secreto: env.TENANT_TOKEN_SECRET || undefined, submoduloIds: ids, horas: horas > 0 ? horas : 8, productorWeb, tecnica: configTecnica(env) };
 }
 
 export type ResultadoToken = { ok: true; actor: ActorSso } | { ok: false; status: number; motivo: string };
@@ -85,6 +88,13 @@ export function sesionDe(req: Pick<IncomingMessage, 'headers'>, cfg: ConfigSso):
   const r = verificarTokenNexus(token, cfg);
   return r.ok ? { modo: 'intermediario', actor: r.actor } : { modo: 'invalida', status: r.status, motivo: r.motivo };
 }
+
+/**
+ * ¿Esta petición debe llevar la prima recalculada por el servidor (tarifa oficial)? La vista cliente siempre; y todo
+ * usuario del SSO que no sea del área Técnica (solo Técnica puede cotizar con Parámetros propios).
+ */
+export const exigePrimaOficial = (s: ResultadoSesion, esCliente: boolean, cfg: ConfigSso): boolean =>
+  esCliente || (s.modo === 'intermediario' && !esActorTecnico(s.actor, cfg.tecnica));
 
 export const actorDeSesion = (s: ResultadoSesion): ActorSso | null => (s.modo === 'intermediario' ? s.actor : null);
 
@@ -159,13 +169,16 @@ export interface OpcionesSesionSso {
 
 /** Plugin: GET {base}/sso/sesion y productor/usuario de la sesión en la emisión directa por nest-api. */
 export function sesionSso(o: OpcionesSesionSso): Plugin {
+  if (o.habilitado && tecnicaSinConfigurar(o.cfg.tecnica)) {
+    console.warn('[cotizador] COTIZADOR_TECNICA_LOGINS y COTIZADOR_TECNICA_ROLES están vacías: nadie del SSO verá Parámetros y toda cotización del SSO se valida con la tarifa oficial.');
+  }
   const middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     if (!o.habilitado) return next();
     const ruta = o.sinBase(req.url ?? '');
     if (req.method === 'GET' && /^\/sso\/sesion(\?|$)/.test(ruta)) {
       const s = sesionDe(req, o.cfg);
       if (s.modo === 'invalida') return responderSesionInvalida(res, s);
-      return responder(res, 200, { success: true, data: sesionDeActor(actorDeSesion(s), o.cfg.productorWeb) });
+      return responder(res, 200, { success: true, data: sesionDeActor(actorDeSesion(s), o.cfg.productorWeb, esActorTecnico(actorDeSesion(s), o.cfg.tecnica)) });
     }
     const emision = req.method === 'POST' ? RUTAS_EMISION.find((r) => r.re.test(ruta)) : undefined;
     if (!emision) return next();
