@@ -1,15 +1,18 @@
 import { useState } from 'react';
-import { BadgeCheck, FileSignature, User } from 'lucide-react';
-import { SectionCard } from '../components/ui/SectionCard';
+import { FileCheck2, FileX2, Scale } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import { Field, Input, Select, Textarea } from '../components/ui/FormField';
 import { IdentityInput } from '../components/ui/IdentityInput';
-import { ToggleSwitch } from '../components/ui/ToggleSwitch';
+import { Eleccion, Elecciones, entra } from '../components/ui/Eleccion';
 import { StepActions } from '../components/ui/StepActions';
 import { CORREO_RE, SUCURSALES } from '../tarifas/comun';
 import { VIGENCIAS_CONTRATO } from '../tarifas/rcp-rce';
 import { useCotizacionStore, type CotizacionState } from '../store/cotizacionStore';
 import { toast } from '../store/toastStore';
 import { MODO_CLIENTE } from '../config/modoCliente';
+import { esJuridico } from '../solicitudes/representante';
+import { avanzarTrasElegir, irAPantalla, useFlujo } from '../flujo/useFlujo';
+import type { IdPantalla } from '../flujo/pantallas';
 
 type Errores = Partial<Record<string, string>>;
 
@@ -55,39 +58,93 @@ function validar(s: CotizacionState): Errores {
 
 export const esPersonaNatural = (tipoDoc: string) => tipoDoc === 'V' || tipoDoc === 'E' || tipoDoc === 'P';
 
-export function TomadorStep() {
+/** Qué campos (claves de `validar`) pide cada pantalla del paso: la regla es la misma, solo se reparte. */
+const CAMPOS: Partial<Record<IdPantalla, string[]>> = {
+  identidad: ['asegurado', 'apellido', 'documento'],
+  contacto: ['correo', 'telefono', 'ubicacion'],
+  elabora: ['sucursal', 'emisor', 'correoEmisor'],
+  fianza: ['numero', 'coasegurado', 'objeto'],
+};
+const ORDEN: IdPantalla[] = ['identidad', 'contacto', 'elabora', 'fianza'];
+
+const aparece = { initial: { opacity: 0, height: 0 }, animate: { opacity: 1, height: 'auto' }, exit: { opacity: 0, height: 0 }, transition: { duration: 0.3 } } as const;
+
+/** Paso «Tomador» en cuatro pantallas: identidad, contacto, quién elabora (solo vista técnica) y fianza. */
+export function TomadorStep({ pantalla }: { pantalla: IdPantalla }) {
   const s = useCotizacionStore();
   const { comun: c, contrato: k, setComun, setContrato } = s;
+  const { pantallas } = useFlujo();
   const rcg = s.producto !== 'rc';
   const planes = s.producto === 'planes';
   const [intento, setIntento] = useState(false);
   const errores = intento ? validar(s) : {};
+  // Solo visual: un campo con valor y sin error (mismas reglas de validar) muestra un check junto a su etiqueta.
+  const reglas = validar(s);
+  const ok = (campo: string, valor: string) => valor.trim() !== '' && !reglas[campo];
+
+  /**
+   * Valida los campos de esta pantalla. La última del paso (fianza) repasa además todo el paso, como antes: si algo
+   * de una pantalla anterior quedó sin llenar, lleva a ella.
+   */
+  const continuar = (): boolean => {
+    setIntento(true);
+    const e = validar(useCotizacionStore.getState());
+    const propio = (CAMPOS[pantalla] ?? []).find((campo) => e[campo]);
+    if (propio) { toast.error('Revisa los datos', e[propio]); return false; }
+    if (pantalla === 'fianza' && Object.keys(e).length) {
+      const campo = Object.keys(e)[0];
+      toast.error('Revisa los datos', e[campo]);
+      const donde = ORDEN.find((p) => CAMPOS[p]?.includes(campo));
+      const i = pantallas.findIndex((p) => p.id === donde);
+      if (i >= 0) irAPantalla(i);
+      return false;
+    }
+    return true;
+  };
 
   return (
-    <div className="space-y-5">
-      <SectionCard title="Datos del tomador / asegurado" description="Persona natural o jurídica a cuyo nombre se emite la cotización." Icon={User}>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <Field label="Nombre o razón social" error={errores.asegurado} full>
-            <Input value={c.asegurado} maxLength={180} onChange={(e) => setComun({ asegurado: e.target.value })} placeholder="Ej. Inversiones Caracas, C.A." />
-          </Field>
-          {planes && esPersonaNatural(c.tipoDoc) && (
-            <Field label="Apellido" error={errores.apellido} full>
-              <Input value={c.apellido} maxLength={120} onChange={(e) => setComun({ apellido: e.target.value })} />
+    <div className="gf-bloques">
+      {pantalla === 'identidad' && (
+        <>
+          <div className="gf-campos" {...entra(0)}>
+            <Field label="Nombre o razón social" error={errores.asegurado} ok={ok('asegurado', c.asegurado)} full>
+              <Input value={c.asegurado} maxLength={180} onChange={(e) => setComun({ asegurado: e.target.value })} placeholder="Ej. Inversiones Caracas, C.A." autoComplete="organization" />
             </Field>
-          )}
-          <Field label={rcg && !planes && !MODO_CLIENTE ? 'RIF (opcional)' : 'RIF'} error={errores.documento}
-            hint={errores.documento ? undefined : 'Máximo 9 dígitos: 8 + el dígito verificador (ej. J-12345678-9 → 123456789). Obligatorio para emitir.'}>
-            <IdentityInput
-              tipoDoc={c.tipoDoc}
-              identificacion={c.documento}
-              onTipoDocChange={(v) => setComun({ tipoDoc: v })}
-              // Sis2000 guarda el RIF/cédula en 9 dígitos: no se deja escribir más.
-              onIdentificacionChange={(v) => setComun({ documento: v.replace(/\D/g, '').slice(0, 9) })}
-              placeholder="Ej. 123456789"
-            />
-          </Field>
-          <Field label={rcg ? 'Correo electrónico del tomador' : 'Correo electrónico (opcional)'} error={errores.correo} hint={rcg ? 'Destinatario de la cotización.' : undefined}>
-            <Input type="email" value={c.correo} maxLength={150} onChange={(e) => setComun({ correo: e.target.value })} placeholder="correo@empresa.com" />
+            {planes && esPersonaNatural(c.tipoDoc) && (
+              <Field label="Apellido" error={errores.apellido} full>
+                <Input value={c.apellido} maxLength={120} onChange={(e) => setComun({ apellido: e.target.value })} />
+              </Field>
+            )}
+            <Field label={rcg && !planes && !MODO_CLIENTE ? 'RIF (opcional)' : 'RIF'} error={errores.documento} ok={ok('documento', c.documento)} full
+              tip="Máximo 9 dígitos: 8 + el dígito verificador (ej. J-12345678-9 → 123456789). Obligatorio para emitir.">
+              <IdentityInput
+                tipoDoc={c.tipoDoc}
+                identificacion={c.documento}
+                onTipoDocChange={(v) => setComun({ tipoDoc: v })}
+                // Sis2000 guarda el RIF/cédula en 9 dígitos: no se deja escribir más.
+                onIdentificacionChange={(v) => setComun({ documento: v.replace(/\D/g, '').slice(0, 9) })}
+                placeholder="Ej. 123456789"
+              />
+            </Field>
+          </div>
+          <AnimatePresence initial={false}>
+            {esJuridico(c.tipoDoc) && (
+              <motion.div {...aparece} className="overflow-hidden">
+                <div className="flex gap-3 rounded-xl border border-[#CBD6F5] bg-[#F5F7FE] px-4 py-3 text-[0.9rem] text-[#3A3F58]">
+                  <Scale size={18} className="flex-none mt-0.5 text-[#2E6DBF]" />
+                  <p><strong className="text-[#0F1A5A]">Persona jurídica: representante legal.</strong> Para pagar o emitir la póliza se pedirán el nombre y la cédula del representante legal del tomador. No hace falta para cotizar.</p>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </>
+      )}
+
+      {pantalla === 'contacto' && (
+        <div className="gf-campos" {...entra(0)}>
+          <Field label={rcg ? 'Correo electrónico del tomador' : 'Correo electrónico (opcional)'} error={errores.correo} ok={ok('correo', c.correo)} hint={rcg ? 'Destinatario de la cotización.' : undefined}
+            full={!planes && MODO_CLIENTE}>
+            <Input type="email" value={c.correo} maxLength={150} onChange={(e) => setComun({ correo: e.target.value })} placeholder="correo@empresa.com" autoComplete="email" />
           </Field>
           {planes && (
             <Field label="Teléfono" error={errores.telefono}>
@@ -99,66 +156,67 @@ export function TomadorStep() {
               <Input value={c.intermediario} onChange={(e) => setComun({ intermediario: e.target.value })} placeholder="Nombre o código" />
             </Field>
           )}
-          <Field label={rcg && !planes && !MODO_CLIENTE ? 'Ubicación del riesgo (opcional)' : 'Ubicación del riesgo'} error={errores.ubicacion} full>
+          <Field label={rcg && !planes && !MODO_CLIENTE ? 'Ubicación del riesgo (opcional)' : 'Ubicación del riesgo'} error={errores.ubicacion} ok={ok('ubicacion', c.ubicacion)} full>
             <Textarea rows={2} value={c.ubicacion} onChange={(e) => setComun({ ubicacion: e.target.value })} placeholder="Estado, ciudad, urbanización, calle…" />
           </Field>
         </div>
-      </SectionCard>
+      )}
 
-      {!MODO_CLIENTE && <SectionCard title="¿Quién elabora la cotización?" description="Sucursal y responsable que aparecen en el documento." Icon={BadgeCheck}>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <Field label="Sucursal" error={errores.sucursal}>
+      {pantalla === 'elabora' && !MODO_CLIENTE && (
+        <div className="gf-campos" {...entra(0)}>
+          <Field label="Sucursal" error={errores.sucursal} ok={ok('sucursal', c.sucursal)}>
             <Select value={c.sucursal} onChange={(e) => setComun({ sucursal: e.target.value })}>
               <option value="">Seleccionar</option>
               {SUCURSALES.map((x) => <option key={x} value={x}>{x}</option>)}
             </Select>
           </Field>
-          <Field label="Elaborada por" error={errores.emisor}>
+          <Field label="Elaborada por" error={errores.emisor} ok={ok('emisor', c.emisor)}>
             <Input value={c.emisor} maxLength={120} onChange={(e) => setComun({ emisor: e.target.value })} placeholder="Nombre y apellido" />
           </Field>
-          <Field label={rcg ? 'Correo de quien cotiza (opcional)' : 'Correo de quien cotiza'} error={errores.correoEmisor} full>
+          <Field label={rcg ? 'Correo de quien cotiza (opcional)' : 'Correo de quien cotiza'} error={errores.correoEmisor} ok={ok('correoEmisor', c.correoEmisor)} full>
             <Input type="email" value={c.correoEmisor} maxLength={150} onChange={(e) => setComun({ correoEmisor: e.target.value })} placeholder="usuario@lamundialdeseguros.com" />
           </Field>
         </div>
-      </SectionCard>}
-
-      <ToggleSwitch
-        checked={k.esContrato}
-        onChange={(v) => setContrato(v ? { esContrato: true } : { esContrato: false, numero: '', objeto: '', coasegurado: '' })}
-        label="¿La cotización está asociada a una fianza?"
-        description={rcg ? 'Con contrato cambian las coberturas (7) y se habilitan condiciones especiales.' : 'Indica número, vigencia y objeto de la obra.'}
-      />
-
-      {k.esContrato && (
-        <SectionCard title="Datos del contrato" Icon={FileSignature} statusLabel="Contrato" statusTone="warning">
-          <div className="grid sm:grid-cols-2 gap-4">
-            <Field label="N.º de contrato" error={errores.numero}>
-              <Input value={k.numero} onChange={(e) => setContrato({ numero: e.target.value })} />
-            </Field>
-            {rcg ? (
-              <Field label="Razón social del coasegurado" error={errores.coasegurado}>
-                <Input value={k.coasegurado} maxLength={180} onChange={(e) => setContrato({ coasegurado: e.target.value })} />
-              </Field>
-            ) : (
-              <Field label="Vigencia">
-                <Select value={k.vigencia} onChange={(e) => setContrato({ vigencia: e.target.value })}>
-                  {VIGENCIAS_CONTRATO.map((v) => <option key={v} value={v}>{v}</option>)}
-                </Select>
-              </Field>
-            )}
-            <Field label="Objeto de la obra" error={errores.objeto} full>
-              <Textarea rows={2} value={k.objeto} onChange={(e) => setContrato({ objeto: e.target.value })} />
-            </Field>
-          </div>
-        </SectionCard>
       )}
 
-      <StepActions onContinue={() => {
-        setIntento(true);
-        const e = validar(useCotizacionStore.getState());
-        if (Object.keys(e).length) { toast.error('Revisa los datos', Object.values(e)[0]); return false; }
-        return true;
-      }} />
+      {pantalla === 'fianza' && (
+        <>
+          <Elecciones etiqueta="¿La cotización está asociada a una fianza?" columnas={2}>
+            <Eleccion i={0} Icon={FileX2} titulo="No, sin fianza" detalle="Cotización sin contrato asociado." activa={!k.esContrato}
+              onElegir={() => { setContrato({ esContrato: false, numero: '', objeto: '', coasegurado: '' }); avanzarTrasElegir('fianza'); }} />
+            <Eleccion i={1} Icon={FileCheck2} titulo="Sí, está asociada a una fianza" activa={k.esContrato}
+              detalle={rcg ? 'Con contrato cambian las coberturas (7) y se habilitan condiciones especiales.' : 'Indica número, vigencia y objeto de la obra.'}
+              onElegir={() => setContrato({ esContrato: true })} />
+          </Elecciones>
+          <AnimatePresence initial={false}>
+            {k.esContrato && (
+              <motion.div {...aparece} className="overflow-hidden">
+                <div className="gf-campos pt-1">
+                  <Field label="N.º de contrato" error={errores.numero}>
+                    <Input value={k.numero} onChange={(e) => setContrato({ numero: e.target.value })} />
+                  </Field>
+                  {rcg ? (
+                    <Field label="Razón social del coasegurado" error={errores.coasegurado}>
+                      <Input value={k.coasegurado} maxLength={180} onChange={(e) => setContrato({ coasegurado: e.target.value })} />
+                    </Field>
+                  ) : (
+                    <Field label="Vigencia">
+                      <Select value={k.vigencia} onChange={(e) => setContrato({ vigencia: e.target.value })}>
+                        {VIGENCIAS_CONTRATO.map((v) => <option key={v} value={v}>{v}</option>)}
+                      </Select>
+                    </Field>
+                  )}
+                  <Field label="Objeto de la obra" error={errores.objeto} full>
+                    <Textarea rows={2} value={k.objeto} onChange={(e) => setContrato({ objeto: e.target.value })} />
+                  </Field>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </>
+      )}
+
+      <StepActions onContinue={continuar} />
     </div>
   );
 }

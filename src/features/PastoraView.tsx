@@ -9,6 +9,7 @@ import {
   planDePlazo, PLANES_PASTORA, sumaAsegurada, TIPOS_DOCUMENTO, validarPastora,
   type ErroresPastora, type FormPastora, type ResultadoPastora, type TipoDocumento,
 } from '../tarifas/pastora';
+import { CargaMarca } from '../components/carga/CargaMarca';
 import { cotizarPastora, emitirPastora, ErrorPastora } from '../api/pastora';
 
 const fmt = (n: number | null | undefined, dec = 2) =>
@@ -211,6 +212,7 @@ export function PastoraView() {
         </div>
       )}
 
+      {ocupado && <CargaMarca compacto mensaje={estado.tipo === 'cargando' && estado.que === 'emitir' ? 'Emitiendo la póliza. No cierres esta ventana…' : 'Calculando la prima…'} />}
       <div className="flex gap-2 flex-wrap justify-end">
         {emitido ? (
           <Button onClick={nueva}>Nueva emisión</Button>
@@ -231,7 +233,7 @@ export function PastoraView() {
 
 function Resultado({ titulo, r, icono }: { titulo: string; r: ResultadoPastora; icono: ReactNode }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 space-y-3">
+    <div className="lm-panel p-4 space-y-3">
       <p className="font-display font-bold text-slate-900 flex items-center gap-2">{icono}{titulo}</p>
       <dl className="grid sm:grid-cols-2 gap-x-6 gap-y-1.5 text-sm">
         {r.cnpoliza && <Dato k="Número de póliza" v={r.cnpoliza} />}

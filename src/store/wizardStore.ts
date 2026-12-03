@@ -4,6 +4,13 @@ import { MODO_CLIENTE } from '../config/modoCliente';
 
 interface WizardState {
   step: number;
+  /**
+   * Flujo guiado (solo navegación visual): pantalla dentro del paso. Se recorta a las pantallas que el paso tiene para
+   * el producto elegido; un valor alto equivale a «la última del paso».
+   */
+  sub: number;
+  /** Flujo guiado: va a una pantalla concreta (paso + subpantalla); avanzar habilita el paso alcanzado. */
+  irA: (step: number, sub: number) => void;
   /** Paso más avanzado al que se llegó validando; el stepper solo deja saltar hasta aquí. */
   alcanzado: number;
   /** Cotizador (asistente), pantalla de parámetros de tarifa o emisión de Pastora (ramo 25). */
@@ -56,19 +63,27 @@ function vistaInicial(): Vista {
 
 const maxStep = MODULE_STEPS.length;
 
+/** Subpantalla «la última del paso» (se recorta al leerla, ver flujo/pantallas.ts). */
+const ULTIMA = 99;
+
 export const useWizardStore = create<WizardState>((set) => ({
   step: 1,
+  sub: 0,
   alcanzado: 1,
   vista: vistaInicial(),
   codigoConsulta: SOLO_PASTORA ? '' : codigoDeUrl(),
   setVista: (vista) => set({ vista: SOLO_PASTORA ? 'pastora' : vista }),
   abrirConsulta: (codigo = '') => set(SOLO_PASTORA ? {} : { vista: 'consulta', codigoConsulta: codigo.trim().toUpperCase() }),
-  abrirEnPaso: (step) => set(SOLO_PASTORA ? {} : { vista: 'cotizador', step: Math.min(Math.max(step, 1), maxStep), alcanzado: Math.min(Math.max(step, 1), maxStep) }),
-  goTo: (step) => set((s) => ({ step: Math.min(Math.max(step, 1), s.alcanzado, maxStep) })),
+  abrirEnPaso: (step) => set(SOLO_PASTORA ? {} : { vista: 'cotizador', step: Math.min(Math.max(step, 1), maxStep), sub: ULTIMA, alcanzado: Math.min(Math.max(step, 1), maxStep) }),
+  goTo: (step) => set((s) => ({ step: Math.min(Math.max(step, 1), s.alcanzado, maxStep), sub: 0 })),
+  irA: (step, sub) => set((s) => {
+    const paso = Math.min(Math.max(step, 1), maxStep);
+    return { step: paso, sub: Math.max(sub, 0), alcanzado: Math.max(s.alcanzado, paso) };
+  }),
   nextStep: () => set((s) => {
     const step = Math.min(s.step + 1, maxStep);
-    return { step, alcanzado: Math.max(s.alcanzado, step) };
+    return { step, sub: 0, alcanzado: Math.max(s.alcanzado, step) };
   }),
-  prevStep: () => set((s) => ({ step: Math.max(s.step - 1, 1) })),
-  reset: () => set({ step: 1, alcanzado: 1, vista: SOLO_PASTORA ? 'pastora' : vistaBase(), codigoConsulta: '' }),
+  prevStep: () => set((s) => ({ step: Math.max(s.step - 1, 1), sub: ULTIMA })),
+  reset: () => set({ step: 1, sub: 0, alcanzado: 1, vista: SOLO_PASTORA ? 'pastora' : vistaBase(), codigoConsulta: '' }),
 }));

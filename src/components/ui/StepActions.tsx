@@ -1,45 +1,37 @@
-import type { ReactNode } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { Button } from './Button';
-import { useWizardStore } from '../../store/wizardStore';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { useAccionPasoStore } from '../../store/accionPasoStore';
+import { avanzarDesde, pantallaActual } from '../../flujo/useFlujo';
+import { usePantallaPropia } from '../../flujo/contexto';
 
-/** Pie de paso homologado: Atrás / Continuar. `onContinue` devuelve false para no avanzar. */
-export function StepActions({
-  continueLabel = 'Continuar',
-  onContinue,
-  extra,
-}: {
-  continueLabel?: string;
-  onContinue?: () => boolean;
-  extra?: ReactNode;
+/**
+ * Acción principal de la pantalla en curso. No pinta botones: la publica para la barra de navegación fija del flujo
+ * guiado (Atrás / Continuar), que ejecuta exactamente este manejador. `onContinue` devuelve false para no avanzar;
+ * `principal` la sustituye cuando la pantalla no avanza (resumen: descargar el PDF). `extra` se pinta en la pantalla.
+ */
+export function StepActions({ continueLabel = 'Continuar', onContinue, extra, principal }: {
+  continueLabel?: string; onContinue?: () => boolean; extra?: ReactNode;
+  principal?: { etiqueta: string; ejecutar: () => void; ocupada?: boolean; exito?: boolean; /** Lleva a otra pantalla (flecha). */ avanza?: boolean };
 }) {
-  const step = useWizardStore((s) => s.step);
-  const nextStep = useWizardStore((s) => s.nextStep);
-  const prevStep = useWizardStore((s) => s.prevStep);
+  const fijar = useAccionPasoStore((s) => s.fijar);
+  // La pantalla que sale sigue montada un instante: su acción ya no cuenta (un doble clic no salta pantallas).
+  const propia = usePantallaPropia();
+  const vigente = () => !propia || pantallaActual() === propia;
+  const continuar = () => {
+    if (!vigente()) return;
+    if (onContinue && !onContinue()) return;
+    avanzarDesde(propia);
+  };
+  // Siempre el manejador del último render (valida con el estado actual).
+  const ref = useRef<() => void>(continuar);
+  ref.current = principal ? () => { if (vigente()) principal.ejecutar(); } : continuar;
+  const etiqueta = principal?.etiqueta ?? continueLabel;
+  const ocupada = !!principal?.ocupada;
+  const exito = !!principal?.exito;
+  const avanza = principal ? !!principal.avanza : true;
+  useEffect(() => {
+    fijar(etiqueta ? { etiqueta, ejecutar: () => ref.current(), ocupada, exito, avanza } : null);
+    return () => fijar(null);
+  }, [etiqueta, ocupada, exito, avanza, fijar]);
 
-  return (
-    <div className="no-imprimir flex flex-wrap items-center gap-3 pt-2">
-      {step > 1 && (
-        <Button variant="secondary" size="lg" onClick={prevStep}>
-          <ArrowLeft size={15} />
-          Atrás
-        </Button>
-      )}
-      {extra}
-      {continueLabel && (
-        <Button
-          variant="primary"
-          size="lg"
-          onClick={() => {
-            if (onContinue && !onContinue()) return;
-            nextStep();
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-        >
-          {continueLabel}
-          <ArrowRight size={15} />
-        </Button>
-      )}
-    </div>
-  );
+  return extra ? <div className="no-imprimir flex flex-wrap items-center gap-3 pt-1">{extra}</div> : null;
 }

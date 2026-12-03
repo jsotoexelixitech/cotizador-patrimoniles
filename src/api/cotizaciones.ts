@@ -1,6 +1,7 @@
 // Cotizaciones guardadas en Exélixi Nexus (módulo cotizaciones-rc), por el proxy /nexus de vite.config.ts: la key de
 // Nexus la agrega el proxy y nunca llega al navegador. Por el link del cliente el proxy solo deja guardar, traer por
 // código y mandar a pagar.
+import type { RepresentanteLegal } from '../solicitudes/representante';
 import type { DatosCotizacion, Opcion, ProductoGuardado } from '../cotizaciones/snapshot';
 import { cabecerasSso } from '../sso/token';
 import { rutaApi } from './base';
@@ -112,24 +113,27 @@ export function buscarCotizaciones(f: FiltroCotizaciones) {
 /** PDF «Condicionado y anexos» de la opción: Nexus lo guarda y lo adjunta al correo de la póliza al emitir. */
 export interface AnexosCheckout { nombre: string; base64: string }
 
+/** Representante legal del tomador J/G: Nexus lo exige y lo guarda con la cotización (`representante` { nombre, cedula }). */
+const cuerpoRepresentante = (r?: RepresentanteLegal | null) => (r ? { representante: { nombre: r.nombre.trim(), cedula: r.cedula.trim() } } : {});
+
 /**
  * Manda a pagar la opción elegida: devuelve la URL del módulo de Pagos. Al confirmarse el pago, Nexus emite y envía
  * la póliza al correo del tomador con los `anexos` (sin ellos, solo la póliza).
  */
-export const crearCheckout = (codigo: string, opcion: Opcion, returnUrl: string, anexos?: AnexosCheckout | null) =>
-  pedir<Checkout>(`/${encodeURIComponent(codigo)}/checkout`, json('POST', { opcion, returnUrl, ...(anexos ? { anexos } : {}) }));
+export const crearCheckout = (codigo: string, opcion: Opcion, returnUrl: string, anexos?: AnexosCheckout | null, representante?: RepresentanteLegal | null) =>
+  pedir<Checkout>(`/${encodeURIComponent(codigo)}/checkout`, json('POST', { opcion, returnUrl, ...(anexos ? { anexos } : {}), ...cuerpoRepresentante(representante) }));
 
 /**
  * Canal (solo vista admin; el proxy no deja pasar la ruta por el link del cliente y Nexus exige el origen admin):
  * Nexus emite sin pago la(s) póliza(s) de la opción y el recibo queda pendiente de cobro en Sis2000. Devuelve la
  * cotización ya emitida; el correo de la póliza sale después, sin recibo.
  */
-export const emitirComoPendiente = (codigo: string, opcion: Opcion, anexos?: AnexosCheckout | null) =>
-  pedir<CotizacionGuardada>(`/${encodeURIComponent(codigo)}/emitir-pendiente`, json('POST', { opcion, ...(anexos ? { anexos } : {}) }));
+export const emitirComoPendiente = (codigo: string, opcion: Opcion, anexos?: AnexosCheckout | null, representante?: RepresentanteLegal | null) =>
+  pedir<CotizacionGuardada>(`/${encodeURIComponent(codigo)}/emitir-pendiente`, json('POST', { opcion, ...(anexos ? { anexos } : {}), ...cuerpoRepresentante(representante) }));
 
 /** Emisión hecha por el canal con recibo pendiente de cobro. */
-export const registrarEmisionPendiente = (codigo: string, opcion: Opcion | null, poliza: { cnpoliza: string; cnrecibo: string; urlpoliza: string }) =>
-  pedir<CotizacionGuardada>(`/${encodeURIComponent(codigo)}/estado`, json('PATCH', { estado: 'emitida', opcion, poliza }));
+export const registrarEmisionPendiente = (codigo: string, opcion: Opcion | null, poliza: { cnpoliza: string; cnrecibo: string; urlpoliza: string }, representante?: RepresentanteLegal | null) =>
+  pedir<CotizacionGuardada>(`/${encodeURIComponent(codigo)}/estado`, json('PATCH', { estado: 'emitida', opcion, poliza, ...cuerpoRepresentante(representante) }));
 
 /**
  * Admin: reintenta la emisión de una pagada sin póliza (o con una de sus dos pólizas sin emitir: no reemite la que ya
