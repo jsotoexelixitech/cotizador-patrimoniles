@@ -235,7 +235,7 @@ describe('SSO de Nexus · guardado de la cotización en Nexus (proxy firmado)', 
 describe('SSO de Nexus · login y nombre por cusuario (nest-api)', () => {
   const sinNombre = () => token({ type: 'tenant_access', empresaId: 7, submoduloId: 40, metadata: { cusuario: '1422', cproductor: '80080' }, iat: ahora });
   const req = (t: string) => ({ headers: { 'x-nexus-token': t } });
-  const respuestaUsuario = () => new Response(JSON.stringify({ cusuario: 1422, xlogin: 'root', xnombre: 'Root', xapellido: null, istatus: 'A' }), { status: 200 });
+  const respuestaUsuario = () => new Response(JSON.stringify({ status: true, data: { cusuario: 1422, xlogin: 'root', xnombre: 'Root', xapellido: 'root', istatus: 'V' } }), { status: 200 });
 
   it('resuelve y muestra login/nombre cuando el token solo trae cusuario', async () => {
     const fetchFn = vi.fn(async () => respuestaUsuario());
