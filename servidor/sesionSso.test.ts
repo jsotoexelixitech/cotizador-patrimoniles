@@ -4,7 +4,8 @@ import { Readable } from 'node:stream';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { configTecnica } from '../src/sso/tecnica';
 import { firmarCuerpo, proxyNexusFirmado } from './proxyNexus';
-import { configSso, escribirCuerpoReescrito, exigePrimaOficial, sesionDe, sesionSso, verificarTokenNexus, type ConfigSso } from './sesionSso';
+import { nombreActor, type ActorSso } from '../src/sso/actor';
+import { configSso, crearResolverUsuarios, escribirCuerpoReescrito, exigePrimaOficial, sesionDe, sesionResuelta, sesionSso, verificarTokenNexus, type ConfigSso } from './sesionSso';
 
 const SECRETO = 'tenant-secret-de-prueba-con-32-caracteres!!';
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -96,6 +97,7 @@ describe('SSO · área Técnica (puedeParametros)', () => {
     const mw = middlewareDe(sesionSso({ cfg: cfgX, sinBase, habilitado: true }));
     const a = respuesta();
     mw(peticion('GET', '/sso/sesion', { 'x-nexus-token': valido({ metadata: { ...meta, ...meta2 } }) }), a.res, () => undefined);
+    await esperar();
     return JSON.parse(a.r.body).data.puedeParametros as boolean;
   };
   it('por login (sin distinguir mayúsculas) o por rol; otro usuario no; listas vacías nadie', async () => {
@@ -123,12 +125,15 @@ describe('SSO de Nexus · GET /sso/sesion y emisión directa', () => {
   it('sesión web sin token e intermediario con token; token malo → 401 marcado sso', async () => {
     const a = respuesta();
     mw(peticion('GET', '/cotizador-rc/sso/sesion', {}), a.res, () => undefined);
+    await esperar();
     expect(JSON.parse(a.r.body)).toEqual({ success: true, data: { modo: 'web', productor: 80080, actor: null, puedeParametros: false } });
     const b = respuesta();
     mw(peticion('GET', '/cotizador-rc/sso/sesion', { 'x-nexus-token': valido() }), b.res, () => undefined);
+    await esperar();
     expect(JSON.parse(b.r.body).data).toMatchObject({ modo: 'intermediario', productor: 1051, actor: { nombre: 'ANA PÉREZ' }, puedeParametros: false });
     const c = respuesta();
     mw(peticion('GET', '/cotizador-rc/sso/sesion', { 'x-nexus-token': 'a.b.c' }), c.res, () => undefined);
+    await esperar();
     expect(c.r.statusCode).toBe(401);
     expect(JSON.parse(c.r.body)).toMatchObject({ success: false, sso: true });
   });
@@ -224,5 +229,58 @@ describe('SSO de Nexus · guardado de la cotización en Nexus (proxy firmado)', 
     const { fetchMock, r } = await enviar({ 'x-nexus-token': valido({ iat: ahora - 9 * 3600 }) });
     expect(r.statusCode).toBe(401);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('SSO de Nexus · login y nombre por cusuario (nest-api)', () => {
+  const sinNombre = () => token({ type: 'tenant_access', empresaId: 7, submoduloId: 40, metadata: { cusuario: '1422', cproductor: '80080' }, iat: ahora });
+  const req = (t: string) => ({ headers: { 'x-nexus-token': t } });
+  const respuestaUsuario = () => new Response(JSON.stringify({ cusuario: 1422, xlogin: 'root', xnombre: 'Root', xapellido: null, istatus: 'A' }), { status: 200 });
+
+  it('resuelve y muestra login/nombre cuando el token solo trae cusuario', async () => {
+    const fetchFn = vi.fn(async () => respuestaUsuario());
+    const resolver = crearResolverUsuarios({ url: 'https://nest.test/api-base/', apiKey: 'k', fetchFn: fetchFn as never });
+    const s = await sesionResuelta(req(sinNombre()), cfg({ resolverUsuario: resolver }));
+    expect(s).toMatchObject({ modo: 'intermediario', actor: { cusuario: '1422', login: 'root', nombre: 'Root' } });
+    expect(nombreActor((s as { actor: ActorSso }).actor)).toBe('Root');
+    expect(fetchFn).toHaveBeenCalledWith('https://nest.test/api-base/api/v1/sis2000/usuarios/1422', expect.objectContaining({ headers: { apikey: 'k' } }));
+  });
+
+  it('usa caché por cusuario (1 h) y vuelve a consultar al vencer', async () => {
+    let t = 1_000;
+    const fetchFn = vi.fn(async () => respuestaUsuario());
+    const resolver = crearResolverUsuarios({ url: 'https://nest.test', apiKey: 'k', fetchFn: fetchFn as never, ahora: () => t })!;
+    await resolver('1422');
+    await resolver('1422');
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    t += 3_600_001;
+    await resolver('1422');
+    expect(fetchFn).toHaveBeenCalledTimes(2);
+  });
+
+  it('si nest-api falla, da 404 o se cae, sigue con el número sin romper', async () => {
+    for (const f of [async () => new Response('{}', { status: 404 }), async () => { throw new Error('timeout'); }]) {
+      const resolver = crearResolverUsuarios({ url: 'https://nest.test', apiKey: 'k', fetchFn: f as never });
+      const s = await sesionResuelta(req(sinNombre()), cfg({ resolverUsuario: resolver }));
+      expect(s).toMatchObject({ modo: 'intermediario', actor: { cusuario: '1422', login: null, nombre: null } });
+      expect(nombreActor((s as { actor: ActorSso }).actor)).toBe('usuario 1422');
+    }
+    expect(crearResolverUsuarios({ url: 'https://nest.test' })).toBeUndefined();
+  });
+
+  it('no consulta si el token ya trae login o nombre', async () => {
+    const fetchFn = vi.fn(async () => respuestaUsuario());
+    const resolver = crearResolverUsuarios({ url: 'https://nest.test', apiKey: 'k', fetchFn: fetchFn as never });
+    await sesionResuelta(req(valido()), cfg({ resolverUsuario: resolver }));
+    expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('Técnica por el login resuelto (COTIZADOR_TECNICA_LOGINS=root)', async () => {
+    const resolver = crearResolverUsuarios({ url: 'https://nest.test', apiKey: 'k', fetchFn: (async () => respuestaUsuario()) as never });
+    const c = cfg({ resolverUsuario: resolver, tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'ROOT' }) });
+    const s = await sesionResuelta(req(sinNombre()), c);
+    expect(exigePrimaOficial(s, false, c)).toBe(false);
+    const sin = await sesionResuelta(req(sinNombre()), cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'root' }) }));
+    expect(exigePrimaOficial(sin, false, cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'root' }) }))).toBe(true);
   });
 });
