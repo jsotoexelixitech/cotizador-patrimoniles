@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { proxyNexusFirmado } from './servidor/proxyNexus';
 import { configSso, crearResolverUsuarios, escribirCuerpoReescrito, sesionDe, sesionSso } from './servidor/sesionSso';
 import { PRODUCTOR_WEB_POR_DEFECTO } from './src/sso/actor';
+import { umbralesRevision } from './src/cotizaciones/revision';
 
 // VITE_APP_BASE permite servirlo bajo un subpath (p. ej. /cotizador-rc/) igual que los módulos RCV.
 export default defineConfig(({ mode }) => {
@@ -124,6 +125,9 @@ export default defineConfig(({ mode }) => {
             habilitado: !publico, sinBase, esCliente: (req) => esClienteReq(req),
             // El productor exigido en los bodies de emisión es el de la sesión (token o web): lo pone proxyNexus.
             verificacion: { cproductor: sso.productorWeb }, sso,
+            // Revisión técnica: en producción solo con sesión de Sys2000 del área Técnica; tope de suma (COTIZADOR_SUMA_MAXIMA).
+            exigirSesionTecnica: produccion,
+            umbrales: umbralesRevision({ COTIZADOR_REVISION_DESDE: vars('COTIZADOR_REVISION_DESDE'), COTIZADOR_SUMA_MAXIMA: vars('COTIZADOR_SUMA_MAXIMA') }),
           })]
         : []),
     ],

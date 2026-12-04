@@ -8,8 +8,8 @@ import {
 describe('RCG: suma asegurada deseada', () => {
   it('opciones = suma × 1/2/3 con tope en la máxima y descarte de repetidas', () => {
     expect(alternativasRcg(250000, 0.5, 'USD').map((a) => a.limite)).toEqual([250000, 500000, 750000]);
-    expect(alternativasRcg(450000, 0.5, 'USD').map((a) => a.limite)).toEqual([450000, 900000, 1000000]);
-    expect(alternativasRcg(500000, 0.5, 'USD').map((a) => [a.opcion, a.limite])).toEqual([['I', 500000], ['II', 1000000]]);
+    expect(alternativasRcg(1500000, 0.5, 'USD').map((a) => a.limite)).toEqual([1500000, 3000000, 4000000]);
+    expect(alternativasRcg(2500000, 0.5, 'USD').map((a) => [a.opcion, a.limite])).toEqual([['I', 2500000], ['II', 4000000]]);
   });
 
   it('el tope sale de Parámetros (limiteMax editable)', () => {
@@ -20,14 +20,14 @@ describe('RCG: suma asegurada deseada', () => {
   it('mensajes claros de validación', () => {
     expect(errorSumaRcg('')).toBeNull();
     expect(errorSumaRcg('50000')).toBeNull();
-    expect(errorSumaRcg('1000001')).toMatch(/no puede superar la máxima permitida \(1\.000\.000\)/);
+    expect(errorSumaRcg('4000001')).toMatch(/no puede superar la máxima permitida \(4\.000\.000\)/);
     expect(errorSumaRcg('4999')).toMatch(/mínima es 5\.000/);
     expect(errorSumaRcg('5000.123')).toMatch(/2 decimales/);
     expect(errorSumaRcg('400000', { ...PARAMETROS_RCG, limiteMax: 300000 })).toMatch(/300\.000/);
   });
 
   it('cotizarRcg rechaza una suma mayor a la máxima', () => {
-    const s = { limite: 2000000, tasa: 0.5, moneda: 'USD', clase: 0, condiciones: [] } as unknown as SolicitudRcg;
+    const s = { limite: 5000000, tasa: 0.5, moneda: 'USD', clase: 0, condiciones: [] } as unknown as SolicitudRcg;
     const r = cotizarRcg({ ...s, sucursal: 'Caracas', usuario: 'A', correoUsuario: '', asegurado: 'X', rif: '', correoDestinatario: 'a@b.com',
       intermediario: '', ubicacion: '', indole: 'Oficinas públicas', actividadEspecifica: 'Oficina', esContrato: false, numeroContrato: '', objetoObra: '', coasegurado: '' });
     expect(r.errores.limite).toBeDefined();
@@ -35,7 +35,7 @@ describe('RCG: suma asegurada deseada', () => {
   });
 
   it('describe ×2 y ×3 con tope', () => {
-    expect(descripcionOpcionesRcg()).toMatch(/Opción II: la suma × 2 · Opción III: la suma × 3, con tope en 1\.000\.000/);
+    expect(descripcionOpcionesRcg()).toMatch(/Opción II: la suma × 2 · Opción III: la suma × 3, con tope en 4\.000\.000/);
   });
 });
 

@@ -95,7 +95,7 @@ describe('combo con tarifa oficial del cotizador (27/28/37)', () => {
 
   it('combo 28: límite fuera de rango marca la básica; en Bs. la básica es la 29 y la mínima es el 35 %', () => {
     const fuera = cotizarCombo(catalogo28, { '1': '1000' }, undefined, tarifaOficialCombo('rcg', { '1': '1000' }, s, prm));
-    expect(fuera.errores['1']).toMatch(/entre 5\.000 y 1\.000\.000/);
+    expect(fuera.errores['1']).toMatch(/entre 5\.000 y 4\.000\.000/);
     const bs = tarifaOficialCombo('rcg', { '29': '100000' }, { ...s, rcg: { ...rcgVacio, moneda: 'Bs.', tasa: 0.2 } }, prm);
     expect([bs.basica, bs.prima]).toEqual(['29', 35000]);
     // La básica de la moneda entra sola aunque no se haya marcado.
