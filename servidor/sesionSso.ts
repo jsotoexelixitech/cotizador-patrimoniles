@@ -71,9 +71,13 @@ export function crearResolverUsuarios(o: OpcionesResolverUsuarios): ResolverUsua
     try {
       const r = await f(`${base}/api/v1/sis2000/usuarios/${cusuario}`, { headers: { apikey: o.apiKey! }, signal: AbortSignal.timeout(timeout) });
       if (r.ok) {
-        const d = (await r.json()) as Record<string, unknown>;
+        const j = (await r.json()) as Record<string, unknown>;
+        // nest-api responde { status, data: { cusuario, xlogin, xnombre, xapellido } }.
+        const d = (j && typeof j.data === "object" && j.data ? j.data : j) as Record<string, unknown>;
         const t = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 150) : null);
-        const nombre = [t(d.xnombre), t(d.xapellido)].filter(Boolean).join(' ') || null;
+        const partes = [t(d.xnombre), t(d.xapellido)].filter((x): x is string => !!x);
+        // Sin repetir (p. ej. root / root).
+        const nombre = partes.filter((x, i) => partes.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i).join(' ') || null;
         valor = { login: t(d.xlogin), nombre };
         if (!valor.login && !valor.nombre) valor = null;
       }
