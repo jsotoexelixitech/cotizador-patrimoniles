@@ -23,6 +23,26 @@ const MAX_BYTES = 5 * 1024 * 1024;
 export const firmarCuerpo = (secreto: string, cuerpo: Buffer | string): string =>
   createHmac('sha256', secreto).update(cuerpo).digest('hex');
 
+/**
+ * Rutas del canal en Nexus (listado, detalle ?admin=1, PATCH estado, emitir-pendiente): la marca x-cotizador-origen no
+ * basta. Contrato (cotizaciones-rc.domain.ts de nexus-api): x-cotizador-ts = epoch ms y x-cotizador-firma = HMAC-SHA256
+ * hex de "admin\nMÉTODO\nRUTA\nTS" con COTIZACIONES_RC_SECRET; RUTA va desde /api/cotizaciones-rc, sin query ni / final.
+ */
+export const CABECERA_TS = 'x-cotizador-ts';
+
+export function rutaFirmada(url: string): string {
+  const sinQuery = String(url ?? '').split('?')[0];
+  const i = sinQuery.indexOf('/api/cotizaciones-rc');
+  return (i >= 0 ? sinQuery.slice(i) : sinQuery).replace(/\/+$/, '');
+}
+
+/** Cabeceras de firma de una petición del canal; sin secreto (dev sin configurar) no firma y Nexus responderá 403. */
+export function cabecerasFirmaRuta(secreto: string | undefined, metodo: string, url: string, ahora = Date.now()): Record<string, string> {
+  if (!secreto) return {};
+  const ts = String(ahora);
+  return { [CABECERA_TS]: ts, [CABECERA_FIRMA]: firmarCuerpo(secreto, `admin\n${String(metodo).toUpperCase()}\n${rutaFirmada(url)}\n${ts}`) };
+}
+
 export interface OpcionesProxyNexus {
   /** URL base de Nexus (NEXUS_API_URL, sin / final). */
   nexus: string;
