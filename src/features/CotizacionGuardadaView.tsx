@@ -27,6 +27,8 @@ import { MODO_CLIENTE } from '../config/modoCliente';
 import { Raymundo } from '../components/shell/Raymundo';
 import { MENSAJE_POR_CODIGO } from '../flujo/raymundo';
 import { EnviarPolizaCorreo } from './EmisionStep';
+import { PanelRevision } from './RevisionTecnica';
+import { motivoOpcionBloqueada } from '../cotizaciones/revision';
 import { nombrePoliza, polizasDe, polizasDeOpcion, todasCobradas } from '../cotizaciones/polizas';
 import { estadoParaReabrir, huellaCotizacion, type DatosCotizacion, type Opcion } from '../cotizaciones/snapshot';
 import { MAX_ADJUNTO_BYTES, aBase64 } from '../correo/correoCotizacion';
@@ -48,7 +50,7 @@ import { CargaMarca } from '../components/carga/CargaMarca';
 const fecha = (v: string) => new Date(v).toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' });
 
 export const ETIQUETA_ESTADO: Record<string, string> = {
-  cotizada: 'Cotizada', pendiente_pago: 'Pendiente de pago', pagada: 'Pagada', emitida: 'Emitida', vencida: 'Vencida',
+  cotizada: 'Cotizada', en_revision: 'En revisión técnica', rechazada: 'Rechazada', pendiente_pago: 'Pendiente de pago', pagada: 'Pagada', emitida: 'Emitida', vencida: 'Vencida',
 };
 
 /** Estado que se muestra: una cotización sin pagar con los 15 días cumplidos se ve como vencida. */
@@ -202,7 +204,12 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const visible = estadoVisible(cot);
   const abierta = !cot.vencida && (cot.estado === 'cotizada' || cot.estado === 'pendiente_pago');
   const elegida = d.alternativas.find((a) => a.opcion === (abierta ? opcion : cot.opcion ?? opcion)) ?? null;
-  const pagable = (o: Opcion | null) => !!o && !!d.emisiones?.[o];
+  // Revisión técnica: una opción sobre el umbral no se paga hasta que Técnica apruebe (Nexus lo exige igual).
+  const bloqueoRevision = (o: Opcion | null) => {
+    const a = d.alternativas.find((x) => x.opcion === o);
+    return a ? motivoOpcionBloqueada(cot.revision, d.moneda, a.limite) : null;
+  };
+  const pagable = (o: Opcion | null) => !!o && !!d.emisiones?.[o] && !bloqueoRevision(o);
   const indice = elegida ? d.alternativas.indexOf(elegida) : 0;
   const docs = d.producto === 'rcg' ? documentosRcg(d.coberturas.map((x) => x.nombre), d.moneda) : [];
 
@@ -371,6 +378,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
       </div>
 
       {cot.vencida && <Aviso>Esta cotización venció el {fecha(cot.expiraEn)}: ya no se puede pagar. {admin ? 'Puedes reabrirla para cotizar de nuevo.' : 'Haz una cotización nueva.'}</Aviso>}
+      <PanelRevision cot={cot} onResuelta={() => void cargar(true)} />
       {d.mesaTecnica && <Aviso><strong>Sujeta a aprobación de la mesa técnica.</strong> Tu asesor de seguros te confirmará la cotización.</Aviso>}
 
       {emitidaLista ? (
@@ -510,7 +518,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
                 ) : !puedePagar ? (
                   <Aviso>
                     {elegida ? `La opción ${elegida.opcion} no está disponible para pago en línea. ` : ''}
-                    {admin ? d.sinPagoEnLinea.join(' ') : 'Tu asesor de seguros te ayudará a emitirla.'}
+                    {bloqueoRevision(elegida?.opcion ?? null) ?? (admin ? d.sinPagoEnLinea.join(' ') : 'Tu asesor de seguros te ayudará a emitirla.')}
                   </Aviso>
                 ) : (
                   <>

@@ -1,7 +1,7 @@
 import { ETIQUETA_ESTADO } from '../../features/CotizacionGuardadaView';
 
 const CLASE: Record<string, string> = {
-  cotizada: 'lm-chip--azul', pendiente_pago: 'lm-chip--ambar', pagada: 'lm-chip--verde', emitida: 'lm-chip--verde', vencida: 'lm-chip--rojo',
+  cotizada: 'lm-chip--azul', en_revision: 'lm-chip--ambar', rechazada: 'lm-chip--rojo', pendiente_pago: 'lm-chip--ambar', pagada: 'lm-chip--verde', emitida: 'lm-chip--verde', vencida: 'lm-chip--rojo',
 };
 
 /** Chip de estado de una cotización: color por estado, con punto y texto (no depende solo del color). */

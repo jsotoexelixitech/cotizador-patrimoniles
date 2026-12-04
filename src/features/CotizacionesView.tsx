@@ -17,6 +17,7 @@ import { useWizardStore } from '../store/wizardStore';
 import { toast } from '../store/toastStore';
 import { importe } from '../tarifas/comun';
 import { estadoVisible } from './CotizacionGuardadaView';
+import { PanelRevision } from './RevisionTecnica';
 
 const fecha = (v: string) => new Date(v).toLocaleDateString('es-VE', { day: '2-digit', month: '2-digit', year: 'numeric' });
 
@@ -24,6 +25,8 @@ const fecha = (v: string) => new Date(v).toLocaleDateString('es-VE', { day: '2-d
 const ESTADOS: { valor: string; etiqueta: string; titulo?: string; filtro: Pick<FiltroCotizaciones, 'estado' | 'vigencia'> }[] = [
   { valor: 'vigentes', etiqueta: 'Vigentes', titulo: 'Vigentes (15 días), pagadas y emitidas', filtro: { vigencia: 'vigentes' } },
   { valor: 'cotizada', etiqueta: 'Cotizadas', filtro: { vigencia: 'vigentes', estado: 'cotizada' } },
+  { valor: 'en_revision', etiqueta: 'En revisión', titulo: 'Esperan la aprobación del área Técnica', filtro: { vigencia: 'todas', estado: 'en_revision' } },
+  { valor: 'rechazada', etiqueta: 'Rechazadas', filtro: { vigencia: 'todas', estado: 'rechazada' } },
   { valor: 'pendiente_pago', etiqueta: 'Pendientes de pago', filtro: { vigencia: 'vigentes', estado: 'pendiente_pago' } },
   { valor: 'pagada', etiqueta: 'Pagadas', filtro: { vigencia: 'todas', estado: 'pagada' } },
   { valor: 'emitida', etiqueta: 'Emitidas', filtro: { vigencia: 'todas', estado: 'emitida' } },
@@ -52,7 +55,7 @@ function Kpi({ titulo, valor, detalle, Icon, tono, parte, visto }: { titulo: str
 }
 
 /** Detalle de una cotización en la hoja lateral: datos de la lista + opciones y primas (consulta de solo lectura). */
-function Detalle({ fila, onAbrir }: { fila: CotizacionGuardada; onAbrir: () => void }) {
+function Detalle({ fila, onAbrir, onCambio }: { fila: CotizacionGuardada; onAbrir: () => void; onCambio: (c: CotizacionGuardada) => void }) {
   const [completa, setCompleta] = useState<CotizacionGuardada | null>(null);
   const [cargando, setCargando] = useState(true);
   useEffect(() => {
@@ -71,6 +74,7 @@ function Detalle({ fila, onAbrir }: { fila: CotizacionGuardada; onAbrir: () => v
         {d?.nombreProducto && <span className="lm-chip lm-chip--gris">{d.nombreProducto}</span>}
         {fila.origen === 'cliente' && <span className="lm-chip lm-chip--gris">Creada por el cliente</span>}
       </div>
+      <PanelRevision cot={fila} onResuelta={onCambio} />
       <dl className="grid grid-cols-2 gap-x-5 gap-y-4">
         <div className="col-span-2">{dato('Tomador / asegurado', fila.tomador.nombre)}</div>
         {dato('RIF / cédula', fila.tomador.documento)}
@@ -297,7 +301,7 @@ export function CotizacionesView() {
             </BotonEstado>
           </>
         )}>
-        {ver && <Detalle fila={ver} onAbrir={() => abrir(ver.codigo)} />}
+        {ver && <Detalle fila={ver} onAbrir={() => abrir(ver.codigo)} onCambio={(c) => { setVer(c); void buscar(); }} />}
       </Hoja>
     </div>
   );

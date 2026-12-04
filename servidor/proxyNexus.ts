@@ -13,7 +13,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { verificarCotizacionCliente, type ConfigVerificacion } from '../src/cotizaciones/verificarPrima';
 import { aplicarSesionACotizacion, productorDe } from '../src/sso/actor';
-import { actorDeSesion, exigePrimaOficial, responderSesionInvalida, sesionResuelta, type ConfigSso } from './sesionSso';
+import { errorSumaMaxima, umbralesRevision, type UmbralesRevision } from '../src/cotizaciones/revision';
+import { actorDeSesion, exigePrimaOficial, puedeResolverRevision, responderSesionInvalida, sesionResuelta, type ConfigSso } from './sesionSso';
 
 export const CABECERA_FIRMA = 'x-cotizador-firma';
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -37,6 +38,10 @@ export interface OpcionesProxyNexus {
   verificacion: ConfigVerificacion;
   /** SSO de Nexus: quién cotiza y con qué productor (incluye el productor del canal web). */
   sso: ConfigSso;
+  /** Producción: aprobar o rechazar una revisión técnica exige sesión de Sys2000 del área Técnica (sin token no se permite). */
+  exigirSesionTecnica?: boolean;
+  /** Tope de suma asegurada que se cotiza (COTIZADOR_SUMA_MAXIMA, 4.000.000). Nexus lo vuelve a comprobar. */
+  umbrales?: UmbralesRevision;
 }
 
 function leerCuerpo(req: IncomingMessage): Promise<Buffer | null> {
@@ -87,6 +92,9 @@ async function crearCotizacion(o: OpcionesProxyNexus, req: IncomingMessage, res:
       return responder(res, 400, error);
     }
   }
+  // Más del tope no se cotiza (en Bs. lo decide Nexus con la tasa BCV). Nexus lo vuelve a comprobar.
+  const sobreTope = errorSumaMaxima((json as { datos?: unknown })?.datos, o.umbrales ?? umbralesRevision());
+  if (sobreTope) return responder(res, 400, sobreTope);
   if (o.exigirFirma && !o.secreto) return responder(res, 503, 'Guardado de cotizaciones sin firma configurada en el servidor.');
   const headers: Record<string, string> = {
     'content-type': 'application/json',
@@ -107,12 +115,66 @@ async function crearCotizacion(o: OpcionesProxyNexus, req: IncomingMessage, res:
   res.end(Buffer.from(await r.arrayBuffer()));
 }
 
+const RUTA_REVISION = /^\/nexus\/api\/cotizaciones-rc\/([A-Za-z0-9-]+)\/revision\/(aprobar|rechazar)$/;
+const MAX_MOTIVO = 500;
+
+/**
+ * Aprobar / rechazar una cotización en revisión técnica. Solo el área Técnica (decidido aquí con la sesión de Sys2000
+ * y COTIZADOR_TECNICA_*, nunca por el navegador): el 403 sale de este servidor. A Nexus va un cuerpo propio { motivo,
+ * actor } firmado con x-cotizador-firma, con el actor sacado de la sesión validada.
+ */
+async function resolverRevision(o: OpcionesProxyNexus, req: IncomingMessage, res: ServerResponse, ruta: string, accion: string) {
+  const sesion = await sesionResuelta(req, o.sso);
+  if (sesion.modo === 'invalida') return responderSesionInvalida(res, sesion);
+  if (!puedeResolverRevision(sesion, o.esCliente(req), o.sso, !!o.exigirSesionTecnica)) {
+    return responder(res, 403, 'Solo el área Técnica de La Mundial puede aprobar o rechazar una cotización en revisión.');
+  }
+  const recibido = await leerCuerpo(req);
+  if (!recibido) return responder(res, 413, 'La solicitud es demasiado grande.');
+  let json: { motivo?: unknown } = {};
+  try {
+    const v: unknown = recibido.length ? JSON.parse(recibido.toString('utf8')) : {};
+    json = v && typeof v === 'object' ? (v as { motivo?: unknown }) : {};
+  } catch {
+    return responder(res, 400, 'La solicitud no es un JSON válido.');
+  }
+  const motivo = String(json.motivo ?? '').trim().slice(0, MAX_MOTIVO);
+  if (accion === 'rechazar' && !motivo) return responder(res, 400, 'El motivo del rechazo es obligatorio.');
+  const a = actorDeSesion(sesion);
+  const actor = a
+    ? { cusuario: a.cusuario, login: a.login, nombre: a.nombre, crol: a.crol }
+    : { cusuario: null, login: 'admin-local', nombre: 'Administrador (vista local)', crol: null };
+  if (o.exigirFirma && !o.secreto) return responder(res, 503, 'Revisión técnica sin firma configurada en el servidor.');
+  const cuerpo = Buffer.from(JSON.stringify({ ...(accion === 'rechazar' ? { motivo } : {}), actor }));
+  const headers: Record<string, string> = { 'content-type': 'application/json', 'x-cotizador-origen': 'admin' };
+  if (o.apiKey) headers['x-api-key'] = o.apiKey;
+  if (o.secreto) headers[CABECERA_FIRMA] = firmarCuerpo(o.secreto, cuerpo);
+  let r: Response;
+  try {
+    r = await fetch(`${o.nexus}${ruta.replace(/^\/nexus/, '')}`, { method: 'POST', headers, body: cuerpo, signal: AbortSignal.timeout(30_000) });
+  } catch (e) {
+    console.error(`[cotizador] Nexus no respondió al resolver la revisión técnica: ${(e as Error).message}`);
+    return responder(res, 502, 'Sin conexión con Exélixi Nexus.');
+  }
+  res.statusCode = r.status;
+  res.setHeader('content-type', r.headers.get('content-type') ?? 'application/json');
+  res.end(Buffer.from(await r.arrayBuffer()));
+}
+
 /** Plugin: middleware de POST {base}/nexus/api/cotizaciones-rc en `vite` y en `vite preview`. */
 export function proxyNexusFirmado(o: OpcionesProxyNexus): Plugin {
   if (o.exigirFirma && !o.secreto) console.warn('[cotizador] Falta COTIZACIONES_RC_SECRET: el guardado de cotizaciones responderá 503.');
   const middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     if (!o.habilitado || req.method !== 'POST') return next();
     const ruta = o.sinBase(req.url ?? '');
+    const revision = RUTA_REVISION.exec(ruta);
+    if (revision) {
+      resolverRevision(o, req, res, ruta, revision[2]).catch((e: Error) => {
+        console.error(`[cotizador] error al resolver la revisión técnica: ${e.message}`);
+        if (!res.headersSent) responder(res, 500, 'No se pudo resolver la revisión técnica.');
+      });
+      return;
+    }
     // Cliente: solo la ruta exacta (sin parámetros); admin: también con parámetros. Lo demás sigue al proxy.
     const exacta = /^\/nexus\/api\/cotizaciones-rc$/.test(ruta);
     if (!exacta && !(/^\/nexus\/api\/cotizaciones-rc\?/.test(ruta) && !o.esCliente(req))) return next();

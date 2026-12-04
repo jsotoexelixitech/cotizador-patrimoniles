@@ -59,7 +59,8 @@ export const PARAMETROS_RCG: ParametrosRcg = {
   restringidas: ['Actividades petroleras', 'Actividades petroquímicas', 'Explosivos', 'Pólvora', 'Aserraderos', 'Astilleros', 'Minería y actividades mineras', 'Actividades nucleares', 'Refinerías', 'Excavaciones', 'Terrorismo', 'Radiaciones ionizantes', 'Contaminantes radioactivos', 'Materiales o actividades radioactivas', 'Meteoritos', 'Fuegos artificiales'],
   palabrasRestringidas: ['petrol', 'petroquim', 'explosiv', 'polvora', 'aserrader', 'astiller', 'miner', 'nuclear', 'refiner', 'excavacion', 'excavaciones', 'terroris', 'radiacion ionizante', 'radiaciones ionizantes', 'radioactiv', 'meteorito', 'fuego artificial', 'fuegos artificiales', 'pirotecni'],
   limiteMin: 5000,
-  limiteMax: 1000000,
+  // Tope de cotización: más de 1.000.000 y hasta 4.000.000 queda en revisión técnica (src/cotizaciones/revision.ts).
+  limiteMax: 4000000,
   factoresOpciones: [1, 2, 3],
   primaMinimaDivisa: 70,
   pctMinimoBs: 35,
