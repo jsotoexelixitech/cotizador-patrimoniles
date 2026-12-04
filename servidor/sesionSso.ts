@@ -24,7 +24,7 @@ export interface ConfigSso {
   horas: number;
   /** Productor del canal web (VITE_RCG_PLANES_CPRODUCTOR, 80080). */
   productorWeb: number;
-  /** COTIZADOR_TECNICA_LOGINS / COTIZADOR_TECNICA_ROLES: quién del SSO es del área Técnica (ve Parámetros). */
+  /** COTIZADOR_TECNICA_LOGINS / _ROLES / _USUARIOS: quién del SSO es del área Técnica (ve Parámetros). */
   tecnica: ConfigTecnica;
 }
 
@@ -170,7 +170,7 @@ export interface OpcionesSesionSso {
 /** Plugin: GET {base}/sso/sesion y productor/usuario de la sesión en la emisión directa por nest-api. */
 export function sesionSso(o: OpcionesSesionSso): Plugin {
   if (o.habilitado && tecnicaSinConfigurar(o.cfg.tecnica)) {
-    console.warn('[cotizador] COTIZADOR_TECNICA_LOGINS y COTIZADOR_TECNICA_ROLES están vacías: nadie del SSO verá Parámetros y toda cotización del SSO se valida con la tarifa oficial.');
+    console.warn('[cotizador] COTIZADOR_TECNICA_LOGINS, COTIZADOR_TECNICA_ROLES y COTIZADOR_TECNICA_USUARIOS están vacías: nadie del SSO verá Parámetros y toda cotización del SSO se valida con la tarifa oficial.');
   }
   const middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
     if (!o.habilitado) return next();
