@@ -3,7 +3,7 @@ import { defineConfig, loadEnv, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { proxyNexusFirmado } from './servidor/proxyNexus';
-import { configSso, escribirCuerpoReescrito, sesionDe, sesionSso } from './servidor/sesionSso';
+import { configSso, crearResolverUsuarios, escribirCuerpoReescrito, sesionDe, sesionSso } from './servidor/sesionSso';
 import { PRODUCTOR_WEB_POR_DEFECTO } from './src/sso/actor';
 
 // VITE_APP_BASE permite servirlo bajo un subpath (p. ej. /cotizador-rc/) igual que los módulos RCV.
@@ -82,6 +82,8 @@ export default defineConfig(({ mode }) => {
     { TENANT_TOKEN_SECRET: vars('TENANT_TOKEN_SECRET'), COTIZADOR_SSO_SUBMODULO_ID: vars('COTIZADOR_SSO_SUBMODULO_ID'), COTIZADOR_SSO_HORAS: vars('COTIZADOR_SSO_HORAS'),
       COTIZADOR_TECNICA_LOGINS: vars('COTIZADOR_TECNICA_LOGINS'), COTIZADOR_TECNICA_ROLES: vars('COTIZADOR_TECNICA_ROLES'), COTIZADOR_TECNICA_USUARIOS: vars('COTIZADOR_TECNICA_USUARIOS') },
     Number(env.VITE_RCG_PLANES_CPRODUCTOR) || PRODUCTOR_WEB_POR_DEFECTO,
+    // Login y nombre por cusuario (nest-api, scope sis2000:usuarios:read); si la key no lo tiene, queda el número.
+    crearResolverUsuarios({ url: target, apiKey: env.NEST_API_KEY }),
   );
   const proxyNest: Record<string, ProxyOptions> | undefined = target
     ? {
