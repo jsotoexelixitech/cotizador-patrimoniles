@@ -2,7 +2,8 @@ import type { IncomingMessage } from 'node:http';
 import { defineConfig, loadEnv, type ProxyOptions } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
-import { proxyNexusFirmado } from './servidor/proxyNexus';
+import { cabecerasFirmaRuta, CABECERA_FIRMA, CABECERA_TS, proxyNexusFirmado } from './servidor/proxyNexus';
+import { correoCliente } from './servidor/correoCliente';
 import { configSso, crearResolverUsuarios, escribirCuerpoReescrito, sesionDe, sesionSso } from './servidor/sesionSso';
 import { PRODUCTOR_WEB_POR_DEFECTO } from './src/sso/actor';
 import { umbralesRevision } from './src/cotizaciones/revision';
@@ -30,13 +31,12 @@ export default defineConfig(({ mode }) => {
   const publico = (process.env.COTIZADOR_PUBLICO || env.COTIZADOR_PUBLICO) === '1';
   const rutaPastora = (url: string) =>
     /^\/nest\/api\/v1\/riesgos-generales\/(cotizacion|emision)(\?|$)/.test(url);
-  // COTIZADOR_CLIENTE=1 (link al cliente): vista cliente; la key solo sirve para leer catálogos y enviar la cotización
-  // por correo. Nunca emite.
+  // COTIZADOR_CLIENTE=1 (link al cliente): vista cliente; la key solo sirve para leer catálogos. Nunca emite ni llega a
+  // mail/send: el correo de la cotización lo arma servidor/correoCliente.ts (plantilla fija, solo al tomador guardado).
   // `npm run dev:cliente` (--mode cliente) no depende de variables de la consola (set de CMD / $env de PowerShell).
   const cliente = mode === 'cliente' || (process.env.COTIZADOR_CLIENTE || env.COTIZADOR_CLIENTE) === '1';
   const rutaCliente = (req: { url?: string; method?: string }) => {
     const url = sinBase(req.url ?? '');
-    if (req.method === 'POST') return /^\/nest\/api\/v1\/mail\/send(\?|$)/.test(url);
     return req.method === 'GET'
       && /^\/nest\/api\/v1\/(valrep\/planes\/riesgos-generales|riesgos-generales\/(coberturas|ramos))(\?|$)/.test(url);
   };
@@ -70,7 +70,16 @@ export default defineConfig(({ mode }) => {
           // Nexus registra quién creó la cotización; lo decide el servidor, no el navegador.
           configure: (p) => {
             p.on('proxyReq', (proxyReq, req) => {
-              proxyReq.setHeader('x-cotizador-origen', esClienteReq(req) ? 'cliente' : 'admin');
+              const origen = esClienteReq(req) ? 'cliente' : 'admin';
+              proxyReq.setHeader('x-cotizador-origen', origen);
+              // Rutas del canal (listado, ?admin=1, estado, emitir-pendiente): Nexus exige la firma del servidor del
+              // cotizador además de la marca de origen. Lo que mande el navegador en esas cabeceras se descarta.
+              proxyReq.removeHeader(CABECERA_TS);
+              proxyReq.removeHeader(CABECERA_FIRMA);
+              if (origen === 'admin') {
+                const firma = cabecerasFirmaRuta(env.COTIZACIONES_RC_SECRET || undefined, proxyReq.method, proxyReq.path);
+                for (const [k, v] of Object.entries(firma)) proxyReq.setHeader(k, v);
+              }
             });
           },
           // POST /api/cotizaciones-rc (crear) no llega aquí: lo atiende servidor/proxyNexus.ts (prima recalculada + firma).
@@ -119,6 +128,10 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       sesionSso({ cfg: sso, sinBase, habilitado: !publico }),
+      // Vista cliente: el correo de la cotización sale solo de aquí (plantilla fija, al tomador guardado, con límite).
+      ...(target && nexus
+        ? [correoCliente({ nest: target, nestApiKey: env.NEST_API_KEY, nexus, nexusApiKey: env.NEXUS_API_KEY, habilitado: !publico, sinBase, esCliente: (req) => esClienteReq(req) })]
+        : []),
       ...(nexus
         ? [proxyNexusFirmado({
             nexus, apiKey: env.NEXUS_API_KEY, secreto: env.COTIZACIONES_RC_SECRET || undefined, exigirFirma: produccion,
