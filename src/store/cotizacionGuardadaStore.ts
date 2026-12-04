@@ -1,5 +1,5 @@
 import { create } from 'zustand';
-import { guardarCotizacion } from '../api/cotizaciones';
+import { ErrorCotizacion, guardarCotizacion, type EstadoCotizacion } from '../api/cotizaciones';
 import type { DatosCotizacion } from '../cotizaciones/snapshot';
 
 interface GuardadaState {
@@ -8,6 +8,10 @@ interface GuardadaState {
   /** Código oficial que devolvió Nexus; null = aún no hay o Nexus falló (se sigue con el provisional). */
   codigo: string | null;
   expiraEn: string | null;
+  /** Estado con el que Nexus guardó la cotización: en_revision si superó el umbral de revisión técnica. */
+  estado: EstadoCotizacion | null;
+  /** Nexus no la cotizó porque la suma supera el máximo que se cotiza (no hay número provisional que valga). */
+  sobreTope: boolean;
   guardando: boolean;
   error: string | null;
   /** Guarda la cotización una sola vez por huella: volver al resumen sin cambios conserva el código. */
@@ -16,19 +20,19 @@ interface GuardadaState {
 }
 
 export const useCotizacionGuardadaStore = create<GuardadaState>((set, get) => ({
-  huella: null, codigo: null, expiraEn: null, guardando: false, error: null,
+  huella: null, codigo: null, expiraEn: null, estado: null, sobreTope: false, guardando: false, error: null,
   guardar: async (huella, armar) => {
     const s = get();
     if (s.huella === huella && (s.guardando || s.codigo)) return;
-    set({ huella, codigo: null, expiraEn: null, guardando: true, error: null });
+    set({ huella, codigo: null, expiraEn: null, estado: null, sobreTope: false, guardando: true, error: null });
     try {
       const datos = await armar();
       const r = await guardarCotizacion(datos.producto, datos);
       // Si mientras tanto cambió lo cotizado, este resultado ya no corresponde.
-      if (get().huella === huella) set({ codigo: r.codigo, expiraEn: r.expiraEn, guardando: false });
+      if (get().huella === huella) set({ codigo: r.codigo, expiraEn: r.expiraEn, estado: r.estado, guardando: false });
     } catch (e) {
-      if (get().huella === huella) set({ guardando: false, error: e instanceof Error ? e.message : String(e) });
+      if (get().huella === huella) set({ guardando: false, sobreTope: e instanceof ErrorCotizacion && e.status === 400 && /supera el máximo que se cotiza/.test(e.message), error: e instanceof Error ? e.message : String(e) });
     }
   },
-  limpiar: () => set({ huella: null, codigo: null, expiraEn: null, guardando: false, error: null }),
+  limpiar: () => set({ huella: null, codigo: null, expiraEn: null, estado: null, sobreTope: false, guardando: false, error: null }),
 }));

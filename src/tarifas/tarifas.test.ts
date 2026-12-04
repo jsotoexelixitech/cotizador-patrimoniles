@@ -16,10 +16,11 @@ describe('RCG', () => {
     expect(alternativasRcg(5000, 0.1, 'Bs.').map((a) => a.prima)).toEqual([1750, 3500, 5250]);
   });
 
-  it('tope de 1.000.000 y descarta opciones repetidas', () => {
-    expect(alternativasRcg(400000, 0.5, 'USD').map((a) => a.limite)).toEqual([400000, 800000, 1000000]);
-    expect(alternativasRcg(600000, 0.5, 'USD').map((a) => a.limite)).toEqual([600000, 1000000]);
-    expect(alternativasRcg(1000000, 0.5, 'USD')).toHaveLength(1);
+  it('tope de 4.000.000 (más de 1.000.000 va a revisión técnica) y descarta opciones repetidas', () => {
+    expect(alternativasRcg(400000, 0.5, 'USD').map((a) => a.limite)).toEqual([400000, 800000, 1200000]);
+    expect(alternativasRcg(1500000, 0.5, 'USD').map((a) => a.limite)).toEqual([1500000, 3000000, 4000000]);
+    expect(alternativasRcg(2500000, 0.5, 'USD').map((a) => a.limite)).toEqual([2500000, 4000000]);
+    expect(alternativasRcg(4000000, 0.5, 'USD')).toHaveLength(1);
   });
 
   it('sublímite 30 % con tope', () => {
