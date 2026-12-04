@@ -80,7 +80,7 @@ export default defineConfig(({ mode }) => {
   // nexus-api) valida el token en este servidor; de él salen productor y usuario. Sin token = landing web (80080).
   const sso = configSso(
     { TENANT_TOKEN_SECRET: vars('TENANT_TOKEN_SECRET'), COTIZADOR_SSO_SUBMODULO_ID: vars('COTIZADOR_SSO_SUBMODULO_ID'), COTIZADOR_SSO_HORAS: vars('COTIZADOR_SSO_HORAS'),
-      COTIZADOR_TECNICA_LOGINS: vars('COTIZADOR_TECNICA_LOGINS'), COTIZADOR_TECNICA_ROLES: vars('COTIZADOR_TECNICA_ROLES') },
+      COTIZADOR_TECNICA_LOGINS: vars('COTIZADOR_TECNICA_LOGINS'), COTIZADOR_TECNICA_ROLES: vars('COTIZADOR_TECNICA_ROLES'), COTIZADOR_TECNICA_USUARIOS: vars('COTIZADOR_TECNICA_USUARIOS') },
     Number(env.VITE_RCG_PLANES_CPRODUCTOR) || PRODUCTOR_WEB_POR_DEFECTO,
   );
   const proxyNest: Record<string, ProxyOptions> | undefined = target

@@ -102,6 +102,9 @@ describe('SSO · área Técnica (puedeParametros)', () => {
     expect(await sesion(cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'x, APerez' }) }))).toBe(true);
     expect(await sesion(cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_ROLES: '7' }) }))).toBe(true);
     expect(await sesion(cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'otro', COTIZADOR_TECNICA_ROLES: '9' }) }))).toBe(false);
+    expect(await sesion(cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_USUARIOS: '1, 20364172' }) }))).toBe(true);
+    expect(await sesion(cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_USUARIOS: '1422' }) }))).toBe(false);
+    expect(await sesion(cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_USUARIOS: '20364172' }) }), { xlogin: undefined, xusuario: undefined })).toBe(true);
     expect(await sesion(cfg())).toBe(false);
   });
   it('exigePrimaOficial: cliente y no técnicos sí; técnico y web admin local no', () => {
