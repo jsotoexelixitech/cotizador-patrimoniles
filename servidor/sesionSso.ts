@@ -26,12 +26,63 @@ export interface ConfigSso {
   productorWeb: number;
   /** COTIZADOR_TECNICA_LOGINS / _ROLES / _USUARIOS: quién del SSO es del área Técnica (ve Parámetros). */
   tecnica: ConfigTecnica;
+  /** Resuelve login/nombre por cusuario con nest-api cuando el token solo trae el número (ver crearResolverUsuarios). */
+  resolverUsuario?: ResolverUsuario;
 }
 
-export function configSso(env: Record<string, string | undefined>, productorWeb: number): ConfigSso {
+export function configSso(env: Record<string, string | undefined>, productorWeb: number, resolverUsuario?: ResolverUsuario): ConfigSso {
   const ids = String(env.COTIZADOR_SSO_SUBMODULO_ID ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
   const horas = Number(env.COTIZADOR_SSO_HORAS);
-  return { secreto: env.TENANT_TOKEN_SECRET || undefined, submoduloIds: ids, horas: horas > 0 ? horas : 8, productorWeb, tecnica: configTecnica(env) };
+  return { secreto: env.TENANT_TOKEN_SECRET || undefined, submoduloIds: ids, horas: horas > 0 ? horas : 8, productorWeb, tecnica: configTecnica(env), resolverUsuario };
+}
+
+/** Login y nombre de Sys2000 de un usuario; null si no se pudo resolver. */
+export type ResolverUsuario = (cusuario: string) => Promise<{ login: string | null; nombre: string | null } | null>;
+
+export interface OpcionesResolverUsuarios {
+  /** NEST_API_URL (sin barra final) y NEST_API_KEY: la key necesita el scope sis2000:usuarios:read. */
+  url?: string;
+  apiKey?: string;
+  ttlMs?: number;
+  timeoutMs?: number;
+  /** Para pruebas. */
+  fetchFn?: typeof fetch;
+  ahora?: () => number;
+}
+
+/**
+ * Consulta GET /api/v1/sis2000/usuarios/:cusuario de nest-api con la key del servidor (nunca del navegador). Caché en
+ * memoria por cusuario (1 h por defecto, también los fallos para no insistir) y timeout corto: si falla o no existe
+ * devuelve null y la sesión sigue como hoy (con el número). Sin url o key devuelve undefined (no se resuelve).
+ */
+export function crearResolverUsuarios(o: OpcionesResolverUsuarios): ResolverUsuario | undefined {
+  const base = (o.url ?? '').replace(/\/+$/, '');
+  if (!base || !o.apiKey) return undefined;
+  const ttl = o.ttlMs ?? 3_600_000;
+  const timeout = o.timeoutMs ?? 2000;
+  const f = o.fetchFn ?? fetch;
+  const ahora = o.ahora ?? Date.now;
+  const cache = new Map<string, { hasta: number; valor: { login: string | null; nombre: string | null } | null }>();
+  return async (cusuario) => {
+    if (!/^\d{1,10}$/.test(cusuario)) return null;
+    const hit = cache.get(cusuario);
+    if (hit && hit.hasta > ahora()) return hit.valor;
+    let valor: { login: string | null; nombre: string | null } | null = null;
+    try {
+      const r = await f(`${base}/api/v1/sis2000/usuarios/${cusuario}`, { headers: { apikey: o.apiKey! }, signal: AbortSignal.timeout(timeout) });
+      if (r.ok) {
+        const d = (await r.json()) as Record<string, unknown>;
+        const t = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, 150) : null);
+        const nombre = [t(d.xnombre), t(d.xapellido)].filter(Boolean).join(' ') || null;
+        valor = { login: t(d.xlogin), nombre };
+        if (!valor.login && !valor.nombre) valor = null;
+      }
+    } catch {
+      valor = null;
+    }
+    cache.set(cusuario, { hasta: ahora() + ttl, valor });
+    return valor;
+  };
 }
 
 export type ResultadoToken = { ok: true; actor: ActorSso } | { ok: false; status: number; motivo: string };
@@ -96,6 +147,24 @@ export function sesionDe(req: Pick<IncomingMessage, 'headers'>, cfg: ConfigSso):
 export const exigePrimaOficial = (s: ResultadoSesion, esCliente: boolean, cfg: ConfigSso): boolean =>
   esCliente || (s.modo === 'intermediario' && !esActorTecnico(s.actor, cfg.tecnica));
 
+/**
+ * Como sesionDe, pero si el actor del token no trae login ni nombre (el SSO de SysIP solo manda cusuario) los completa
+ * desde nest-api, de modo que la etiqueta y la decisión de Técnica por login usen el valor real. Solo del servidor.
+ */
+export async function sesionResuelta(req: Pick<IncomingMessage, 'headers'>, cfg: ConfigSso): Promise<ResultadoSesion> {
+  const s = sesionDe(req, cfg);
+  if (s.modo !== 'intermediario' || !cfg.resolverUsuario) return s;
+  const a = s.actor;
+  if (a.login || a.nombre || !a.cusuario) return s;
+  try {
+    const u = await cfg.resolverUsuario(a.cusuario);
+    if (u) return { modo: 'intermediario', actor: { ...a, login: u.login, nombre: u.nombre } };
+  } catch {
+    // Sigue con el número de usuario.
+  }
+  return s;
+}
+
 export const actorDeSesion = (s: ResultadoSesion): ActorSso | null => (s.modo === 'intermediario' ? s.actor : null);
 
 function responder(res: ServerResponse, status: number, cuerpo: unknown) {
@@ -145,7 +214,7 @@ const RUTAS_EMISION: { re: RegExp; clave: 'productor' | 'cproductor' }[] = [
 ];
 
 async function reescribirEmision(cfg: ConfigSso, clave: 'productor' | 'cproductor', req: IncomingMessage, res: ServerResponse, next: () => void) {
-  const sesion = sesionDe(req, cfg);
+  const sesion = await sesionResuelta(req, cfg);
   if (sesion.modo === 'invalida') return responderSesionInvalida(res, sesion);
   const cuerpo = await leerCuerpo(req);
   if (!cuerpo) return responder(res, 413, { success: false, message: 'La emisión es demasiado grande.' });
@@ -176,9 +245,11 @@ export function sesionSso(o: OpcionesSesionSso): Plugin {
     if (!o.habilitado) return next();
     const ruta = o.sinBase(req.url ?? '');
     if (req.method === 'GET' && /^\/sso\/sesion(\?|$)/.test(ruta)) {
-      const s = sesionDe(req, o.cfg);
-      if (s.modo === 'invalida') return responderSesionInvalida(res, s);
-      return responder(res, 200, { success: true, data: sesionDeActor(actorDeSesion(s), o.cfg.productorWeb, esActorTecnico(actorDeSesion(s), o.cfg.tecnica)) });
+      sesionResuelta(req, o.cfg).then((s) => {
+        if (s.modo === 'invalida') return responderSesionInvalida(res, s);
+        return responder(res, 200, { success: true, data: sesionDeActor(actorDeSesion(s), o.cfg.productorWeb, esActorTecnico(actorDeSesion(s), o.cfg.tecnica)) });
+      }).catch(() => { if (!res.headersSent) responder(res, 500, { success: false, message: 'No se pudo leer la sesión.' }); });
+      return;
     }
     const emision = req.method === 'POST' ? RUTAS_EMISION.find((r) => r.re.test(ruta)) : undefined;
     if (!emision) return next();

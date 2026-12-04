@@ -13,7 +13,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { verificarCotizacionCliente, type ConfigVerificacion } from '../src/cotizaciones/verificarPrima';
 import { aplicarSesionACotizacion, productorDe } from '../src/sso/actor';
-import { actorDeSesion, exigePrimaOficial, responderSesionInvalida, sesionDe, type ConfigSso } from './sesionSso';
+import { actorDeSesion, exigePrimaOficial, responderSesionInvalida, sesionResuelta, type ConfigSso } from './sesionSso';
 
 export const CABECERA_FIRMA = 'x-cotizador-firma';
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -61,7 +61,7 @@ function responder(res: ServerResponse, status: number, message: string) {
 }
 
 async function crearCotizacion(o: OpcionesProxyNexus, req: IncomingMessage, res: ServerResponse, ruta: string) {
-  const sesion = sesionDe(req, o.sso);
+  const sesion = await sesionResuelta(req, o.sso);
   if (sesion.modo === 'invalida') return responderSesionInvalida(res, sesion);
   const actor = actorDeSesion(sesion);
   const recibido = await leerCuerpo(req);
