@@ -45,6 +45,7 @@ import { adjuntosQueCaben, correoValido, errorTamanoPdf, tamanoLegible, type Adj
 import { EMISOR_CLIENTE, MODO_CLIENTE } from '../config/modoCliente';
 import { esCodigoOficial, registrarEmisionPendiente } from '../api/cotizaciones';
 import { datosCotizacionRc, datosCotizacionRcg, huellaCotizacion } from '../cotizaciones/snapshot';
+import { MENSAJE_EN_REVISION } from '../cotizaciones/revision';
 import { useCotizacionGuardadaStore } from '../store/cotizacionGuardadaStore';
 import { productorActual } from '../store/sesionStore';
 import { adicionalesRc, solicitudDeAsistente } from '../solicitudes/desdeEmision';
@@ -381,7 +382,9 @@ export function EmisionStep() {
   const resumen = useResumenStore((x) => x.resumen);
   const alEmitir = () => setEmitidas((n) => n + 1);
   const conPdf = rcg || planes || combo || esRc;
-  const puedePagar = !hayPoliza && !!codigo && !guardando && (rcg || esRc);
+  // Revisión técnica: con la suma sobre el umbral, Nexus la guardó en_revision y aún no se puede pagar.
+  const enRevision = !!codigo && guardada.estado === 'en_revision';
+  const puedePagar = !hayPoliza && !!codigo && !guardando && (rcg || esRc) && !enRevision;
   const descargar = () => { void (rcg ? descargarRcg : combo ? descargarCombo : esRc ? descargarRc : descargarPlan)(); };
   // Emisión directa de prueba (Sis2000 QA): solo vista técnica y con su variable activa; en producción no se muestra.
   // Vista cliente: solo cotiza; la emisión la hace el canal (nunca se emite sin pago).
@@ -432,7 +435,12 @@ export function EmisionStep() {
         <Aviso><strong>{NOTA_MESA_TECNICA}.</strong> La actividad es restringida: la mesa técnica de La Mundial debe aprobar esta cotización.</Aviso>
       )}
 
-      {huella && !guardando && !codigo && guardada.error && (
+      {huella && !guardando && !codigo && guardada.sobreTope && (
+        <Aviso tono="error">{guardada.error} Reduce la suma asegurada para poder cotizar.</Aviso>
+      )}
+      {enRevision && <Aviso>{MENSAJE_EN_REVISION}{MODO_CLIENTE ? '' : ' La cotización quedó guardada con su código; el área Técnica debe aprobarla antes de pagar o emitir.'}</Aviso>}
+
+      {huella && !guardando && !codigo && guardada.error && !guardada.sobreTope && (
         <Aviso>No se pudo guardar la cotización{MODO_CLIENTE ? '' : ' en Exélixi Nexus'} ({guardada.error}) Sigue con el número provisional <strong>{provisional}</strong>: se puede descargar y enviar, pero no traer por código ni pagar en línea.</Aviso>
       )}
 

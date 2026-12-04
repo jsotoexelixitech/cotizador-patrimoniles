@@ -284,3 +284,71 @@ describe('SSO de Nexus · login y nombre por cusuario (nest-api)', () => {
     expect(exigePrimaOficial(sin, false, cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'root' }) }))).toBe(true);
   });
 });
+
+describe('Revisión técnica · aprobar / rechazar solo Técnica (proxy firmado)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const tecnica = () => cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'APEREZ' }) });
+  const ruta = (accion: string) => `/cotizador-rc/nexus/api/cotizaciones-rc/RCG-2026-000123-7KQ4/revision/${accion}`;
+  const llamar = async (accion: string, headers: Record<string, string>, body: unknown = {}, opts: { cliente?: boolean; produccion?: boolean; sso?: ConfigSso } = {}) => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true, data: { estado: 'cotizada' } }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const mw = middlewareDe(proxyNexusFirmado({
+      nexus: 'https://nexus.test', apiKey: 'k', secreto: 'firma', exigirFirma: true, habilitado: true, sinBase,
+      esCliente: () => !!opts.cliente, verificacion: { cproductor: 80080 }, sso: opts.sso ?? tecnica(), exigirSesionTecnica: opts.produccion ?? true,
+    }));
+    const { res, r } = respuesta();
+    mw(peticion('POST', ruta(accion), headers, body), res, () => undefined);
+    await esperar();
+    return { fetchMock, r };
+  };
+
+  it('técnico: aprueba; a Nexus va un cuerpo propio con el actor de la sesión, origen admin y firma', async () => {
+    const { fetchMock, r } = await llamar('aprobar', { 'x-nexus-token': valido() });
+    expect(r.statusCode).toBe(200);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, { body: Buffer; headers: Record<string, string> }];
+    expect(url).toBe('https://nexus.test/api/cotizaciones-rc/RCG-2026-000123-7KQ4/revision/aprobar');
+    expect(JSON.parse(init.body.toString())).toEqual({ actor: { cusuario: '20364172', login: 'aperez', nombre: 'ANA PÉREZ', crol: '7' } });
+    expect(init.headers['x-cotizador-origen']).toBe('admin');
+    expect(init.headers['x-cotizador-firma']).toBe(firmarCuerpo('firma', init.body));
+  });
+
+  it('no técnico, vista cliente, web en producción y token inválido: no llega a Nexus', async () => {
+    const noTecnico = await llamar('aprobar', { 'x-nexus-token': valido() }, {}, { sso: cfg() });
+    expect(noTecnico.r.statusCode).toBe(403);
+    expect(noTecnico.fetchMock).not.toHaveBeenCalled();
+    const cliente = await llamar('aprobar', { 'x-nexus-token': valido() }, {}, { cliente: true });
+    expect(cliente.r.statusCode).toBe(403);
+    const web = await llamar('rechazar', {}, { motivo: 'x' }, { produccion: true });
+    expect(web.r.statusCode).toBe(403);
+    expect(web.fetchMock).not.toHaveBeenCalled();
+    const vencido = await llamar('aprobar', { 'x-nexus-token': valido({ iat: ahora - 9 * 3600 }) });
+    expect(vencido.r.statusCode).toBe(401);
+  });
+
+  it('sin token fuera de producción (vista admin local) se permite; el motivo lo decide el cliente solo al rechazar', async () => {
+    const ok = await llamar('aprobar', {}, {}, { produccion: false });
+    expect(ok.r.statusCode).toBe(200);
+    const sinMotivo = await llamar('rechazar', { 'x-nexus-token': valido() }, { motivo: '   ' });
+    expect(sinMotivo.r.statusCode).toBe(400);
+    expect(sinMotivo.fetchMock).not.toHaveBeenCalled();
+    const conMotivo = await llamar('rechazar', { 'x-nexus-token': valido() }, { motivo: ' Riesgo fuera de apetito ' });
+    expect(conMotivo.r.statusCode).toBe(200);
+    const [, init] = conMotivo.fetchMock.mock.calls[0] as unknown as [string, { body: Buffer }];
+    expect(JSON.parse(init.body.toString()).motivo).toBe('Riesgo fuera de apetito');
+  });
+
+  it('al guardar, una suma sobre el tope se rechaza con 400 antes de llegar a Nexus', async () => {
+    const fetchMock = vi.fn(async () => new Response('{}', { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const mw = middlewareDe(proxyNexusFirmado({
+      nexus: 'https://nexus.test', apiKey: 'k', secreto: 'firma', exigirFirma: true, habilitado: true, sinBase,
+      esCliente: () => false, verificacion: { cproductor: 80080 }, sso: tecnica(),
+    }));
+    const { res, r } = respuesta();
+    mw(peticion('POST', '/cotizador-rc/nexus/api/cotizaciones-rc', { 'x-nexus-token': valido() }, { producto: 'rcg', datos: { producto: 'rcg', moneda: 'USD', opcionElegida: 'I', alternativas: [{ opcion: 'I', limite: 4_000_001, prima: 10 }] } }), res, () => undefined);
+    await esperar();
+    expect(r.statusCode).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

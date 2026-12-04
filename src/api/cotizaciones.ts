@@ -4,11 +4,12 @@
 import type { RepresentanteLegal } from '../solicitudes/representante';
 import type { DatosCotizacion, Opcion, ProductoGuardado } from '../cotizaciones/snapshot';
 import { cabecerasSso } from '../sso/token';
+import type { RevisionPublica } from '../cotizaciones/revision';
 import { rutaApi } from './base';
 
 const BASE = rutaApi('/nexus/api/cotizaciones-rc');
 
-export type EstadoCotizacion = 'cotizada' | 'pendiente_pago' | 'pagada' | 'emitida';
+export type EstadoCotizacion = 'cotizada' | 'en_revision' | 'rechazada' | 'pendiente_pago' | 'pagada' | 'emitida';
 
 export interface CobroPoliza { ok: boolean; pendiente?: boolean; ingresoCaja?: string | null; error?: string; mpago?: number }
 
@@ -51,6 +52,8 @@ export interface CotizacionGuardada {
   /** Emisión sin pago hecha por el canal desde la cotización guardada (en curso, a medias o terminada): ya no se paga en línea. */
   canal?: { opcion: Opcion } | null;
   poliza: PolizaGuardada | null;
+  /** Revisión técnica por suma asegurada; null en las cotizaciones anteriores a la regla. */
+  revision?: RevisionPublica | null;
   /** Correo automático de la póliza (lo envía Nexus al quedar emitida la cotización pagada); null si aún no se intentó. */
   correoPoliza?: { enviadoEn: string | null; a: string | null; error: string | null } | null;
   error: string | null;
@@ -140,6 +143,17 @@ export const registrarEmisionPendiente = (codigo: string, opcion: Opcion | null,
  * salió), el cobro de los recibos pendientes de una emitida o el correo de la póliza.
  */
 export const reintentarCotizacion = (codigo: string) => pedir<CotizacionGuardada>(`/${encodeURIComponent(codigo)}/reintentar`, json('POST', {}));
+
+/**
+ * Solo Técnica: aprueba una cotización en revisión (pasa a cotizada). El servidor del cotizador comprueba que la sesión
+ * sea del área Técnica (403 si no) y manda a Nexus quién aprobó, firmado.
+ */
+export const aprobarRevision = (codigo: string) =>
+  pedir<CotizacionGuardada>(`/${encodeURIComponent(codigo)}/revision/aprobar`, json('POST', {}));
+
+/** Solo Técnica: rechaza una cotización en revisión, con motivo obligatorio. */
+export const rechazarRevision = (codigo: string, motivo: string) =>
+  pedir<CotizacionGuardada>(`/${encodeURIComponent(codigo)}/revision/rechazar`, json('POST', { motivo }));
 
 /** Código con el formato oficial (RCG-2026-000123-7KQ4); el provisional del cotizador no lo cumple. */
 export const esCodigoOficial = (v: string) => /^(RCG|RCP|RCE|RC)-\d{4}-\d{6}-[2-9A-HJ-NP-Z]{4}$/.test(v.trim().toUpperCase());

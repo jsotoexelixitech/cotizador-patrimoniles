@@ -165,6 +165,17 @@ export async function sesionResuelta(req: Pick<IncomingMessage, 'headers'>, cfg:
   return s;
 }
 
+/**
+ * ¿Quién puede aprobar o rechazar una cotización en revisión técnica? Solo el área Técnica (COTIZADOR_TECNICA_*) con
+ * una sesión de Sys2000 válida. Nunca la vista cliente. Sin token (vista admin local, solo desarrollo y QA) se permite
+ * salvo en producción (`exigeSesion`), donde sin sesión de Técnica no se resuelve nada.
+ */
+export function puedeResolverRevision(s: ResultadoSesion, esCliente: boolean, cfg: ConfigSso, exigeSesion: boolean): boolean {
+  if (esCliente || s.modo === 'invalida') return false;
+  if (s.modo === 'intermediario') return esActorTecnico(s.actor, cfg.tecnica);
+  return !exigeSesion;
+}
+
 export const actorDeSesion = (s: ResultadoSesion): ActorSso | null => (s.modo === 'intermediario' ? s.actor : null);
 
 function responder(res: ServerResponse, status: number, cuerpo: unknown) {
