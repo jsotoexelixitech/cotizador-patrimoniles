@@ -94,10 +94,39 @@ export interface DatosEmisionCoberturas {
   /** Ramo 38: número de apartamento o unidad. */
   apartamento?: number;
   cproductor: number;
+  /** Datos libres para la descripción de la póliza (nest-api `datos_bien` → xdescrip3 y xdescrip4). */
+  datosBien?: DatoBien[];
+}
+
+/** Dato libre del bien: nest-api lo imprime como «etiqueta: valor» en xdescrip3 y xdescrip4 (250 caracteres cada uno). */
+export interface DatoBien { etiqueta: string; valor: string }
+
+/** Límites de DatoBienDto en nest-api. */
+const MAX_ETIQUETA = 60;
+const MAX_VALOR = 190;
+const limpiar = (t: string) => String(t ?? '').replace(/\s+/g, ' ').trim();
+
+/** Sin vacíos (nest-api los rechaza) y recortados a los límites del DTO. */
+export function normalizarDatosBien(datos: DatoBien[] = []): DatoBien[] {
+  return datos
+    .map((d) => ({ etiqueta: limpiar(d.etiqueta).slice(0, MAX_ETIQUETA).trim(), valor: limpiar(d.valor).slice(0, MAX_VALOR).trim() }))
+    .filter((d) => d.etiqueta && d.valor);
+}
+
+/** Contrato (fianza): número, obra, coasegurado y vigencia que se cargaron en el tomador van a la descripción de la póliza. */
+export function datosBienContrato(k: { esContrato: boolean; numero: string; objeto: string; coasegurado: string; vigencia?: string }): DatoBien[] {
+  if (!k.esContrato) return [];
+  return normalizarDatosBien([
+    { etiqueta: 'N.º de contrato', valor: k.numero },
+    { etiqueta: 'Objeto de la obra', valor: k.objeto },
+    { etiqueta: 'Coasegurado', valor: k.coasegurado },
+    { etiqueta: 'Vigencia del contrato', valor: k.vigencia ?? '' },
+  ]);
 }
 
 /** Body de POST v1/riesgos-generales/emision: solo coberturas y sumas; la prima la calcula nest-api. */
 export function armarEmisionCoberturas(x: DatosEmisionCoberturas) {
+  const datosBien = normalizarDatosBien(x.datosBien);
   const tipo = ['V', 'E', 'J', 'G', 'P'].includes(x.tipoDoc.trim().toUpperCase().charAt(0)) ? x.tipoDoc.trim().toUpperCase().charAt(0) : 'V';
   const persona = {
     tipo_cedula: tipo,
@@ -117,5 +146,6 @@ export function armarEmisionCoberturas(x: DatosEmisionCoberturas) {
     direccion_riesgo: x.direccion.trim(),
     ...(x.apartamento ? { apartamento: x.apartamento } : {}),
     productor: x.cproductor,
+    ...(datosBien.length ? { datos_bien: datosBien } : {}),
   };
 }
