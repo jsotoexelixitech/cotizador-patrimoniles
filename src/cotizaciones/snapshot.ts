@@ -8,6 +8,7 @@ import { rifCompleto } from './solicitud';
 import { pideUnidad, planesContenedor, type CoberturaRamo } from '../tarifas/combo';
 import { PLAN_RCG_POR_OPCION, RAMOS_RC } from '../tarifas/data/mapeo-sis2000';
 import { redondear } from '../tarifas/comun';
+import { datosBienContrato } from '../tarifas/coberturas';
 import { armarEmisionInformada, coberturasRc, coberturasRcg, faltantesEmisionRc } from '../tarifas/emision-rc';
 import type { RamoCatalogo } from '../tarifas/planes-rcg';
 import type { AlternativaRcg, CotizacionRcg } from '../tarifas/rcg';
@@ -121,7 +122,7 @@ export function datosCotizacionRcg(
         cplan, emision, ncotizacion: 'COTIZACION', tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
         apellido: x.emision.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
         bien: [s.rcg.indole, s.rcg.actividadEspecifica].filter(Boolean).join(' · ') || c.asegurado,
-        apartamento: unidad, cproductor: x.emision.cproductor,
+        apartamento: unidad, cproductor: x.emision.cproductor, datosBien: datosBienContrato(s.contrato),
       });
     }
   }
@@ -199,6 +200,7 @@ function emisionesRc(
         cplan: plan.cplan, emision, ncotizacion: 'COTIZACION', tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
         apellido: e.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
         bien: [s.rc.indole, r.riesgo?.[0]].filter(Boolean).join(' · ') || c.asegurado, cproductor: e.cproductor,
+        datosBien: datosBienContrato(s.contrato),
       }));
     }
     // Lo que se cobra es la prima de la opción: tiene que ser exactamente la suma de las pólizas que se emiten.

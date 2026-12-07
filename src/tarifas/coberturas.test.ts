@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { armarEmisionCoberturas, cotizarCoberturas, parsearTarifa } from './coberturas';
+import { armarEmisionCoberturas, cotizarCoberturas, datosBienContrato, normalizarDatosBien, parsearTarifa } from './coberturas';
 
 // Respuesta de GET v1/riesgos-generales/tarifa para el plan 38/2 (tasas de matarifa_d en QA, 29-oct-2026).
 const cob = (ccober: string, xcobertura: string, msumaplan: number, pprima: number, extra = {}) =>
@@ -42,5 +42,23 @@ describe('Cotización por coberturas (ramos 16 y 38)', () => {
       tomador: { tipo_cedula: 'V', rif: '12345678', nombre: 'JUAN', apellido: 'PÉREZ', direccion: 'Caracas', telefono: '04121234567', correo: 'j@x.com' },
       bien: 'Apto 5-B', direccion_riesgo: 'Caracas', apartamento: 52, productor: 80080,
     });
+  });
+});
+
+describe('datos del bien (descripción de la póliza)', () => {
+  it('sin contrato no hay datos; con contrato van los que se cargaron, sin vacíos', () => {
+    expect(datosBienContrato({ esContrato: false, numero: 'X', objeto: 'Y', coasegurado: 'Z', vigencia: 'Anual' })).toEqual([]);
+    expect(datosBienContrato({ esContrato: true, numero: '12', objeto: '  ', coasegurado: '', vigencia: '' })).toEqual([{ etiqueta: 'N.º de contrato', valor: '12' }]);
+  });
+  it('recorta a los límites de nest-api (etiqueta 60, valor 190) y une espacios', () => {
+    const [d] = normalizarDatosBien([{ etiqueta: 'E'.repeat(80), valor: 'a  b ' + 'x'.repeat(300) }]);
+    expect(d.etiqueta).toHaveLength(60);
+    expect(d.valor).toHaveLength(190);
+    expect(d.valor.startsWith('a b x')).toBe(true);
+  });
+  it('el body lleva datos_bien solo si hay datos', () => {
+    const base = { cramo: 28, cplan: 'P1', cot: { suma_asegurada: 1, prima_total: 1, coberturas: [], errores: {}, generales: [] }, tipoDoc: 'J', documento: '1', nombre: 'A', apellido: '', correo: '', telefono: '', direccion: 'Caracas', bien: 'B', cproductor: 80080 } as Parameters<typeof armarEmisionCoberturas>[0];
+    expect(armarEmisionCoberturas(base)).not.toHaveProperty('datos_bien');
+    expect(armarEmisionCoberturas({ ...base, datosBien: [{ etiqueta: 'N.º de contrato', valor: '12' }] }).datos_bien).toEqual([{ etiqueta: 'N.º de contrato', valor: '12' }]);
   });
 });
