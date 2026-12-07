@@ -54,6 +54,21 @@ describe('cotización RCG guardada', () => {
     expect((d.emisiones!.III as { cplan: string }).cplan).toBe('PLAN3');
   });
 
+  it('con contrato (fianza), cada emisión lleva número, obra, coasegurado y vigencia para la descripción de la póliza', () => {
+    const k = { esContrato: true, numero: ' CT-2026-15 ', objeto: 'Construcción del galpón\n norte', coasegurado: 'Constructora XYZ, C.A.', vigencia: 'Anual' };
+    const conContrato = datosCotizacionRcg({ ...estado, contrato: k } as EstadoCotizador, cot, opciones);
+    for (const a of conContrato.alternativas) {
+      expect((conContrato.emisiones![a.opcion] as { datos_bien: unknown }).datos_bien).toEqual([
+        { etiqueta: 'N.º de contrato', valor: 'CT-2026-15' },
+        { etiqueta: 'Objeto de la obra', valor: 'Construcción del galpón norte' },
+        { etiqueta: 'Coasegurado', valor: 'Constructora XYZ, C.A.' },
+        { etiqueta: 'Vigencia del contrato', valor: 'Anual' },
+      ]);
+    }
+    // Sin contrato la emisión no lleva datos_bien (igual que antes).
+    expect(d.emisiones!.I).not.toHaveProperty('datos_bien');
+  });
+
   it('vista cliente: que falte quién elabora la cotización no impide el pago', () => {
     const cliente = cotizarRcg({ ...solicitud, sucursal: '', usuario: '' });
     expect(Object.keys(cliente.errores)).toEqual(['sucursal', 'usuario']);
@@ -158,6 +173,15 @@ describe('cotización RCP / RCE guardada', () => {
     const basica = (o: 'I' | 'III') => (d.emisiones![o] as { coberturas: { suma: number }[] }[])[0].coberturas[0].suma;
     expect(basica('III')).toBeGreaterThan(basica('I'));
     expect(JSON.parse(JSON.stringify(d)).emisiones.II).toHaveLength(2);
+    // Con contrato, las dos pólizas (RCP y RCE) llevan los datos del contrato para la descripción.
+    const k = { esContrato: true, numero: 'C-77', objeto: 'Mantenimiento de planta', coasegurado: '', vigencia: 'Anual' };
+    const dk = datosCotizacionRc({ ...s, contrato: k } as EstadoCotizador, c, { vigenciaDias: 15, emision: sis2000 });
+    for (const b of dk.emisiones!.II as { datos_bien: unknown }[]) {
+      expect(b.datos_bien).toEqual([
+        { etiqueta: 'N.º de contrato', valor: 'C-77' }, { etiqueta: 'Objeto de la obra', valor: 'Mantenimiento de planta' },
+        { etiqueta: 'Vigencia del contrato', valor: 'Anual' },
+      ]);
+    }
   });
 
   it('solo RCP o solo RCE: una póliza por opción (un body, como RCG)', () => {
