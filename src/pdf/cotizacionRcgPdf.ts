@@ -5,7 +5,11 @@
 // pero en texto vectorial con pdf-lib en lugar de capturas html2canvas.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from 'pdf-lib';
 import { NOTA_MESA_TECNICA, type AlternativaRcg } from '../tarifas/rcg';
+import { ocultarLogoLm } from '../marca';
 import type { CondicionadoPdf } from './condicionadosRcg';
+
+/** Alto / ancho de assets/logo-la-mundial.jpg (254 × 148): sin logo (QA) se guarda su espacio y nada se corre. */
+const LOGO_RCG_PROPORCION = 148 / 254;
 
 export interface DatosPdfRcg {
   numero: string;
@@ -103,7 +107,7 @@ export async function generarPdfRcg(d: DatosPdfRcg, a: AssetsPdfRcg): Promise<Ui
   const doc = await PDFDocument.create();
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const logo = await doc.embedJpg(a.logo);
+  const logo = ocultarLogoLm() ? null : await doc.embedJpg(a.logo);
   const sello = await doc.embedPng(a.sello);
   const fuente = (b?: boolean) => (b ? bold : regular);
   const plan = d.plan;
@@ -156,8 +160,8 @@ export async function generarPdfRcg(d: DatosPdfRcg, a: AssetsPdfRcg): Promise<Ui
 
   function encabezado(p: PDFPage) {
     const lw = 100;
-    const lh = (logo.height / logo.width) * lw;
-    p.drawImage(logo, { x: L + 4, y: TOP - lh, width: lw, height: lh });
+    const lh = logo ? (logo.height / logo.width) * lw : LOGO_RCG_PROPORCION * lw;
+    if (logo) p.drawImage(logo, { x: L + 4, y: TOP - lh, width: lw, height: lh });
     texto(p, 'RIF: J0008464648', L + 4, TOP - lh - 9, 6.5, bold, C.navy);
     const anio = d.fecha.getFullYear();
     let yy = TOP - 18;
@@ -504,13 +508,13 @@ export async function generarPdfRcg(d: DatosPdfRcg, a: AssetsPdfRcg): Promise<Ui
 
 /** Página "Constancia de recepción": el tomador/asegurado firma que recibió condiciones generales, particulares y anexos. */
 function constanciaRecepcion(
-  doc: PDFDocument, d: Pick<DatosPdfRcg, 'asegurado' | 'rif' | 'fecha'>, titulos: string[], regular: PDFFont, bold: PDFFont, logo: PDFImage,
+  doc: PDFDocument, d: Pick<DatosPdfRcg, 'asegurado' | 'rif' | 'fecha'>, titulos: string[], regular: PDFFont, bold: PDFFont, logo: PDFImage | null,
   ref: { encabezado: string; pie: string },
 ) {
   const p = doc.addPage([W, H]);
-  const esc = 110 / logo.width;
-  p.drawImage(logo, { x: L, y: H - 32 - logo.height * esc, width: 110, height: logo.height * esc });
-  let y = H - 32 - logo.height * esc - 24;
+  const altoLogo = logo ? logo.height * (110 / logo.width) : LOGO_RCG_PROPORCION * 110;
+  if (logo) p.drawImage(logo, { x: L, y: H - 32 - altoLogo, width: 110, height: altoLogo });
+  let y = H - 32 - altoLogo - 24;
   const linea = (t: string, size: number, font: PDFFont, color: RGB = C.texto) => {
     let fila = '';
     for (const w of limpiar(t).split(' ')) {
@@ -566,7 +570,7 @@ export async function generarPdfAnexosPoliza(
   const doc = await PDFDocument.create();
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const logo = await doc.embedJpg(logoJpg);
+  const logo = ocultarLogoLm() ? null : await doc.embedJpg(logoJpg);
   for (const cnd of condicionados) {
     const src = await PDFDocument.load(cnd.bytes, { ignoreEncryption: true });
     const copiadas = await doc.copyPages(src, src.getPageIndices());
