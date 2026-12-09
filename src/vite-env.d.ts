@@ -14,4 +14,6 @@ interface ImportMetaEnv {
   /** Plan contenedor de RCP (ramo 27) y de RCE (ramo 37) para el pago en línea; sin él, el único plan vigente del ramo. */
   readonly VITE_RCP_PLAN_CONTENEDOR?: string;
   readonly VITE_RCE_PLAN_CONTENEDOR?: string;
+  /** '1' oculta el logo de La Mundial en la barra y en los PDF de la cotización (temporal, solo QA). */
+  readonly VITE_OCULTAR_LOGO_LM?: string;
 }

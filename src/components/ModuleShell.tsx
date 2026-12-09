@@ -8,6 +8,7 @@ import { ConTip } from './ui/Tip';
 import { Guiado } from './shell/Guiado';
 import type { IdPantalla } from '../flujo/pantallas';
 import logo from '../assets/logo-la-mundial.png';
+import { ocultarLogoLm } from '../marca';
 import { SesionSso } from './SesionSso';
 import { MODULE_META } from '../config/module.config';
 import { useWizardStore, type Vista } from '../store/wizardStore';
@@ -82,8 +83,12 @@ export function ModuleShell({ children, pantallaDe }: { children: ReactNode; pan
           <header className="ap-barra no-imprimir">
             <div className="ap-barra__in">
               <div className="ap-marca">
-                <img src={logo} alt="La Mundial de Seguros" width={170} height={52} />
-                <span className="ap-marca__sep" aria-hidden="true" />
+                {!ocultarLogoLm() && (
+                  <>
+                    <img src={logo} alt="La Mundial de Seguros" width={170} height={52} />
+                    <span className="ap-marca__sep" aria-hidden="true" />
+                  </>
+                )}
                 <span className="ap-marca__txt">{MODULE_META.productName}</span>
               </div>
               {!SOLO_PASTORA && !MODO_CLIENTE && <Navegacion />}

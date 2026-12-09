@@ -7,6 +7,7 @@ import {
   PARAMETROS_RC, limitesOpcionalesRestringidos, limitesPorTrabajador, opcionalesDe,
   type CotizacionRc, type IdOpcion, type OpcionRcp, type ParametrosRc, type ResultadoProducto, type SolicitudRc,
 } from '../tarifas/rcp-rce';
+import { ocultarLogoLm } from '../marca';
 
 export interface DatosPdfRc {
   /** Código de la cotización guardada. */
@@ -87,8 +88,9 @@ export async function generarPdfRc(d: DatosPdfRc, a: AssetsPdfRc): Promise<Uint8
   const doc = await PDFDocument.create();
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
-  const img: Record<'logo' | 'pie' | 'marcaAgua' | 'sello', PDFImage> = {
-    logo: await doc.embedPng(a.logo), pie: await doc.embedPng(a.pie), marcaAgua: await doc.embedPng(a.marcaAgua), sello: await doc.embedPng(a.sello),
+  const img: Record<'pie' | 'marcaAgua' | 'sello', PDFImage> & { logo: PDFImage | null } = {
+    logo: ocultarLogoLm() ? null : await doc.embedPng(a.logo),
+    pie: await doc.embedPng(a.pie), marcaAgua: await doc.embedPng(a.marcaAgua), sello: await doc.embedPng(a.sello),
   };
 
   const W = 612, H = 792, L = 68, R = 544, CW = R - L, TOP = 660, BOTTOM = 92, fs = 9.5, leading = 12;
@@ -113,7 +115,7 @@ export async function generarPdfRc(d: DatosPdfRc, a: AssetsPdfRc): Promise<Uint8
     page = doc.addPage([W, H]);
     numeroPagina++;
     page.drawImage(img.marcaAgua, { x: 6, y: 94, width: 600, height: 591.36 });
-    page.drawImage(img.logo, { x: L, y: 704, width: 108, height: (108 * img.logo.height) / img.logo.width });
+    if (img.logo) page.drawImage(img.logo, { x: L, y: 704, width: 108, height: (108 * img.logo.height) / img.logo.width });
     page.drawText('RIF: J-00084644-8', { x: L, y: 697, size: 6.5, font: bold, color: rgb(0.11, 0.18, 0.38) });
     const derecha = (valor: string, yy: number, font: PDFFont = regular, size = 8) => {
       const t = limpiar(valor);
