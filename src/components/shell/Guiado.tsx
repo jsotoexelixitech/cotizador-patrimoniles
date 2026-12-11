@@ -8,7 +8,7 @@ import { MODULE_META, MODULE_STEPS } from '../../config/module.config';
 import { MODO_CLIENTE } from '../../config/modoCliente';
 import { rifCompleto, useCotizacionStore } from '../../store/cotizacionStore';
 import { useCotizacionGuardadaStore } from '../../store/cotizacionGuardadaStore';
-import { esPersonalizado, useParametrosStore } from '../../store/parametrosStore';
+import { useParametrosStore } from '../../store/parametrosStore';
 import { useWizardStore } from '../../store/wizardStore';
 import { useAccionPasoStore, type AccionPaso } from '../../store/accionPasoStore';
 import { irAPantalla, retroceder, useFlujo } from '../../flujo/useFlujo';
@@ -54,7 +54,6 @@ function Recorrido({ resumen, alIr }: { resumen: Resumen; alIr?: () => void }) {
   const step = useWizardStore((s) => s.step);
   const goTo = useWizardStore((s) => s.goTo);
   const alcanzado = useWizardStore((s) => s.alcanzado);
-  const personalizado = useParametrosStore((s) => esPersonalizado(s));
   const minis = useMinis(resumen);
   const oculto = useRaymundoStore((s) => s.oculto) && !MODO_CLIENTE;
   return (
@@ -88,7 +87,7 @@ function Recorrido({ resumen, alIr }: { resumen: Resumen; alIr?: () => void }) {
         })}
       </ol>
       <p className="gf-rec__nota gf-rec__nota--asesor"><Headset size={15} /><span>¿Dudas? Tu asesor de seguros de La Mundial te acompaña en cada paso.</span></p>
-      <p className="gf-rec__nota"><ShieldCheck size={15} /><span>{personalizado ? 'Tarifa personalizada en este navegador' : `Tarifa oficial ${MODULE_META.brandName}`} · la cotización no constituye emisión de póliza</span></p>
+      <p className="gf-rec__nota"><ShieldCheck size={15} /><span>Tarifa oficial {MODULE_META.brandName} · la cotización no constituye emisión de póliza</span></p>
     </nav>
   );
 }

@@ -1,12 +1,12 @@
 import { useMemo } from 'react';
 import { create } from 'zustand';
-import { solicitudRc as solicitudRcPura, solicitudRcg } from '../cotizaciones/solicitud';
+import { claseRc, solicitudRc as solicitudRcPura, solicitudRcg } from '../cotizaciones/solicitud';
 import { RAMO_RCG } from '../tarifas/planes-rcg';
 import { actividadRestringida, cotizarRcg, tasaPromedio, type MonedaRcg, type ParametrosRcg } from '../tarifas/rcg';
 import {
-  cotizarRc, opcionalesDe, type BaseNomina, type IdOpcion, type Modo, type MonedaRc, type SolicitudRc,
+  cotizarRc, opcionalesDe, tasaMedia, type BaseNomina, type IdOpcion, type Modo, type MonedaRc, type SolicitudRc,
 } from '../tarifas/rcp-rce';
-import { useParametrosStore } from './parametrosStore';
+import { useParametrosStore, type ParametrosState } from './parametrosStore';
 import { EMISOR_CLIENTE, MODO_CLIENTE } from '../config/modoCliente';
 import type { PrimaTecnica } from '../tarifas/combo';
 
@@ -113,6 +113,31 @@ export const useCotizacionStore = create<CotizacionState>((set) => ({
   })),
   reset: () => set(inicial()),
 }));
+
+// Al llegar otra tarifa del servidor (la carga inicial o un cambio de Técnica), la tasa que sigue siendo la propuesta (la
+// media del rango anterior) pasa a la media del nuevo; la que escribió el usuario se respeta y se valida contra el rango.
+useParametrosStore.subscribe((p, previo) => {
+  if (p.rcg === previo.rcg && p.rc === previo.rc) return;
+  const nueva = (tasa: string, antes: number | null, ahora: number | null) => (antes !== null && ahora !== null && tasa === String(antes) ? String(ahora) : tasa);
+  useCotizacionStore.setState((s) => {
+    const media = (prm: ParametrosState, clase: number) => (prm.rcg.clases[clase] ? tasaPromedio(prm.rcg.clases[clase]) : null);
+    const claseP = claseRc(s.rc);
+    const mediaP = (prm: ParametrosState) => (claseP !== null && prm.rc.clases[claseP] ? tasaMedia(prm.rc.clases[claseP]) : null);
+    const mediaE = (prm: ParametrosState) => (s.rc.actividad !== '' && prm.rc.actividades[Number(s.rc.actividad)] ? tasaMedia(prm.rc.actividades[Number(s.rc.actividad)]) : null);
+    const opcionales = (k: K) => opcionalesDe(k, p.rc).map((o, i) => {
+      const x = s.rc[k].opcionalesVes[i] ?? productoInicial(k).opcionalesVes[i];
+      return { ...x, tasa: nueva(x.tasa, opcionalesDe(k, previo.rc)[i]?.[1] ?? null, o[1]) };
+    });
+    return {
+      rcg: { ...s.rcg, tasa: nueva(s.rcg.tasa, media(previo, s.rcg.clase), media(p, s.rcg.clase)) },
+      rc: {
+        ...s.rc,
+        p: { ...s.rc.p, tasa: nueva(s.rc.p.tasa, mediaP(previo), mediaP(p)), opcionalesVes: opcionales('p') },
+        e: { ...s.rc.e, tasa: nueva(s.rc.e.tasa, mediaE(previo), mediaE(p)), opcionalesVes: opcionales('e') },
+      },
+    };
+  });
+});
 
 // Estado → solicitud del motor: viven en cotizaciones/solicitud.ts (puro) para que el proxy del servidor recalcule igual.
 export { claseRc, rifCompleto, solicitudRcg } from '../cotizaciones/solicitud';
