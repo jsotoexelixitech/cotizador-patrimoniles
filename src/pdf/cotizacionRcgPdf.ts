@@ -6,6 +6,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from 'pdf-lib';
 import { NOTA_MESA_TECNICA, type AlternativaRcg } from '../tarifas/rcg';
 import { ocultarLogoLm } from '../marca';
+import { agregarAnexosEmision, type AssetsAnexo, type DatosAnexoEmision } from './anexoEmision';
 import type { CondicionadoPdf } from './condicionadosRcg';
 
 /** Alto / ancho de assets/logo-la-mundial.jpg (254 × 148): sin logo (QA) se guarda su espacio y nada se corre. */
@@ -562,23 +563,29 @@ function constanciaRecepcion(
  * la constancia de recepción con el número de póliza. Es lo que se adjunta al correo de la póliza.
  * Sin número de póliza todavía (se arma al mandar a pagar y Nexus lo adjunta al emitir), la constancia se refiere a
  * «la póliza que se emita con la cotización N.º <código>».
+ * `anexos`: el Anexo de Emisión de cada póliza va primero (RCP/RCE no tienen condicionados cargados: solo el anexo).
  */
 export async function generarPdfAnexosPoliza(
   d: { cnpoliza?: string; cotizacion?: string; asegurado: string; rif: string; fecha: Date }, condicionados: CondicionadoPdf[], logoJpg: Uint8Array,
+  anexos?: { datos: DatosAnexoEmision[]; assets: AssetsAnexo },
 ): Promise<Uint8Array> {
   const ref = d.cnpoliza ? `Póliza ${d.cnpoliza}` : `Póliza que se emita con la cotización N.º ${d.cotizacion ?? ''}`.trim();
   const doc = await PDFDocument.create();
   const regular = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);
   const logo = ocultarLogoLm() ? null : await doc.embedJpg(logoJpg);
+  // Primero el Anexo de Emisión: número de póliza y vigencia los escribe Nexus al emitir si todavía no hay póliza.
+  if (anexos?.datos.length) await agregarAnexosEmision(doc, anexos.datos, anexos.assets);
   for (const cnd of condicionados) {
     const src = await PDFDocument.load(cnd.bytes, { ignoreEncryption: true });
     const copiadas = await doc.copyPages(src, src.getPageIndices());
     copiadas.forEach((pg) => doc.addPage(pg));
   }
-  constanciaRecepcion(doc, d, condicionados.map((x) => x.titulo), regular, bold, logo, {
-    encabezado: ref, pie: 'Constancia de recepción - forma parte de la póliza.',
-  });
+  if (condicionados.length) {
+    constanciaRecepcion(doc, d, condicionados.map((x) => x.titulo), regular, bold, logo, {
+      encabezado: ref, pie: 'Constancia de recepción - forma parte de la póliza.',
+    });
+  }
   if (d.cnpoliza) {
     const sello = textoSelloPoliza(d.cnpoliza, d.asegurado);
     for (const pg of doc.getPages()) {

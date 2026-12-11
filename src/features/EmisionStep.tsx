@@ -50,6 +50,7 @@ import { useCotizacionGuardadaStore } from '../store/cotizacionGuardadaStore';
 import { productorActual } from '../store/sesionStore';
 import { adicionalesRc, solicitudDeAsistente } from '../solicitudes/desdeEmision';
 import type { DatosSolicitud } from '../solicitudes/solicitudes';
+import type { DatosAnexoEmision } from '../pdf/anexoEmision';
 import { SolicitudesParaFirmar } from './SolicitudesFirma';
 import { RepresentanteDelTomador } from './RepresentanteLegalBloque';
 import { faltantesRepresentante } from '../solicitudes/representante';
@@ -708,13 +709,15 @@ async function descargarPdfPoliza(url: string): Promise<Uint8Array | null> {
  * `tomador`: datos del tomador cuando no vienen del asistente (cotización guardada en Nexus). `urlRecibo`: ingreso de
  * caja del recibo ya cobrado; se adjunta como Recibo_<n>.pdf. El envío automático de la póliza pagada lo hace Nexus.
  */
-export function EnviarPolizaCorreo({ emision, prima, docs, producto, tomador, urlRecibo, solicitud, i = 0, etiqueta }: {
+export function EnviarPolizaCorreo({ emision, prima, docs, producto, tomador, urlRecibo, solicitud, anexo = [], i = 0, etiqueta }: {
   /** Orden de entrada y título de la acción (varias pólizas: una acción por póliza). */
   i?: number; etiqueta?: string;
   emision: ResultadoEmision; prima?: string; docs: DocumentoRcg[]; producto: string;
   tomador?: { correo: string; nombre: string; rif: string }; urlRecibo?: string | null;
   /** Solicitud de seguro de esta póliza: va adjunta en PDF, llena y lista para firmar. */
   solicitud?: DatosSolicitud | null;
+  /** Anexo de Emisión de esta póliza (RCG / RCP / RCE): va primero en el PDF de condicionado y anexos. */
+  anexo?: DatosAnexoEmision[];
 }) {
   const comun = useCotizacionStore((x) => x.comun);
   const t = tomador ?? { correo: comun.correo, nombre: comun.asegurado, rif: rifCompleto(comun) };
@@ -740,12 +743,14 @@ export function EnviarPolizaCorreo({ emision, prima, docs, producto, tomador, ur
         if (pdfPoliza) poliza = { pdf: pdfPoliza, nombreArchivo: `Poliza_${emision.cnpoliza}.pdf` };
         if (pdfRecibo) recibo = { pdf: pdfRecibo, nombreArchivo: `Recibo_${emision.cnrecibo || emision.cnpoliza}.pdf` };
       }
-      if (docs.length) {
+      if (docs.length || anexo.length) {
         setMensaje('Armando el condicionado y los anexos…');
         const { cargarCondicionados } = await import('../pdf/condicionadosRcg');
         const { cargarLogoRcg, generarPdfAnexosPoliza, nombreArchivoAnexos } = await import('../pdf/cotizacionRcgPdf');
-        const [condicionados, logo] = await Promise.all([cargarCondicionados(docs), cargarLogoRcg()]);
-        const pdf = await generarPdfAnexosPoliza({ cnpoliza: emision.cnpoliza, asegurado: t.nombre, rif: t.rif, fecha: new Date() }, condicionados, logo);
+        const { cargarAssetsAnexo } = await import('../pdf/anexoEmision');
+        const [condicionados, logo, assets] = await Promise.all([cargarCondicionados(docs), cargarLogoRcg(), anexo.length ? cargarAssetsAnexo() : null]);
+        const pdf = await generarPdfAnexosPoliza({ cnpoliza: emision.cnpoliza, asegurado: t.nombre, rif: t.rif, fecha: new Date() }, condicionados, logo,
+          assets ? { datos: anexo, assets } : undefined);
         anexos = { pdf, nombreArchivo: nombreArchivoAnexos(emision.cnpoliza, t.nombre) };
       }
       let pdfSolicitud: AdjuntoPdf | null = null;
@@ -782,9 +787,9 @@ export function EnviarPolizaCorreo({ emision, prima, docs, producto, tomador, ur
   return (
     <>
       <Accion i={i} Icon={Mail} titulo={etiqueta ?? 'Enviar por correo'} onClick={() => setAbierta(true)} estado={estado === 'enviado' ? 'exito' : 'reposo'}
-        detalle={estado === 'enviado' ? `Enviada a ${correo.trim().toLowerCase()}` : ocupado ? mensaje : estado === 'error' ? 'No se pudo enviar: inténtalo de nuevo' : docs.length ? 'Póliza, condicionado y anexos al tomador' : 'La póliza, al correo del tomador'} />
+        detalle={estado === 'enviado' ? `Enviada a ${correo.trim().toLowerCase()}` : ocupado ? mensaje : estado === 'error' ? 'No se pudo enviar: inténtalo de nuevo' : docs.length || anexo.length ? 'Póliza, condicionado y anexos al tomador' : 'La póliza, al correo del tomador'} />
       <Hoja abierta={abierta} onCerrar={() => setAbierta(false)} titulo="Enviar póliza y anexos por correo"
-        descripcion={(docs.length ? 'Póliza + condicionado general y particular, anexos de las coberturas y constancia de recepción.' : 'Póliza emitida (este ramo no tiene anexos de cobertura cargados).')
+        descripcion={(docs.length ? 'Póliza + anexo de emisión, condicionado general y particular, anexos de las coberturas y constancia de recepción.' : anexo.length ? 'Póliza + anexo de emisión.' : 'Póliza emitida (este ramo no tiene anexos de cobertura cargados).')
           + (solicitud ? ' Incluye la solicitud de seguro llena, para firmar.' : '')}>
         <div className="grid gap-4">
           <p className="lm-sub">Póliza {emision.cnpoliza}</p>
