@@ -69,9 +69,12 @@ Botón **Parámetros** (cabecera): rangos de tasa por clase, índoles, límites,
 sublímites, coberturas, condiciones, deducible y actividades restringidas (RCG); prima mínima, salario mínimo, opciones
 I/II/III, reglas en Bs, 11 clases y 344 actividades con sus equivalencias (RCP/RCE).
 
-- Se guardan en el navegador (`localStorage`, clave `cotizador-rc.parametros`) y se pueden exportar/importar en JSON.
-- "Restaurar oficiales" vuelve a la tarifa de La Mundial (`PARAMETROS_RCG` / `PARAMETROS_RC`).
-- Pendiente: publicarlos desde nest-api para que todos los usuarios usen la misma tarifa.
+- Son los mismos para todos: los guarda el área Técnica con **Guardar para todos** en el servidor del cotizador (`servidor/parametros.ts`,
+  `GET`/`POST /config/parametros`) y con ellos cotizan la pantalla y la validación de la prima en el servidor.
+- Archivo: `~/datos-cotizador-rc/parametros.json` (o `COTIZADOR_PARAMETROS_ARCHIVO`), fuera del repo; cada guardado deja copia en `historial/`.
+  Para volver a una versión anterior se importa esa copia desde la pantalla y se guarda.
+- Los cambios sin guardar quedan solo en el navegador de quien los edita (`localStorage`, clave `cotizador-rc.parametros`) y no afectan ninguna cotización.
+- "Restaurar oficiales" propone la tarifa del código (`PARAMETROS_RCG` / `PARAMETROS_RC`); también hay que guardarla.
 
 ## PDF de cotización RCG
 

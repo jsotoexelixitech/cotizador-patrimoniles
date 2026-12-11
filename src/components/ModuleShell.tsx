@@ -12,7 +12,7 @@ import { ocultarLogoLm } from '../marca';
 import { SesionSso } from './SesionSso';
 import { MODULE_META } from '../config/module.config';
 import { useWizardStore, type Vista } from '../store/wizardStore';
-import { esPersonalizado, useParametrosStore } from '../store/parametrosStore';
+import { useParametrosStore } from '../store/parametrosStore';
 import { toast } from '../store/toastStore';
 import { MODO_CLIENTE } from '../config/modoCliente';
 import { usePuedeParametros } from '../store/sesionStore';
@@ -70,7 +70,7 @@ function Navegacion() {
 export function ModuleShell({ children, pantallaDe }: { children: ReactNode; pantallaDe: (id: IdPantalla) => ReactNode }) {
   const vista = useWizardStore((s) => s.vista);
   const setVista = useWizardStore((s) => s.setVista);
-  const personalizado = useParametrosStore((s) => esPersonalizado(s));
+  const sinGuardar = useParametrosStore((s) => !!s.borrador);
   const asistente = vista === 'cotizador';
   const portada = vista === 'inicio';
   const cab = VISTAS[vista];
@@ -93,7 +93,7 @@ export function ModuleShell({ children, pantallaDe }: { children: ReactNode; pan
               </div>
               {!SOLO_PASTORA && !MODO_CLIENTE && <Navegacion />}
               <div className={`ap-extra ${SOLO_PASTORA || MODO_CLIENTE ? 'ml-auto' : ''}`}>
-                {personalizado && <Badge tone="warn">Tarifa personalizada</Badge>}
+                {sinGuardar && <Badge tone="warn">Sin guardar</Badge>}
                 {!SOLO_PASTORA && <span className="ap-sesion inline-flex"><SesionSso /></span>}
                 {!SOLO_PASTORA && !MODO_CLIENTE && (
                   <ConTip texto="¿Necesitas ayuda?">
@@ -137,7 +137,7 @@ export function ModuleShell({ children, pantallaDe }: { children: ReactNode; pan
           <footer className="ap-pie no-imprimir" data-guiado={asistente || undefined}>
             <div className="ap-pie__in">
               <ShieldCheck size={15} className="text-[#0B7A4E] flex-none" />
-              <span>{personalizado ? 'Tarifa personalizada en este navegador' : `Tarifa oficial ${MODULE_META.brandName}`} · la cotización no constituye emisión de póliza</span>
+              <span>Tarifa oficial {MODULE_META.brandName} · la cotización no constituye emisión de póliza</span>
             </div>
           </footer>
         </div>

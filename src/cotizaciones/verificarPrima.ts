@@ -1,15 +1,16 @@
 // Recálculo de la prima en el servidor (proxy /nexus, servidor/proxyNexus.ts) antes de guardar en Nexus una cotización
-// hecha por el cliente. La vista cliente siempre cotiza con la tarifa oficial de La Mundial, la tasa media del rango y
-// sin ajuste: el servidor rehace la cotización con el `estado` guardado y esas reglas, y rechaza la que no coincida
+// hecha por el cliente. La vista cliente siempre cotiza con la tarifa vigente (la que guarda Técnica en Parámetros,
+// servidor/parametros.ts; si nadie ha guardado, la oficial del código), la tasa media del rango y sin ajuste: el servidor rehace la cotización con el `estado` guardado y esas reglas, y rechaza la que no coincida
 // (prima o suma de cada opción, y el body de emisión que Nexus usará al confirmarse el pago). Módulo puro: sin React,
 // zustand, window ni import.meta.env.
-// También pasan por aquí los usuarios del SSO que no son del área Técnica. Solo Técnica (o la vista admin local sin
-// token) usa Parámetros propios (tasas, descuentos) que el servidor no conoce.
+// También pasan por aquí los usuarios del SSO que no son del área Técnica; ellos sí eligen la tasa, siempre dentro del
+// rango vigente (`tasaEnRango`).
 import { redondear } from '../tarifas/comun';
 import {
   BASICA_RCE, BASICA_RCG, BASICA_RCP, MAPEO_RCE, MAPEO_RCG, MAPEO_RCP, RAMOS_RC, type MapeoCobertura,
 } from '../tarifas/data/mapeo-sis2000';
 import { monedaSis2000 } from '../tarifas/emision-rc';
+import type { Parametros } from '../tarifas/parametrosCompartidos';
 import { cotizarRcg, PARAMETROS_RCG, tasaPromedio } from '../tarifas/rcg';
 import { cotizarRc, opcionalesDe, PARAMETROS_RC, tasaMedia } from '../tarifas/rcp-rce';
 import { alternativasRc, estadoParaReabrir, type AlternativaGuardada, type EstadoCotizador } from './snapshot';
@@ -21,6 +22,10 @@ export interface ConfigVerificacion {
    * (VITE_RCG_PLANES_CPRODUCTOR). Lo decide servidor/proxyNexus.ts; sin él no se exige.
    */
   cproductor?: number;
+  /** Tarifa vigente; sin ella, la oficial del código. */
+  parametros?: Parametros;
+  /** Intermediario: vale la tasa que escribió si está dentro del rango vigente. Sin esto, siempre la media (vista cliente). */
+  tasaEnRango?: boolean;
 }
 
 const TOLERANCIA = 0.01;
@@ -31,25 +36,33 @@ const difiere = (v: unknown, esperado: number) => !esNumero(v) || Math.abs(v - e
 
 type ProductoForm = EstadoCotizador['rc']['p'];
 
-/** El estado tal como lo deja la vista cliente: tasa media del rango oficial, sin ajuste y tasas opcionales oficiales. */
-export function estadoComoCliente(e: EstadoCotizador): EstadoCotizador {
+/**
+ * El estado tal como lo deja la vista cliente: tasa media del rango vigente, sin ajuste y tasas opcionales de la tarifa.
+ * Con `tasaEnRango` se respeta la tasa escrita si cae dentro del rango (fuera de él vuelve a la media y no coincidirá).
+ */
+export function estadoComoCliente(e: EstadoCotizador, cfg: Pick<ConfigVerificacion, 'parametros' | 'tasaEnRango'> = {}): EstadoCotizador {
+  const { rcg: prmRcg, rc: prmRc } = cfg.parametros ?? { rcg: PARAMETROS_RCG, rc: PARAMETROS_RC };
+  const tasaValida = (escrita: string, min: number, max: number, media: number): string => {
+    const n = Number(escrita);
+    return cfg.tasaEnRango && String(escrita).trim() !== '' && n >= min && n <= max ? escrita : String(media);
+  };
   if (e.producto === 'rcg') {
-    const clase = PARAMETROS_RCG.clases[e.rcg.clase];
-    return { ...e, rcg: { ...e.rcg, tasa: clase ? String(tasaPromedio(clase)) : '' } };
+    const clase = prmRcg.clases[e.rcg.clase];
+    return { ...e, rcg: { ...e.rcg, tasa: clase ? tasaValida(e.rcg.tasa, clase.min, clase.max, tasaPromedio(clase)) : '' } };
   }
   const rc = e.rc;
   const clase = claseRc(rc);
-  const rangoP = clase === null ? null : PARAMETROS_RC.clases[clase] ?? null;
-  const rangoE = rc.actividad === '' ? null : PARAMETROS_RC.actividades[Number(rc.actividad)] ?? null;
+  const rangoP = clase === null ? null : prmRc.clases[clase] ?? null;
+  const rangoE = rc.actividad === '' ? null : prmRc.actividades[Number(rc.actividad)] ?? null;
   const producto = (k: 'p' | 'e', tasa: string): ProductoForm => ({
     ...rc[k], tasa, ajuste: '0',
-    opcionalesVes: opcionalesDe(k).map((o, i) => ({
+    opcionalesVes: opcionalesDe(k, prmRc).map((o, i) => ({
       ...(rc[k].opcionalesVes[i] ?? { seleccionada: false, limite: '', grupo: '' }), tasa: String(o[1]),
     })),
   });
   return {
     ...e,
-    rc: { ...rc, p: producto('p', rangoP ? String(tasaMedia(rangoP)) : ''), e: producto('e', rangoE ? String(tasaMedia(rangoE)) : '') },
+    rc: { ...rc, p: producto('p', rangoP ? tasaValida(rc.p.tasa, rangoP[1], rangoP[2], tasaMedia(rangoP)) : ''), e: producto('e', rangoE ? tasaValida(rc.e.tasa, rangoE[1], rangoE[2], tasaMedia(rangoE)) : '') },
   };
 }
 
@@ -79,11 +92,11 @@ function errorBody(b: unknown, cramo: number, moneda: string, limite: number, cf
 
 interface Esperado { alternativas: AlternativaGuardada[]; moneda: string; ramos: number[] }
 
-function esperadoDe(producto: unknown, estado: EstadoCotizador): Esperado | string {
-  const e = estadoComoCliente(estado);
+function esperadoDe(producto: unknown, estado: EstadoCotizador, cfg: ConfigVerificacion): Esperado | string {
+  const e = estadoComoCliente(estado, cfg);
   if (producto === 'rcg') {
     if (estado.producto !== 'rcg') return 'El producto no coincide con el estado del cotizador.';
-    const cot = cotizarRcg(solicitudRcg(e), PARAMETROS_RCG);
+    const cot = cotizarRcg(solicitudRcg(e), cfg.parametros?.rcg ?? PARAMETROS_RCG);
     return {
       alternativas: cot.alternativas.map((a) => ({ opcion: a.opcion, limite: a.limite, prima: a.prima })),
       moneda: e.rcg.moneda, ramos: [RAMOS_RC.rcg],
@@ -92,7 +105,7 @@ function esperadoDe(producto: unknown, estado: EstadoCotizador): Esperado | stri
   if (producto !== 'rcp' && producto !== 'rce' && producto !== 'rc') return 'Producto no permitido.';
   const modo = estado.rc.modo === 'p' ? 'rcp' : estado.rc.modo === 'e' ? 'rce' : 'rc';
   if (estado.producto !== 'rc' || producto !== modo) return 'El producto no coincide con el estado del cotizador.';
-  const cot = cotizarRc(solicitudRc(e, EMISOR_CLIENTE), PARAMETROS_RC);
+  const cot = cotizarRc(solicitudRc(e, EMISOR_CLIENTE), cfg.parametros?.rc ?? PARAMETROS_RC);
   return {
     alternativas: cot.resultados.length ? alternativasRc(cot) : [],
     moneda: cot.simbolo, ramos: cot.resultados.map((r) => RAMOS_RC[r.k === 'p' ? 'rcp' : 'rce']),
@@ -103,7 +116,7 @@ function verificar(datos: unknown, cfg: ConfigVerificacion): string | null {
   if (!esObj(datos)) return 'Falta la cotización.';
   const estado = estadoParaReabrir(datos);
   if (!estado) return 'La cotización no trae el estado del cotizador para verificar la prima.';
-  const esp = esperadoDe(datos.producto, estado);
+  const esp = esperadoDe(datos.producto, estado, cfg);
   if (typeof esp === 'string') return esp;
   if (!esp.alternativas.length || esp.alternativas.some((a) => !(a.prima > 0))) return 'La cotización no tiene una prima válida con la tarifa oficial.';
   if (datos.moneda !== esp.moneda) return 'La moneda no coincide con la cotización.';
@@ -144,7 +157,7 @@ function verificar(datos: unknown, cfg: ConfigVerificacion): string | null {
 }
 
 /**
- * Verifica una cotización del cliente (el `datos` del POST /api/cotizaciones-rc) contra la tarifa oficial. null = OK;
+ * Verifica una cotización del cliente (el `datos` del POST /api/cotizaciones-rc) contra la tarifa vigente. null = OK;
  * si no, el motivo (se responde 400 y no llega a Nexus).
  */
 export function verificarCotizacionCliente(datos: unknown, cfg: ConfigVerificacion = {}): string | null {
