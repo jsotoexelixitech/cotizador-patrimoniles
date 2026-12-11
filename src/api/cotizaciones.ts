@@ -18,6 +18,8 @@ export interface PolizaDeCotizacion {
   cnpoliza: string; cnrecibo: string; urlpoliza: string;
   cramo?: number; prima?: number;
   cobro?: CobroPoliza;
+  /** ISO de la emisión (Nexus): da la vigencia del Anexo de Emisión. */
+  emitidaEn?: string;
 }
 
 /**
