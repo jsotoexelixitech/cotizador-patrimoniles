@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import * as Tabs from '@radix-ui/react-tabs';
 import { motion } from 'motion/react';
 import {
-  Banknote, Building2, Calculator, Download, FileText, Layers, ListChecks, Percent, Plus, RotateCcw, Scale, Search, ShieldAlert,
+  Banknote, Building2, Calculator, Download, FileText, Layers, ListChecks, Percent, Plus, RotateCcw, Save, Scale, Search, ShieldAlert,
   Stamp, Trash2, Upload, Users,
 } from 'lucide-react';
 import { SectionCard } from '../components/ui/SectionCard';
@@ -12,11 +12,12 @@ import { Badge } from '../components/ui/Badge';
 import { Aviso } from '../components/ui/Aviso';
 import { ToggleSwitch } from '../components/ui/ToggleSwitch';
 import { cn } from '../lib/utils';
-import { esPersonalizado, exportarParametros, useParametrosStore } from '../store/parametrosStore';
+import { exportarParametros, useParametrosStore } from '../store/parametrosStore';
 import { toast } from '../store/toastStore';
 import { deducibleRcg, type ClaseRcg } from '../tarifas/rcg';
 import type { Rango } from '../tarifas/rcp-rce';
 import { erroresTramos, type TramoDescuento } from '../tarifas/descuentos';
+import { cambiosDeTasa, otrosCambios, validarParametros } from '../tarifas/parametrosCompartidos';
 
 /** Input numérico que permite escribir libremente y solo publica valores válidos. */
 function Num({ value, onChange, step = 'any', className, sufijo }: { value: number; onChange: (n: number) => void; step?: string; className?: string; sufijo?: string }) {
@@ -112,8 +113,28 @@ function DescuentosCard({ tramos, onChange, ayuda }: { tramos: TramoDescuento[];
 
 export function ParametrosView() {
   const [pestana, setPestana] = useState<'rcg' | 'rc'>('rcg');
-  const { rcg, rc, actualizado, restaurar, importar, vistaTecnica, setVistaTecnica } = useParametrosStore();
-  const personalizado = esPersonalizado({ rcg, rc });
+  const s = useParametrosStore();
+  const { borrador, version, actualizado, actualizadoPor, errorCarga, restaurar, importar, descartar, publicar, cargar, vistaTecnica, setVistaTecnica } = s;
+  const { rcg, rc } = borrador ?? s;
+  const [guardando, setGuardando] = useState(false);
+  const tasas = useMemo(() => (borrador ? cambiosDeTasa(s, borrador) : []), [borrador, s.rcg, s.rc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const otros = useMemo(() => (borrador ? otrosCambios(s, borrador) : []), [borrador, s.rcg, s.rc]); // eslint-disable-line react-hooks/exhaustive-deps
+  const invalido = useMemo(() => {
+    if (!borrador) return null;
+    try { validarParametros(borrador); return null; } catch (e) { return e instanceof Error ? e.message : String(e); }
+  }, [borrador]);
+  const fecha = actualizado ? new Date(actualizado).toLocaleString('es-VE') : '';
+  const desactualizado = !!borrador && version > 0 && borrador.base !== version;
+  useEffect(() => { void cargar(); }, [cargar]);
+
+  const guardar = async () => {
+    const lineas = [...tasas.slice(0, 12), ...(tasas.length > 12 ? [`…y ${tasas.length - 12} rangos más`] : []), ...otros];
+    if (!window.confirm(`Estos cambios se aplicarán a todas las cotizaciones nuevas, de todos los usuarios y de la página web (que cotiza con la tasa media):\n\n• ${lineas.join('\n• ')}\n\n¿Guardar para todos?`)) return;
+    setGuardando(true);
+    try { await publicar(); toast.success('Parámetros guardados para todos', 'Las cotizaciones nuevas ya usan esta tarifa.'); }
+    catch (e) { toast.error('No se guardaron los parámetros', e instanceof Error ? e.message : String(e)); }
+    finally { setGuardando(false); }
+  };
   const archivo = useRef<HTMLInputElement>(null);
 
   const exportar = () => {
@@ -129,29 +150,44 @@ export function ParametrosView() {
     <div className="space-y-5">
       <div className="rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 flex-wrap">
-          <Badge tone={personalizado ? 'warn' : 'success'}>{personalizado ? 'Tarifa personalizada' : 'Tarifa oficial La Mundial'}</Badge>
+          <Badge tone={borrador ? 'warn' : 'success'}>{borrador ? 'Cambios sin guardar' : 'Tarifa vigente para todos'}</Badge>
           <span className="text-[0.75rem] text-slate-500">
-            Los cambios se aplican al instante y se guardan en este navegador{actualizado ? ` · última modificación ${new Date(actualizado).toLocaleString('es-VE')}` : ''}.
+            {version > 0 ? `Última modificación: ${actualizadoPor ?? '—'}, ${fecha}.` : 'Valores iniciales de La Mundial: nadie los ha modificado.'}
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
+          {borrador && (
+            <>
+              <Button size="sm" disabled={guardando || !!invalido || errorCarga} onClick={() => void guardar()}><Save size={13} /> {guardando ? 'Guardando…' : 'Guardar para todos'}</Button>
+              <Button variant="ghost" size="sm" disabled={guardando} onClick={() => { if (window.confirm('¿Descartar tus cambios y volver a la tarifa vigente?')) descartar(); }}>Descartar cambios</Button>
+            </>
+          )}
           <Button variant="secondary" size="sm" onClick={exportar}><Download size={13} /> Exportar</Button>
           <Button variant="secondary" size="sm" onClick={() => archivo.current?.click()}><Upload size={13} /> Importar</Button>
           <Button variant="ghost" size="sm" onClick={() => {
             if (window.confirm(`¿Restaurar los valores oficiales de ${pestana === 'rcg' ? 'RC General' : 'RC Patronal / Empresarial'}?`)) {
               restaurar(pestana);
-              toast.success('Valores oficiales restaurados');
+              toast.success('Valores oficiales restaurados', 'Pulsa «Guardar para todos» para aplicarlos.');
             }
           }}><RotateCcw size={13} /> Restaurar oficiales</Button>
           <input ref={archivo} type="file" accept="application/json,.json" hidden onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
             if (!f) return;
-            try { importar(JSON.parse(await f.text())); toast.success('Parámetros importados', f.name); }
+            try { importar(JSON.parse(await f.text())); toast.success('Parámetros importados', 'Revísalos y pulsa «Guardar para todos» para aplicarlos.'); }
             catch (err) { toast.error('No se pudo importar', err instanceof Error ? err.message : String(err)); }
           }} />
         </div>
       </div>
+
+      {errorCarga && <Aviso tono="error">No se pudo leer la tarifa vigente del servidor. Recarga la página antes de guardar cambios.</Aviso>}
+      {borrador && (
+        <Aviso tono={invalido ? 'error' : 'warn'}>
+          {invalido ?? 'Tienes cambios que solo ves tú. Nadie cotiza con ellos hasta que pulses «Guardar para todos».'}
+          {desactualizado && ` ${actualizadoPor ?? 'Otra persona'} guardó otra tarifa el ${fecha}, después de que empezaste a editar: si guardas, la tuya la reemplaza.`}
+          {tasas.length > 0 && <ul className="mt-1.5 list-disc pl-5">{tasas.slice(0, 12).map((t) => <li key={t}>{t}</li>)}{tasas.length > 12 && <li>…y {tasas.length - 12} rangos más</li>}</ul>}
+        </Aviso>
+      )}
 
       <ToggleSwitch
         checked={vistaTecnica}
@@ -179,7 +215,7 @@ export function ParametrosView() {
 // ======================= RC GENERAL =======================
 
 function ParametrosRcgView() {
-  const p = useParametrosStore((s) => s.rcg);
+  const p = useParametrosStore((s) => s.borrador?.rcg ?? s.rcg);
   const set = useParametrosStore((s) => s.setRcg);
   const setClase = (i: number, c: Partial<ClaseRcg>) => set({ clases: p.clases.map((x, j) => (j === i ? { ...x, ...c } : x)) });
   const sublimites = Object.entries(p.sublimites);
@@ -312,7 +348,7 @@ function TablaRangos({ filas, onChange, nombreEditable = true }: { filas: Rango[
 const POR_PAGINA = 20;
 
 function ParametrosRcView() {
-  const p = useParametrosStore((s) => s.rc);
+  const p = useParametrosStore((s) => s.borrador?.rc ?? s.rc);
   const set = useParametrosStore((s) => s.setRc);
   const [filtro, setFiltro] = useState('');
   const [pagina, setPagina] = useState(0);

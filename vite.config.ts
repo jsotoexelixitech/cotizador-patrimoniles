@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { cabecerasFirmaRuta, CABECERA_FIRMA, CABECERA_TS, proxyNexusFirmado } from './servidor/proxyNexus';
 import { correoCliente } from './servidor/correoCliente';
 import { configSso, crearResolverUsuarios, escribirCuerpoReescrito, sesionDe, sesionSso } from './servidor/sesionSso';
+import { almacenParametros, archivoParametros, parametrosCompartidos } from './servidor/parametros';
 import { PRODUCTOR_WEB_POR_DEFECTO } from './src/sso/actor';
 import { umbralesRevision } from './src/cotizaciones/revision';
 
@@ -95,6 +96,8 @@ export default defineConfig(({ mode }) => {
     // Login y nombre por cusuario (nest-api, scope sis2000:usuarios:read); si la key no lo tiene, queda el número.
     crearResolverUsuarios({ url: target, apiKey: env.NEST_API_KEY }),
   );
+  // Parámetros de tarifa (pantalla «Parámetros»): un solo juego para todos, en un archivo de este servidor.
+  const tarifa = almacenParametros(archivoParametros(vars('COTIZADOR_PARAMETROS_ARCHIVO')));
   const proxyNest: Record<string, ProxyOptions> | undefined = target
     ? {
         [`${prefijo}/nest`]: {
@@ -128,6 +131,7 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       sesionSso({ cfg: sso, sinBase, habilitado: !publico }),
+      parametrosCompartidos({ almacen: tarifa, sso, sinBase, esCliente: (req) => esClienteReq(req), exigirSesionTecnica: produccion, habilitado: !publico }),
       // Vista cliente: el correo de la cotización sale solo de aquí (plantilla fija, al tomador guardado, con límite).
       ...(target && nexus
         ? [correoCliente({ nest: target, nestApiKey: env.NEST_API_KEY, nexus, nexusApiKey: env.NEXUS_API_KEY, habilitado: !publico, sinBase, esCliente: (req) => esClienteReq(req) })]
@@ -137,7 +141,7 @@ export default defineConfig(({ mode }) => {
             nexus, apiKey: env.NEXUS_API_KEY, secreto: env.COTIZACIONES_RC_SECRET || undefined, exigirFirma: produccion,
             habilitado: !publico, sinBase, esCliente: (req) => esClienteReq(req),
             // El productor exigido en los bodies de emisión es el de la sesión (token o web): lo pone proxyNexus.
-            verificacion: { cproductor: sso.productorWeb }, sso,
+            verificacion: { cproductor: sso.productorWeb }, sso, parametros: tarifa.leer,
             // Revisión técnica: en producción solo con sesión de Sys2000 del área Técnica; tope de suma (COTIZADOR_SUMA_MAXIMA).
             exigirSesionTecnica: produccion,
             umbrales: umbralesRevision({ COTIZADOR_REVISION_DESDE: vars('COTIZADOR_REVISION_DESDE'), COTIZADOR_SUMA_MAXIMA: vars('COTIZADOR_SUMA_MAXIMA') }),

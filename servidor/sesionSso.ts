@@ -193,7 +193,7 @@ function responder(res: ServerResponse, status: number, cuerpo: unknown) {
 export const responderSesionInvalida = (res: ServerResponse, s: { status: number; motivo: string }) =>
   responder(res, s.status, { success: false, sso: true, message: s.motivo });
 
-function leerCuerpo(req: IncomingMessage): Promise<Buffer | null> {
+export function leerCuerpo(req: IncomingMessage): Promise<Buffer | null> {
   return new Promise((resolve, reject) => {
     const partes: Buffer[] = [];
     let total = 0;

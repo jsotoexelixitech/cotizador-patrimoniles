@@ -14,6 +14,7 @@ import type { Plugin } from 'vite';
 import { verificarCotizacionCliente, type ConfigVerificacion } from '../src/cotizaciones/verificarPrima';
 import { aplicarSesionACotizacion, productorDe } from '../src/sso/actor';
 import { errorSumaMaxima, umbralesRevision, type UmbralesRevision } from '../src/cotizaciones/revision';
+import type { Parametros } from '../src/tarifas/parametrosCompartidos';
 import { actorDeSesion, exigePrimaOficial, puedeResolverRevision, responderSesionInvalida, sesionResuelta, type ConfigSso } from './sesionSso';
 
 export const CABECERA_FIRMA = 'x-cotizador-firma';
@@ -58,6 +59,8 @@ export interface OpcionesProxyNexus {
   verificacion: ConfigVerificacion;
   /** SSO de Nexus: quién cotiza y con qué productor (incluye el productor del canal web). */
   sso: ConfigSso;
+  /** Tarifa vigente guardada por Técnica (servidor/parametros.ts). Sin ella, la oficial del código. Lanza si no se puede leer. */
+  parametros?: () => Parametros;
   /** Producción: aprobar o rechazar una revisión técnica exige sesión de Sys2000 del área Técnica (sin token no se permite). */
   exigirSesionTecnica?: boolean;
   /** Tope de suma asegurada que se cotiza (COTIZADOR_SUMA_MAXIMA, 4.000.000). Nexus lo vuelve a comprobar. */
@@ -101,12 +104,19 @@ async function crearCotizacion(o: OpcionesProxyNexus, req: IncomingMessage, res:
   json = aplicarSesionACotizacion(json, actor, o.sso.productorWeb);
   const cuerpo = Buffer.from(JSON.stringify(json));
   const cliente = o.esCliente(req);
-  // Vista cliente y todo usuario del SSO que no es del área Técnica: prima recalculada con la tarifa oficial.
+  // Vista cliente y todo usuario del SSO que no es del área Técnica: prima recalculada con la tarifa vigente.
   if (exigePrimaOficial(sesion, cliente, o.sso)) {
+    let parametros: Parametros | undefined;
+    try {
+      parametros = o.parametros?.();
+    } catch (e) {
+      console.error(`[cotizador] no se pudieron leer los parámetros guardados: ${(e as Error).message}`);
+      return responder(res, 503, 'No se pudo leer la tarifa vigente. Intenta de nuevo en unos minutos.');
+    }
     const j = (json && typeof json === 'object' ? json : {}) as { producto?: unknown; datos?: { producto?: unknown } };
     const error = j.producto !== j.datos?.producto
       ? 'El producto no coincide con la cotización.'
-      : verificarCotizacionCliente(j.datos, { ...o.verificacion, cproductor: productorDe(actor, o.sso.productorWeb) });
+      : verificarCotizacionCliente(j.datos, { ...o.verificacion, parametros, tasaEnRango: !cliente, cproductor: productorDe(actor, o.sso.productorWeb) });
     if (error) {
       console.warn(`[cotizador] cotización del cliente rechazada (prima recalculada en el servidor): ${error}`);
       return responder(res, 400, error);

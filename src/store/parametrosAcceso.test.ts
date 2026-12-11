@@ -32,16 +32,51 @@ describe('Parámetros solo para el área Técnica', () => {
     expect(mem.get('cotizador-rc.parametros')).toBe(antes);
   });
 
-  it('el servidor confirma Técnica: recupera sus parámetros guardados y puede editar', async () => {
-    const { acceso, useParametrosStore } = await cargar(true);
+  it('el servidor confirma Técnica: lo que tenía en su navegador queda como borrador, sin afectar la tarifa', async () => {
+    const { acceso, useParametrosStore, PARAMETROS_RCG } = await cargar(true);
     acceso.confirmarTecnica(true);
     expect(acceso.parametrosPermitidos()).toBe(true);
-    expect(useParametrosStore.getState().rcg.limiteMax).toBe(1);
+    expect(useParametrosStore.getState().borrador?.rcg.limiteMax).toBe(1);
+    expect(useParametrosStore.getState().rcg.limiteMax).toBe(PARAMETROS_RCG.limiteMax);
   });
 
   it('sin token (vista admin local) conserva el acceso total', async () => {
-    const { acceso, useParametrosStore } = await cargar(false);
+    const { acceso, useParametrosStore, PARAMETROS_RCG } = await cargar(false);
     expect(acceso.parametrosPermitidos()).toBe(true);
-    expect(useParametrosStore.getState().rcg.limiteMax).toBe(1);
+    expect(useParametrosStore.getState().borrador?.rcg.limiteMax).toBe(1);
+    expect(useParametrosStore.getState().rcg.limiteMax).toBe(PARAMETROS_RCG.limiteMax);
+  });
+});
+
+describe('Tarifa compartida desde el servidor', () => {
+  const responde = (status: number, cuerpo: unknown) => new Response(JSON.stringify(cuerpo), { status });
+
+  it('cargar() pone la tarifa del servidor y mueve la tasa propuesta, pero respeta la escrita', async () => {
+    const { useParametrosStore } = await cargar(true);
+    const { useCotizacionStore } = await import('./cotizacionStore');
+    const { parametrosOficiales } = await import('../tarifas/parametrosCompartidos');
+    const p = parametrosOficiales();
+    p.rcg.clases[0] = { ...p.rcg.clases[0], min: 0.25, max: 80 };
+    vi.stubGlobal('fetch', vi.fn(async () => responde(200, { success: true, data: { ...p, version: 1, actualizado: null, actualizadoPor: 'Técnica' } })));
+    await useParametrosStore.getState().cargar();
+    expect(useParametrosStore.getState().rcg.clases[0].max).toBe(80);
+    expect(useCotizacionStore.getState().rcg.tasa).toBe('40.13');
+    useCotizacionStore.getState().setRcg({ tasa: '3' });
+    p.rcg.clases[0] = { ...p.rcg.clases[0], max: 10 };
+    vi.stubGlobal('fetch', vi.fn(async () => responde(200, { success: true, data: { ...p, version: 2, actualizado: null, actualizadoPor: 'Técnica' } })));
+    await useParametrosStore.getState().cargar();
+    expect(useCotizacionStore.getState().rcg.tasa).toBe('3');
+  });
+
+  it('editar solo cambia el borrador; publicar lo envía y deja a todos con lo mismo', async () => {
+    const { useParametrosStore, PARAMETROS_RCG } = await cargar(false);
+    useParametrosStore.getState().descartar();
+    useParametrosStore.getState().setRcg({ vigenciaDias: 30 });
+    expect(useParametrosStore.getState().rcg.vigenciaDias).toBe(PARAMETROS_RCG.vigenciaDias);
+    let enviado: { base: number; rcg: unknown; rc: unknown } | null = null;
+    vi.stubGlobal('fetch', vi.fn(async (_: string, i: RequestInit) => { enviado = JSON.parse(String(i.body)); return responde(200, { success: true, data: { ...enviado, version: 1, actualizado: 'x', actualizadoPor: 'y' } }); }));
+    await useParametrosStore.getState().publicar();
+    expect(enviado).toMatchObject({ base: 0, rcg: { vigenciaDias: 30 } });
+    expect(useParametrosStore.getState()).toMatchObject({ borrador: null, version: 1, rcg: { vigenciaDias: 30 } });
   });
 });
