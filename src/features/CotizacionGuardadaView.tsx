@@ -29,6 +29,7 @@ import { MENSAJE_POR_CODIGO } from '../flujo/raymundo';
 import { EnviarPolizaCorreo } from './EmisionStep';
 import { PanelRevision } from './RevisionTecnica';
 import { motivoOpcionBloqueada } from '../cotizaciones/revision';
+import { anexosDeCotizacion, CRAMO_ANEXO } from '../cotizaciones/anexoEmision';
 import { nombrePoliza, polizasDe, polizasDeOpcion, todasCobradas } from '../cotizaciones/polizas';
 import { estadoParaReabrir, huellaCotizacion, type DatosCotizacion, type Opcion } from '../cotizaciones/snapshot';
 import { MAX_ADJUNTO_BYTES, aBase64 } from '../correo/correoCotizacion';
@@ -68,16 +69,20 @@ function urlDeRetorno(): string {
 
 /**
  * PDF «Condicionado y anexos» que viaja con el checkout: Nexus lo guarda y lo adjunta al correo de la póliza cuando la
- * emite (el navegador puede estar cerrado). null si no hay anexos (RCP/RCE), si falla o si pasa del tope: el pago
- * sigue y el correo saldrá solo con la póliza.
+ * emite (el navegador puede estar cerrado). Lleva primero el Anexo de Emisión (RCG, RCP y RCE) con el número de póliza
+ * y la vigencia en blanco: Nexus los escribe al emitir. null si falla o si pasa del tope: el pago sigue y el correo
+ * saldrá solo con la póliza.
  */
-async function anexosParaCheckout(codigo: string, docs: DocumentoRcg[], tomador: { nombre: string; rif: string }) {
-  if (!docs.length) return null;
+async function anexosParaCheckout(codigo: string, d: DatosCotizacion, opcion: Opcion, docs: DocumentoRcg[]) {
+  const datosAnexo = anexosDeCotizacion(d, opcion, { parametrosRc: useParametrosStore.getState().rc });
+  if (!docs.length && !datosAnexo.length) return null;
   try {
     const { cargarCondicionados } = await import('../pdf/condicionadosRcg');
     const { cargarLogoRcg, generarPdfAnexosPoliza } = await import('../pdf/cotizacionRcgPdf');
-    const [condicionados, logo] = await Promise.all([cargarCondicionados(docs), cargarLogoRcg()]);
-    const pdf = await generarPdfAnexosPoliza({ cotizacion: codigo, asegurado: tomador.nombre, rif: tomador.rif, fecha: new Date() }, condicionados, logo);
+    const { cargarAssetsAnexo } = await import('../pdf/anexoEmision');
+    const [condicionados, logo, assets] = await Promise.all([cargarCondicionados(docs), cargarLogoRcg(), cargarAssetsAnexo()]);
+    const pdf = await generarPdfAnexosPoliza({ cotizacion: codigo, asegurado: d.tomador.nombre, rif: d.tomador.rif, fecha: new Date() }, condicionados, logo,
+      { datos: datosAnexo, assets });
     return pdf.length > 0 && pdf.length <= MAX_ADJUNTO_BYTES ? { nombre: `Condicionado_y_anexos_${codigo}.pdf`, base64: aBase64(pdf) } : null;
   } catch {
     return null;
@@ -139,6 +144,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const setVista = useWizardStore((w) => w.setVista);
   const reset = useWizardStore((w) => w.reset);
   const vistaTecnica = useParametrosStore((p) => p.vistaTecnica);
+  const prmRc = useParametrosStore((p) => p.rc);
   const [cot, setCot] = useState<CotizacionGuardada | null>(null);
   const [error, setError] = useState<{ mensaje: string; status: number } | null>(null);
   const [opcion, setOpcion] = useState<Opcion | null>(null);
@@ -222,7 +228,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
     setOcupado(true);
     setErrorPago(null);
     try {
-      const anexos = await anexosParaCheckout(cot.codigo, docs, { nombre: d.tomador.nombre, rif: d.tomador.rif });
+      const anexos = await anexosParaCheckout(cot.codigo, d, elegida.opcion, docs);
       const c = await crearCheckout(cot.codigo, elegida.opcion, urlDeRetorno(), anexos, pideRepresentante ? representante : null);
       if (MODO_CLIENTE) { window.location.assign(c.checkoutUrl); return; }
       setCheckout(c);
@@ -247,7 +253,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
     setEmitiendo(true);
     setErrorPago(null);
     try {
-      const anexos = await anexosParaCheckout(cot.codigo, docs, { nombre: d.tomador.nombre, rif: d.tomador.rif });
+      const anexos = await anexosParaCheckout(cot.codigo, d, elegida.opcion, docs);
       const c = await emitirComoPendiente(cot.codigo, elegida.opcion, anexos, pideRepresentante ? representante : null);
       setCheckout(null);
       consultas.current = 0;
@@ -425,6 +431,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
               <EnviarPolizaCorreo key={p.cnpoliza} i={4 + n} etiqueta={varias ? `Enviar ${nombrePoliza(p, 'póliza')}` : undefined}
                 emision={{ cnpoliza: p.cnpoliza, cnrecibo: p.cnrecibo, urlpoliza: p.urlpoliza }}
                 prima={varias ? (p.prima ? m(p.prima) : undefined) : elegida ? m(elegida.prima) : undefined} docs={docs}
+                anexo={anexosDeCotizacion(d, cot.opcion ?? d.opcionElegida, { polizas, parametrosRc: prmRc }).filter((a, k) => (p.cramo != null ? CRAMO_ANEXO[a.ramo] === p.cramo : k === n))}
                 producto={varias ? nombrePoliza(p, d.nombreProducto) : d.nombreProducto}
                 tomador={{ correo: d.tomador.correo, nombre: d.tomador.nombre, rif: d.tomador.rif }}
                 urlRecibo={p.cobro?.ok ? p.cobro.ingresoCaja : null}
