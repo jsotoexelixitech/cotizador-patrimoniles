@@ -3,6 +3,7 @@ import { parsearCoberturasRamo } from '../tarifas/combo';
 import { coberturasRc, coberturasRcg } from '../tarifas/emision-rc';
 import { cotizarRcg, PARAMETROS_RCG, tasaPromedio } from '../tarifas/rcg';
 import { actividadesDeClase, cotizarRc, opcionalesDe, PARAMETROS_RC, tasaMedia } from '../tarifas/rcp-rce';
+import { parametrosOficiales, type Parametros } from '../tarifas/parametrosCompartidos';
 import { datosCotizacionRc, datosCotizacionRcg, type DatosCotizacion, type EstadoCotizador } from './snapshot';
 import { EMISOR_CLIENTE, solicitudRc, solicitudRcg } from './solicitud';
 import { estadoComoCliente, verificarCotizacionCliente } from './verificarPrima';
@@ -131,5 +132,30 @@ describe('recálculo de la prima en el servidor (vista cliente)', () => {
     expect(estadoComoCliente(estadoRcg).rcg.tasa).toBe(rcg.tasa);
     expect(estadoComoCliente(estadoRc).rc.p.tasa).toBe(rc.p.tasa);
     expect(estadoComoCliente(estadoRc).rc.e.tasa).toBe(rc.e.tasa);
+  });
+});
+
+describe('Tarifa vigente guardada por Técnica', () => {
+  const vigente: Parametros = parametrosOficiales();
+  vigente.rcg.clases[1] = { ...vigente.rcg.clases[1], max: 80 };
+  const con = (tasa: string): DatosCotizacion => {
+    const estado = { ...estadoRcg, rcg: { ...estadoRcg.rcg, tasa } };
+    const cot = cotizarRcg(solicitudRcg(estado), vigente.rcg);
+    return datosCotizacionRcg(estado, cot, {
+      mesaTecnica: false, vigenciaDias: 15,
+      emision: { catalogo: catalogoDe(coberturasRcg(cot, 'I', 'USD')?.lineas ?? []), contenedores: [{ cramo: 28, xramo: 'RCG', planes: [plan(28, 'RCGGEN')] }], planConfigurado: 'RCGGEN', cproductor: 80080, esPersonaNatural: false },
+    });
+  };
+  const media = String(tasaPromedio(vigente.rcg.clases[1]));
+
+  it('intermediario: acepta su tasa dentro del rango vigente y rechaza la que está fuera', () => {
+    expect(verificarCotizacionCliente(con('3'), { parametros: vigente, tasaEnRango: true })).toBeNull();
+    expect(verificarCotizacionCliente(con('3'), { tasaEnRango: true })).not.toBeNull();
+    expect(verificarCotizacionCliente(con('81'), { parametros: vigente, tasaEnRango: true })).not.toBeNull();
+  });
+
+  it('vista cliente: solo la tasa media del rango vigente', () => {
+    expect(verificarCotizacionCliente(con(media), { parametros: vigente })).toBeNull();
+    expect(verificarCotizacionCliente(con('3'), { parametros: vigente })).not.toBeNull();
   });
 });
