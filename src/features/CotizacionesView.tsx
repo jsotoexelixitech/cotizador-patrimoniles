@@ -14,6 +14,7 @@ import { IlustraVacio } from '../components/Ilustraciones';
 import { BotonEstado } from '../components/ui/BotonEstado';
 import { Coreo, useEspera } from '../anim/Coreo';
 import { useWizardStore } from '../store/wizardStore';
+import { nuevaCotizacion } from '../store/nuevaCotizacion';
 import { toast } from '../store/toastStore';
 import { importe } from '../tarifas/comun';
 import { estadoVisible } from './CotizacionGuardadaView';
@@ -130,7 +131,6 @@ function Detalle({ fila, onAbrir, onCambio }: { fila: CotizacionGuardada; onAbri
 /** Búsqueda de cotizaciones guardadas en Nexus (admin): por código, tomador, fecha y estado, con el historial completo. */
 export function CotizacionesView() {
   const abrirConsulta = useWizardStore((w) => w.abrirConsulta);
-  const setVista = useWizardStore((w) => w.setVista);
   const [codigo, setCodigo] = useState('');
   const [q, setQ] = useState('');
   const [estado, setEstado] = useState('vigentes');
@@ -196,7 +196,7 @@ export function CotizacionesView() {
             <Segmented chips etiqueta="Estado" value={estado} onChange={setEstado} className="!flex-nowrap"
               opciones={ESTADOS.map((e) => ({ valor: e.valor, etiqueta: e.etiqueta, titulo: e.titulo }))} />
           </div>
-          <Button variant="primary" size="sm" onClick={() => { setVista('cotizador'); window.scrollTo({ top: 0 }); }}><Plus size={16} /> Nueva cotización</Button>
+          <Button variant="primary" size="sm" onClick={nuevaCotizacion}><Plus size={16} /> Nueva cotización</Button>
         </div>
         <form className="mt-4 grid gap-4 sm:grid-cols-2 xl:grid-cols-[1.1fr_1.4fr_auto_auto_auto] items-end" onSubmit={(e) => { e.preventDefault(); void buscar(); }}>
           <Field label="Código de cotización" tip="Completo o una parte.">

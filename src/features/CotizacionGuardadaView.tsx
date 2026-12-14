@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  ArrowLeft, ArrowRight, Copy, CreditCard, Download, ExternalLink, FileCheck2, FileText, ListChecks, Loader2, MailCheck, Pencil, RefreshCw, Search, ShieldCheck, User,
+  ArrowLeft, ArrowRight, Copy, CreditCard, Download, ExternalLink, FileCheck2, FileText, ListChecks, Loader2, MailCheck, Pencil, Plus, RefreshCw, Search, ShieldCheck, User,
 } from 'lucide-react';
 import * as Tabs from '@radix-ui/react-tabs';
 import { Accion, Acciones } from '../components/ui/Accion';
@@ -40,6 +40,7 @@ import { useParametrosStore } from '../store/parametrosStore';
 import { usePlanesStore } from '../store/planesStore';
 import { toast } from '../store/toastStore';
 import { useWizardStore } from '../store/wizardStore';
+import { nuevaCotizacion } from '../store/nuevaCotizacion';
 import { importe, porcentaje } from '../tarifas/comun';
 import { solicitudesDeCotizacion } from '../solicitudes/desdeEmision';
 import type { DatosSolicitud } from '../solicitudes/solicitudes';
@@ -674,6 +675,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
       <div className="no-imprimir flex flex-wrap items-center gap-3">
         <Button variant="secondary" onClick={volver}><ArrowLeft size={15} /> {admin ? 'Volver a Cotizaciones' : 'Volver al inicio'}</Button>
         {admin && <Button variant="ghost" onClick={reabrir}><Pencil size={15} /> Reabrir en el cotizador</Button>}
+        {admin && <Button variant="primary" onClick={nuevaCotizacion}><Plus size={15} /> Nueva cotización</Button>}
         {!admin && visible !== 'emitida' && <Badge tone="indigo">Guarda tu código: {cot.codigo}</Badge>}
       </div>
     </div>
