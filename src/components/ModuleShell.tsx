@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft, Calculator, FolderSearch, HelpCircle, Home, Settings2, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Calculator, FolderSearch, HelpCircle, Home, Plus, Settings2, ShieldCheck } from 'lucide-react';
 import * as Tooltip from '@radix-ui/react-tooltip';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { Toaster } from './Toaster';
@@ -10,12 +10,13 @@ import type { IdPantalla } from '../flujo/pantallas';
 import logo from '../assets/logo-la-mundial.png';
 import { ocultarLogoLm } from '../marca';
 import { SesionSso } from './SesionSso';
-import { MODULE_META } from '../config/module.config';
+import { MODULE_META, MODULE_STEPS } from '../config/module.config';
 import { useWizardStore, type Vista } from '../store/wizardStore';
 import { useParametrosStore } from '../store/parametrosStore';
 import { toast } from '../store/toastStore';
 import { MODO_CLIENTE } from '../config/modoCliente';
 import { usePuedeParametros } from '../store/sesionStore';
+import { nuevaCotizacion } from '../store/nuevaCotizacion';
 
 const VISTAS: Partial<Record<Vista, { eyebrow: string; title: string; description: string }>> = {
   parametros: {
@@ -69,6 +70,7 @@ function Navegacion() {
  */
 export function ModuleShell({ children, pantallaDe }: { children: ReactNode; pantallaDe: (id: IdPantalla) => ReactNode }) {
   const vista = useWizardStore((s) => s.vista);
+  const step = useWizardStore((s) => s.step);
   const setVista = useWizardStore((s) => s.setVista);
   const sinGuardar = useParametrosStore((s) => !!s.borrador);
   const asistente = vista === 'cotizador';
@@ -106,6 +108,18 @@ export function ModuleShell({ children, pantallaDe }: { children: ReactNode; pan
                 {/* Pastora no está en la navegación: se abre con ?vista=pastora; desde ahí se vuelve al cotizador. */}
                 {!SOLO_PASTORA && !MODO_CLIENTE && vista === 'pastora' && (
                   <button type="button" className="lm-btn lm-btn--secondary lm-btn--sm" onClick={() => ir(setVista, 'cotizador')}><ArrowLeft size={15} /> Volver al cotizador</button>
+                )}
+                {/* Vista técnica (Sys2000): empezar otra cotización sin cerrar sesión. A mitad del asistente pide confirmar
+                    porque lo escrito aún no está guardado; en el último paso la cotización ya quedó con su código. */}
+                {!SOLO_PASTORA && !MODO_CLIENTE && vista !== 'parametros' && vista !== 'pastora' && !(vista === 'cotizador' && step === 1) && (
+                  <button type="button" className="lm-btn lm-btn--primary lm-btn--sm"
+                    onClick={() => {
+                      const aMedias = vista === 'cotizador' && step < MODULE_STEPS.length;
+                      if (aMedias && !window.confirm('¿Empezar una cotización nueva? Se borra lo que llevas en esta.')) return;
+                      nuevaCotizacion();
+                    }}>
+                    <Plus size={15} /> Nueva cotización
+                  </button>
                 )}
                 {/* Vista cliente: desde cualquier pantalla se vuelve a la portada (nueva cotización o traer una por código). */}
                 {!SOLO_PASTORA && MODO_CLIENTE && vista !== 'inicio' && (
