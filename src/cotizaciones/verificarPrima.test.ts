@@ -186,4 +186,22 @@ describe('asegurado distinto en la verificación del servidor (iTop R-101155)', 
     opcionI(agregado).asegurado = { rif: '12345678', nombre: 'OTRO' };
     expect(verificarCotizacionCliente(agregado, cfg)).toMatch(/asegurado que no está en la cotización/);
   });
+
+  it('rechaza un body con otro apellido del asegurado', () => {
+    const d = viaJson(datosRcg(conOtroRcg)) as DatosCotizacion;
+    (opcionI(d).asegurado as { apellido: string }).apellido = 'OTRO';
+    expect(verificarCotizacionCliente(d, cfg)).toMatch(/asegurado de la emisión no coincide/);
+  });
+
+  it('rechaza un datos.asegurado (sello del condicionado) distinto del estado, agregado o quitado', () => {
+    const cambiado = viaJson(datosRcg(conOtroRcg)) as DatosCotizacion;
+    cambiado.asegurado!.nombre = 'OTRA PERSONA';
+    expect(verificarCotizacionCliente(cambiado, cfg)).toMatch(/asegurado de la cotización no coincide/);
+    const quitado = viaJson(datosRcg(conOtroRcg)) as DatosCotizacion;
+    delete quitado.asegurado;
+    expect(verificarCotizacionCliente(quitado, cfg)).toMatch(/no trae el asegurado indicado/);
+    const agregado = viaJson(datosRcg()) as DatosCotizacion;
+    agregado.asegurado = { nombre: 'X', tipoDoc: 'V', documento: '1', rif: 'V-1' };
+    expect(verificarCotizacionCliente(agregado, cfg)).toMatch(/trae un asegurado que no está/);
+  });
 });
