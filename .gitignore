@@ -3,5 +3,5 @@ dist
 .env
 .env.local
 *.tsbuildinfo
-dist-admin
+dist-*
 ~$*

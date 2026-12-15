@@ -45,13 +45,14 @@ fi
 npm ci --include=dev --no-audit --no-fund
 unset PORT VITE_APP_BASE VITE_NEXUS_API_URL DATABASE_URL COTIZADOR_CLIENTE COTIZADOR_OUTDIR COTIZADOR_PUBLICO
 export VITE_APP_BASE=/ COTIZADOR_ENTORNO=produccion
-COTIZADOR_CLIENTE=1 COTIZADOR_OUTDIR=dist npm run build
-[ "${CON_ADMIN:-0}" = "1" ] && COTIZADOR_CLIENTE=0 COTIZADOR_OUTDIR=dist-admin npm run build
+# Se compila aparte: lo publicado sigue intacto hasta que el build nuevo pase las verificaciones.
+rm -rf dist-nuevo dist-admin-nuevo
+COTIZADOR_CLIENTE=1 COTIZADOR_OUTDIR=dist-nuevo npm run build
+if [ "${CON_ADMIN:-0}" = "1" ]; then COTIZADOR_CLIENTE=0 COTIZADOR_OUTDIR=dist-admin-nuevo npm run build; fi
 
 # El bundle no puede llevar URLs de QA/dev ni las keys del servidor (se comprueba sin mostrarlas).
-for d in dist dist-admin; do
+for d in dist-nuevo dist-admin-nuevo; do
   [ -d "$d" ] || continue
-  [ "$d" = dist-admin ] && [ "${CON_ADMIN:-0}" != "1" ] && continue
   if grep -rqE 'nexusqa|cierrelmds' "$d"; then echo "El bundle $d trae URLs de QA/dev"; exit 1; fi
   for v in NEST_API_KEY NEXUS_API_KEY COTIZACIONES_RC_SECRET; do
     val=$(grep -E "^$v=" .env.local | tail -1 | cut -d= -f2- | tr -d '\r')
@@ -59,6 +60,8 @@ for d in dist dist-admin; do
   done
 done
 unset val
+bash scripts/publicar-build.sh dist-nuevo dist
+if [ "${CON_ADMIN:-0}" = "1" ]; then bash scripts/publicar-build.sh dist-admin-nuevo dist-admin; fi
 
 # ── 3 · PM2 ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 apps="$APP"; [ "${CON_ADMIN:-0}" = "1" ] && apps="$APP $APP_ADMIN"
