@@ -190,3 +190,28 @@ describe('prima mínima por cobertura (1-dic-2026: ninguna cobertura en 0 para S
     expect(e.lineas[0].prima).toBe(50);
   });
 });
+
+describe('asegurado distinto en la emisión con prima informada (iTop R-101155)', () => {
+  const e = coberturasRcg(cotizarRcg(rcg), 'II', 'USD')!;
+
+  it('el body informado lleva el asegurado aparte del tomador', () => {
+    const body = armarEmisionInformada({ ...persona, emision: e, ncotizacion: 'RCG-2026-P000001', asegurado: { tipoDoc: 'V', documento: '12345678', nombre: 'Jorge Luis', apellido: 'Mariña González' } });
+    expect(body.tomador.rif).toBe('123456789');
+    expect(body.asegurado).toMatchObject({ tipo_cedula: 'V', rif: '12345678', nombre: 'JORGE LUIS', apellido: 'MARIÑA GONZÁLEZ' });
+  });
+
+  it('faltantes: el asegurado marcado necesita nombre y documento de hasta 9 dígitos', () => {
+    const base = { emision: e, valida: true, documento: '123456789', cplan: 'PLANII', apartamento: '1' };
+    expect(faltantesEmisionRc({ ...base, asegurado: { nombre: 'Jorge', documento: '12345678' } })).toEqual([]);
+    expect(faltantesEmisionRc({ ...base, asegurado: { nombre: '', documento: '1234567890' } })).toEqual([
+      'Indica el nombre y la cédula o el RIF del asegurado (hasta 9 dígitos) en el paso del tomador.',
+    ]);
+  });
+
+  it('faltantes: el asegurado con el mismo número que el tomador (Sis2000 = un solo cliente) no se emite', () => {
+    const base = { emision: e, valida: true, documento: '012345678', cplan: 'PLANII', apartamento: '1' };
+    expect(faltantesEmisionRc({ ...base, asegurado: { nombre: 'Jorge', documento: '12345678' } })).toEqual([
+      'El asegurado tiene el mismo número de documento que el tomador: desmarca la casilla en el paso del tomador.',
+    ]);
+  });
+});

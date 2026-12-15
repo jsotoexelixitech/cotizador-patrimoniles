@@ -11,6 +11,7 @@ import {
 } from './data/mapeo-sis2000';
 import type { CotizacionRcg } from './rcg';
 import { COBERTURAS_BASICAS, type ResultadoProducto } from './rcp-rce';
+import { mismoNumeroQueTomador } from '../cotizaciones/asegurado';
 
 /** Línea de la póliza: concepto del cotizador → ccober de Sis2000, con su suma y su prima. */
 export interface LineaEmision { concepto: string; ccober: string; ctarifa?: string; suma: number; prima: number; ambigua?: string }
@@ -124,6 +125,8 @@ export function faltantesEmisionRc(x: {
   emision: CoberturasEmision | null; valida: boolean; documento: string; cplan: string; apartamento: string;
   /** Ubicación del riesgo (direccion_riesgo): obligatoria en la emisión. */
   direccion?: string;
+  /** Asegurado distinto del tomador (iTop R-101155), si se marcó la casilla. */
+  asegurado?: { nombre: string; documento: string };
 }): string[] {
   const f: string[] = [];
   if (!x.valida || !x.emision) f.push('Revisa la cotización: tiene errores o no hay opción elegida.');
@@ -134,6 +137,11 @@ export function faltantesEmisionRc(x: {
   if (e?.lineas.some((l) => !(l.suma > 0))) f.push('Hay coberturas con suma 0.');
   const rif = x.documento.replace(/\D/g, '');
   if (!rif || rif.length > 9) f.push('Indica el RIF o la cédula del tomador (hasta 9 dígitos) en el paso del tomador.');
+  if (x.asegurado) {
+    const doc = x.asegurado.documento.replace(/\D/g, '');
+    if (!x.asegurado.nombre.trim() || !doc || doc.length > 9) f.push('Indica el nombre y la cédula o el RIF del asegurado (hasta 9 dígitos) en el paso del tomador.');
+    else if (mismoNumeroQueTomador(x.documento, doc)) f.push('El asegurado tiene el mismo número de documento que el tomador: desmarca la casilla en el paso del tomador.');
+  }
   if (x.direccion !== undefined && !x.direccion.trim()) f.push(FALTA_DIRECCION);
   if (!x.cplan.trim()) f.push('Elige el plan contenedor.');
   if (e && pideUnidad(e.cramo) && !(Number(x.apartamento) > 0)) f.push(`En el ramo ${e.cramo} indica el número de apartamento o unidad.`);

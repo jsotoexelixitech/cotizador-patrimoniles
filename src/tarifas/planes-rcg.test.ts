@@ -67,3 +67,18 @@ describe('Planes RCG Sis2000', () => {
     expect(errorDeRespuesta({ status: true, data: [] })).toBeNull();
   });
 });
+
+describe('planes con asegurado distinto (iTop R-101155)', () => {
+  it('el bloque asegurado lleva la persona 2; sin ella, el tomador', () => {
+    const plan = parsearCotizacionPlan(28, 'PLANII', 'Plan II', { data: [{ xcobertura: 'BASICA', msumaasegext: 50000, mprimaext: 9.74 }] });
+    const x = {
+      plan, tipoDoc: 'J', documento: '123456789', nombre: 'Empresa, C.A.', apellido: '', correo: 'a@b.com', telefono: '04121234567',
+      direccion: 'Caracas', bien: ['', '', '', ''] as [string, string, string, string], pep: false, cproductor: 80080,
+    };
+    const sin = armarEmisionPlan(x);
+    expect([sin.asegurado.tipo_asegurado, sin.asegurado.rif_asegurado]).toEqual(['J', 123456789]);
+    const con = armarEmisionPlan({ ...x, asegurado: { tipoDoc: 'V', documento: '12345678', nombre: 'Jorge', apellido: 'Mariña' } });
+    expect([con.tomador.rif_tomador, con.asegurado.tipo_asegurado, con.asegurado.rif_asegurado, con.asegurado.nombre_asegurado, con.asegurado.apellido_asegurado, con.asegurado.correo_asegurado])
+      .toEqual([123456789, 'V', 12345678, 'JORGE', 'MARIÑA', 'a@b.com']);
+  });
+});
