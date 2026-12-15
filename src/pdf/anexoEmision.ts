@@ -422,3 +422,12 @@ export async function cargarAssetsAnexo(): Promise<AssetsAnexo> {
   const bytes = await Promise.all(urls.map(async (m) => new Uint8Array(await (await fetch(m.default)).arrayBuffer())));
   return { logo: bytes[0], pie: bytes[1], marcaAgua: bytes[2], sello: bytes[3] };
 }
+
+/** Solo el Anexo de Emisión de una póliza ya emitida, para verlo o descargarlo en la pantalla final. */
+export async function generarPdfAnexoEmision(d: DatosAnexoEmision, a: AssetsAnexo): Promise<Uint8Array> {
+  const doc = await PDFDocument.create();
+  await agregarAnexosEmision(doc, [d], a);
+  doc.setTitle(`Anexo de Emisión - ${RAMOS[d.ramo]}${d.cnpoliza ? ` - Póliza ${d.cnpoliza}` : ''}`);
+  doc.setAuthor('La Mundial de Seguros, C.A.');
+  return doc.save();
+}
