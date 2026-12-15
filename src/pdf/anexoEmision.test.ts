@@ -6,7 +6,7 @@ import { anexosDeCotizacion } from '../cotizaciones/anexoEmision';
 import { datosCotizacionRc, type DatosCotizacion, type EstadoCotizador } from '../cotizaciones/snapshot';
 import { solicitudRc } from '../cotizaciones/solicitud';
 import { actividadesDeClase, cotizarRc, PARAMETROS_RC } from '../tarifas/rcp-rce';
-import { agregarAnexosEmision, camposPendientes, vigenciaDeEmision, type DatosAnexoEmision } from './anexoEmision';
+import { agregarAnexosEmision, camposPendientes, generarPdfAnexoEmision, vigenciaDeEmision, type DatosAnexoEmision } from './anexoEmision';
 import { generarPdfAnexosPoliza } from './cotizacionRcgPdf';
 
 const dir = join(__dirname, 'assets');
@@ -101,6 +101,17 @@ describe('Anexo de Emisión', () => {
     expect(await agregarAnexosEmision(doc, [a], assets)).toEqual([]);
     expect(camposPendientes(doc)).toEqual([]);
     salida('anexo-rcg-emitida.pdf', await doc.save());
+  });
+
+  it('anexo suelto de la pantalla final: lleno, sin campos pendientes y con el número de póliza en el título', async () => {
+    const emitida = { polizas: [{ cramo: 27, cnpoliza: 'P-1', emitidaEn: '2026-12-11T14:00:00Z' }, { cramo: 37, cnpoliza: 'E-1', emitidaEn: '2026-12-11T14:00:00Z' }] };
+    for (const a of [...anexosDeCotizacion(rcAmbas, 'II', emitida), ...anexosDeCotizacion(rcg, 'II', { polizas: [{ cramo: 28, cnpoliza: 'G-1', emitidaEn: '2026-12-11T14:00:00Z' }] })]) {
+      const pdf = await PDFDocument.load(await generarPdfAnexoEmision(a, assets));
+      expect(a.cnpoliza).toBeTruthy();
+      expect(pdf.getTitle()).toContain(a.cnpoliza);
+      expect(pdf.getPageCount()).toBeGreaterThanOrEqual(1);
+      expect(camposPendientes(pdf)).toEqual([]);
+    }
   });
 
   it('PDF de condicionado y anexos: el anexo va primero; sin condicionados no lleva constancia', async () => {

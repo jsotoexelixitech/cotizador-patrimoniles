@@ -21,6 +21,14 @@ describe('pólizas de una cotización guardada', () => {
     expect(nombrePoliza({}, 'Póliza')).toBe('Póliza');
   });
 
+  it('conserva la fecha de emisión (vigencia del Anexo de Emisión), propia o la de la raíz', () => {
+    const p = { cnpoliza: '28-1-1', cnrecibo: '900', urlpoliza: '', emitidaEn: '2026-12-14T15:00:00.000Z' };
+    expect(polizasDe(p)[0].emitidaEn).toBe(p.emitidaEn);
+    const rcp = { cramo: 27, cnpoliza: '27-1-1', cnrecibo: '', urlpoliza: '', emitidaEn: '2026-12-13T15:00:00.000Z' };
+    const rce = { cramo: 37, cnpoliza: '37-1-1', cnrecibo: '', urlpoliza: '' };
+    expect(polizasDe({ ...p, polizas: [rcp, rce] }).map((x) => x.emitidaEn)).toEqual([rcp.emitidaEn, p.emitidaEn]);
+  });
+
   it('pólizas que se pagan con la opción: una por body de emisión', () => {
     const d = { emisiones: { I: [{ cramo: 27, prima_total: 200 }, { cramo: 37, prima_total: 100 }], II: { cramo: 28, prima_total: 500 } } };
     expect(polizasDeOpcion(d, 'I')).toEqual([
