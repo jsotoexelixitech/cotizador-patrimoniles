@@ -15,7 +15,7 @@ import { cotizarRcg, PARAMETROS_RCG, tasaPromedio } from '../tarifas/rcg';
 import { cotizarRc, opcionalesDe, PARAMETROS_RC, tasaMedia } from '../tarifas/rcp-rce';
 import { alternativasRc, estadoParaReabrir, type AlternativaGuardada, type EstadoCotizador } from './snapshot';
 import { claseRc, EMISOR_CLIENTE, solicitudRc, solicitudRcg } from './solicitud';
-import { aseguradoDe, type AseguradoDistinto } from './asegurado';
+import { aseguradoDe, nombreAsegurado, rifAsegurado, type AseguradoDistinto } from './asegurado';
 
 export interface ConfigVerificacion {
   /**
@@ -103,7 +103,20 @@ function errorAsegurado(v: unknown, esperado: AseguradoDistinto | undefined): st
   if (!esObj(v)) return 'el asegurado de la emisión no es válido.';
   const rif = String(v.rif ?? '').replace(/\D/g, '');
   if (!esperado.documento || esperado.documento.length > 9 || rif !== esperado.documento || v.tipo_cedula !== esperado.tipoDoc
-    || String(v.nombre ?? '').trim() !== esperado.nombre.toUpperCase()) return 'el asegurado de la emisión no coincide con la cotización.';
+    || String(v.nombre ?? '').trim() !== esperado.nombre.toUpperCase()
+    || String(v.apellido ?? '').trim() !== esperado.apellido.toUpperCase()) return 'el asegurado de la emisión no coincide con la cotización.';
+  return null;
+}
+
+/**
+ * `datos.asegurado` (lo usan los PDF y el sello del condicionado en Nexus) tiene que ser el del estado: si no, el
+ * condicionado podría salir a nombre de alguien distinto del asegurado emitido en Sis2000.
+ */
+function errorAseguradoGuardado(v: unknown, esperado: AseguradoDistinto | undefined): string | null {
+  if (v === undefined) return esperado ? 'La cotización no trae el asegurado indicado.' : null;
+  if (!esperado) return 'La cotización trae un asegurado que no está en el estado del cotizador.';
+  if (!esObj(v) || v.nombre !== nombreAsegurado(esperado) || v.rif !== rifAsegurado(esperado)
+    || v.tipoDoc !== esperado.tipoDoc || v.documento !== esperado.documento) return 'El asegurado de la cotización no coincide con el estado del cotizador.';
   return null;
 }
 
@@ -137,6 +150,8 @@ function verificar(datos: unknown, cfg: ConfigVerificacion): string | null {
   if (typeof esp === 'string') return esp;
   if (!esp.alternativas.length || esp.alternativas.some((a) => !(a.prima > 0))) return 'La cotización no tiene una prima válida con la tarifa oficial.';
   if (datos.moneda !== esp.moneda) return 'La moneda no coincide con la cotización.';
+  const errorAseg = errorAseguradoGuardado(datos.asegurado, aseguradoDe(estado.comun));
+  if (errorAseg) return errorAseg;
 
   const alts = datos.alternativas;
   if (!Array.isArray(alts) || alts.length !== esp.alternativas.length) return 'Las opciones no coinciden con la tarifa oficial.';

@@ -54,8 +54,17 @@ export function erroresAsegurado(tomador: { tipoDoc: string; documento: string }
   if (!a.nombre) e.asegNombre = 'Indica el nombre o la razón social del asegurado.';
   if (naturalDe(a.tipoDoc) && !a.apellido) e.asegApellido = 'Indica el apellido del asegurado.';
   if (!a.documento || a.documento.length > 9) e.asegDocumento = 'Indica la cédula o el RIF del asegurado (hasta 9 dígitos).';
-  else if (a.tipoDoc === tipoDe(tomador.tipoDoc) && a.documento === tomador.documento.replace(/\D/g, '')) {
-    e.asegDocumento = 'El asegurado tiene el mismo documento que el tomador: desmarca la casilla.';
+  else if (mismoNumeroQueTomador(tomador.documento, a.documento)) {
+    e.asegDocumento = 'El asegurado tiene el mismo número de documento que el tomador: desmarca la casilla.';
   }
   return e;
+}
+
+/**
+ * Sis2000 identifica al cliente solo por el número (maclient.cci_rif, sin la letra): con el mismo número que el tomador
+ * (aunque cambie V/E/J/G/P o haya ceros a la izquierda) la póliza queda con un solo cliente y el asegurado se pierde.
+ */
+export function mismoNumeroQueTomador(tomadorDocumento: string, aseguradoDocumento: string): boolean {
+  const t = tomadorDocumento.replace(/\D/g, '').replace(/^0+/, '');
+  return !!t && t === aseguradoDocumento.replace(/\D/g, '').replace(/^0+/, '');
 }
