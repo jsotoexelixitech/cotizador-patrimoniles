@@ -7,7 +7,9 @@ cd "$(dirname "$0")/.."
 git pull --ff-only origin qa
 npm ci --no-audit --no-fund
 unset PORT VITE_APP_BASE DATABASE_URL
-VITE_APP_BASE=/cotizador-rc/ npm run build
+rm -rf dist-nuevo
+VITE_APP_BASE=/cotizador-rc/ COTIZADOR_OUTDIR=dist-nuevo npm run build
+bash scripts/publicar-build.sh dist-nuevo dist
 if pm2 describe cotizador-rc >/dev/null 2>&1; then
   pm2 reload ecosystem.config.cjs --env production --update-env
 else
