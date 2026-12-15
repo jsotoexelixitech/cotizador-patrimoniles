@@ -7,6 +7,7 @@ import { numeroONulo } from '../tarifas/comun';
 import { RAMOS_RC } from '../tarifas/data/mapeo-sis2000';
 import { opcionalesDe } from '../tarifas/rcp-rce';
 import type { RepresentanteLegal } from './representante';
+import { aseguradoDe, nombreAsegurado } from '../cotizaciones/asegurado';
 import { esRamoSolicitud, type DatosSolicitud, type RamoSolicitud } from './solicitudes';
 
 /** Nombres de las coberturas adicionales del cotizador RCP / RCE (mismo orden que `adicionales` del estado). */
@@ -69,6 +70,7 @@ export function solicitudesDeCotizacion(x: {
         correo: datos.tomador.correo, telefono: datos.tomador.telefono, direccion: datos.tomador.ubicacion,
       },
       ...(representante ? { representante } : {}),
+      ...(datos.asegurado ? { asegurado: { nombre: datos.asegurado.nombre, tipoDoc: datos.asegurado.tipoDoc, documento: datos.asegurado.documento } } : {}),
       actividad: [datos.riesgo.indole, datos.riesgo.actividad].filter(Boolean).join(' · '),
       ubicacion: datos.tomador.ubicacion,
       moneda: datos.moneda,
@@ -98,11 +100,13 @@ export function solicitudDeAsistente(s: EstadoCotizador, x: {
   if (!esRamoSolicitud(x.cramo)) return null;
   const c = s.comun;
   const rc = x.cramo !== RAMOS_RC.rcg;
+  const otro = aseguradoDe(c);
   const actividad = x.actividad ?? (rc ? s.rc.indole : [s.rcg.indole, s.rcg.actividadEspecifica].filter(Boolean).join(' · '));
   return {
     cramo: x.cramo, fecha: x.fecha,
     tomador: { nombre: c.asegurado, tipoDoc: c.tipoDoc, documento: c.documento, correo: c.correo, telefono: c.telefono, direccion: c.ubicacion },
     ...(c.representanteNombre?.trim() ? { representante: { nombre: c.representanteNombre, cedula: c.representanteCedula ?? '' } } : {}),
+    ...(otro ? { asegurado: { nombre: nombreAsegurado(otro), tipoDoc: otro.tipoDoc, documento: otro.documento } } : {}),
     actividad, ubicacion: c.ubicacion, moneda: x.moneda, referencia: x.referencia, cnpoliza: x.cnpoliza,
     opcion: x.opcion ?? null, coberturas: x.coberturas,
     intermediario: { nombre: c.intermediario, codigo: String(x.cproductor) },

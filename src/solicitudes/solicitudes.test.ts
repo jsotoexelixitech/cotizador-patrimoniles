@@ -274,3 +274,31 @@ describe('validación del bloque representante legal', () => {
     expect(normalizarCedulaRepresentante('v 12345678')).toBe('V-12345678');
   });
 });
+
+describe.each([28, 27, 37] as RamoSolicitud[])('asegurado distinto del tomador en la solicitud del ramo %i (iTop R-101155)', (cramo) => {
+  const llenar = (d: DatosSolicitud) => camposDe(documentoXml(llenarDocx(plantilla(cramo), rellenoSolicitud(documentoXml(plantilla(cramo)), d))));
+  const titular = (campos: ReturnType<typeof camposDe>) => {
+    const si = campos.find((c) => c.tipo === 'casilla' && /Asegurado Titular: Si$/.test(c.etiqueta))!;
+    return { si, no: campos.find((c) => c.n > si.n && c.tipo === 'casilla' && /^No$/.test(c.etiqueta))! };
+  };
+  const propuesto = (campos: ReturnType<typeof camposDe>) => {
+    const desde = titular(campos).si.n;
+    const nombre = campos.find((c) => c.n > desde && c.tipo === 'texto' && /^Apellido\(s\) y Nombre\(s\) \/ Razón Social:$/.test(c.etiqueta))!;
+    const ci = campos.find((c) => c.n > nombre.n && c.tipo === 'texto' && /^C\.I\. \/ Pasaporte:$/.test(c.etiqueta))!;
+    const nacionalidad = campos.find((c) => c.n > nombre.n && c.tipo === 'texto' && /^Nacionalidad:$/.test(c.etiqueta))!;
+    return { nombre: nombre.valor.trim(), ci: ci.valor.trim(), nacionalidad: nacionalidad.valor.trim() };
+  };
+
+  it('sin asegurado: «Asegurado Titular: Sí» y el propuesto asegurado vacío', () => {
+    const campos = llenar(ejemplo[cramo]);
+    expect([titular(campos).si.marcada, titular(campos).no.marcada]).toEqual([true, false]);
+    expect(propuesto(campos)).toEqual({ nombre: '', ci: '', nacionalidad: '' });
+  });
+
+  it('con asegurado: «No» y los datos del propuesto asegurado; el tomador no cambia', () => {
+    const campos = llenar({ ...ejemplo[cramo], asegurado: { nombre: 'Jorge Luis Mariña González', tipoDoc: 'V', documento: '12345678' } });
+    expect([titular(campos).si.marcada, titular(campos).no.marcada]).toEqual([false, true]);
+    expect(propuesto(campos)).toEqual({ nombre: 'Jorge Luis Mariña González', ci: 'V-12345678', nacionalidad: 'Venezolana' });
+    expect(campos.find((c) => c.tipo === 'texto' && /Razón Social:$/.test(c.etiqueta))!.valor.trim()).toBe(ejemplo[cramo].tomador.nombre);
+  });
+});

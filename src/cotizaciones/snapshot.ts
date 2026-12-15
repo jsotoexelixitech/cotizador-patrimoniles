@@ -5,6 +5,7 @@
 // y se paga la suma de las dos primas.
 import type { CotizacionState } from '../store/cotizacionStore';
 import { rifCompleto } from './solicitud';
+import { aseguradoDe, nombreAsegurado, otroAseguradoDe, rifAsegurado } from './asegurado';
 import { pideUnidad, planesContenedor, type CoberturaRamo } from '../tarifas/combo';
 import { PLAN_RCG_POR_OPCION, RAMOS_RC } from '../tarifas/data/mapeo-sis2000';
 import { redondear } from '../tarifas/comun';
@@ -40,6 +41,8 @@ export interface DatosCotizacion {
   tomador: { nombre: string; tipoDoc: string; documento: string; rif: string; correo: string; telefono: string; ubicacion: string;
     /** Representante legal (tomador J/G); solo si se capturó al emitir. */
     representanteNombre?: string; representanteCedula?: string };
+  /** Asegurado distinto del tomador (iTop R-101155); sin él, el tomador es el asegurado. */
+  asegurado?: { nombre: string; tipoDoc: string; documento: string; rif: string };
   riesgo: { indole: string; actividad: string; esContrato: boolean; contrato?: string };
   moneda: string;
   opcionElegida: Opcion | null;
@@ -66,6 +69,12 @@ const tomadorDe = (s: EstadoCotizador): DatosCotizacion['tomador'] => ({
   nombre: s.comun.asegurado.trim(), tipoDoc: s.comun.tipoDoc, documento: s.comun.documento, rif: rifCompleto(s.comun),
   correo: s.comun.correo.trim(), telefono: s.comun.telefono, ubicacion: s.comun.ubicacion,
 });
+
+/** Asegurado distinto guardado en la cotización (solo si la casilla está marcada). */
+const aseguradoGuardado = (s: EstadoCotizador): Pick<DatosCotizacion, 'asegurado'> => {
+  const a = aseguradoDe(s.comun);
+  return a ? { asegurado: { nombre: nombreAsegurado(a), tipoDoc: a.tipoDoc, documento: a.documento, rif: rifAsegurado(a) } } : {};
+};
 
 const contratoDe = (s: EstadoCotizador) => (s.contrato.esContrato
   ? { contrato: [s.contrato.numero, s.contrato.objeto].filter(Boolean).join(' · ') } : {});
@@ -112,7 +121,7 @@ export function datosCotizacionRcg(
     for (const a of cot.alternativas) {
       const emision = coberturasRcg(cot, a.opcion, s.rcg.moneda, x.emision.catalogo);
       const cplan = planContenedorRcg(x.emision.contenedores, a.opcion, x.emision.planConfigurado);
-      const faltan = faltantesEmisionRc({ emision, valida, documento: c.documento, cplan, apartamento: String(unidad ?? ''), direccion: c.ubicacion });
+      const faltan = faltantesEmisionRc({ emision, valida, documento: c.documento, cplan, apartamento: String(unidad ?? ''), direccion: c.ubicacion, asegurado: aseguradoDe(c) });
       if (!emision || faltan.length) {
         sinPagoEnLinea.push(`Opción ${a.opcion}: ${faltan.join(' ') || 'sin datos de emisión.'}`);
         continue;
@@ -122,12 +131,12 @@ export function datosCotizacionRcg(
         cplan, emision, ncotizacion: 'COTIZACION', tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
         apellido: x.emision.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
         bien: [s.rcg.indole, s.rcg.actividadEspecifica].filter(Boolean).join(' · ') || c.asegurado,
-        apartamento: unidad, cproductor: x.emision.cproductor, datosBien: datosBienContrato(s.contrato),
+        apartamento: unidad, cproductor: x.emision.cproductor, datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c),
       });
     }
   }
   return {
-    version: 1, producto: 'rcg', nombreProducto: 'Responsabilidad Civil General', tomador: tomadorDe(s),
+    version: 1, producto: 'rcg', nombreProducto: 'Responsabilidad Civil General', tomador: tomadorDe(s), ...aseguradoGuardado(s),
     riesgo: { indole: s.rcg.indole, actividad: s.rcg.actividadEspecifica, esContrato: s.contrato.esContrato, ...contratoDe(s) },
     moneda: s.rcg.moneda,
     opcionElegida: cot.alternativas.some((a) => a.opcion === s.rcg.opcion) ? s.rcg.opcion : cot.alternativas[0]?.opcion ?? null,
@@ -193,14 +202,14 @@ function emisionesRc(
       const o = conOpciones ? r.opciones?.find((x) => x.id === a.opcion) : undefined;
       const delaOpcion: ResultadoProducto = o ? { ...r, opcion: o.id, prima: o.prima, limites: [...o.limites] } : r;
       const emision = coberturasRc(delaOpcion, cot.simbolo, catalogo);
-      const f = faltantesEmisionRc({ emision, valida: !cot.errores.length, documento: c.documento, cplan: plan.cplan, apartamento: '', direccion: c.ubicacion });
+      const f = faltantesEmisionRc({ emision, valida: !cot.errores.length, documento: c.documento, cplan: plan.cplan, apartamento: '', direccion: c.ubicacion, asegurado: aseguradoDe(c) });
       if (f.length) { faltan.push(`${NOMBRES[r.k]}: ${f.join(' ')}`); continue; }
       bodies.push(armarEmisionInformada({
         // El número lo pone Nexus al emitir (el código de la cotización).
         cplan: plan.cplan, emision, ncotizacion: 'COTIZACION', tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
         apellido: e.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
         bien: [s.rc.indole, r.riesgo?.[0]].filter(Boolean).join(' · ') || c.asegurado, cproductor: e.cproductor,
-        datosBien: datosBienContrato(s.contrato),
+        datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c),
       }));
     }
     // Lo que se cobra es la prima de la opción: tiene que ser exactamente la suma de las pólizas que se emiten.
@@ -245,7 +254,7 @@ export function datosCotizacionRc(s: EstadoCotizador, cot: CotizacionRc, x: { vi
     ? emisionesRc(s, cot, alternativas, conOpciones, x.emision) : { emisiones: {}, sinPagoEnLinea: [SIN_PAGO_RC] };
   return {
     version: 1, producto, nombreProducto: cot.resultados.map((r) => NOMBRES[r.k]).join(' + ') || 'RC Patronal / Empresarial',
-    tomador: tomadorDe(s), riesgo: { indole: s.rc.indole, actividad: cot.resultados.map((r) => r.riesgo?.[0]).filter(Boolean).join(' · '), esContrato: s.contrato.esContrato, ...contratoDe(s) },
+    tomador: tomadorDe(s), ...aseguradoGuardado(s), riesgo: { indole: s.rc.indole, actividad: cot.resultados.map((r) => r.riesgo?.[0]).filter(Boolean).join(' · '), esContrato: s.contrato.esContrato, ...contratoDe(s) },
     moneda: cot.simbolo, opcionElegida: elegida && alternativas.some((a) => a.opcion === elegida) ? elegida : alternativas[0]?.opcion ?? null,
     alternativas,
     coberturas: cot.resultados.map((r) => ({
@@ -276,5 +285,6 @@ const esObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 
 export function estadoParaReabrir(datos: unknown): EstadoCotizador | null {
   const e = esObj(datos) && esObj(datos.estado) ? datos.estado : null;
   if (!e || (e.producto !== 'rcg' && e.producto !== 'rc') || !esObj(e.comun) || !esObj(e.contrato) || !esObj(e.rcg) || !esObj(e.rc)) return null;
-  return e as unknown as EstadoCotizador;
+  // Las cotizaciones anteriores a R-101155 no traen el asegurado distinto: el tomador es el asegurado.
+  return { ...e, comun: { ...e.comun, otroAsegurado: otroAseguradoDe(e.comun) } } as unknown as EstadoCotizador;
 }

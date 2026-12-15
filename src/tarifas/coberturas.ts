@@ -96,6 +96,11 @@ export interface DatosEmisionCoberturas {
   cproductor: number;
   /** Datos libres para la descripción de la póliza (nest-api `datos_bien` → xdescrip3 y xdescrip4). */
   datosBien?: DatoBien[];
+  /**
+   * Asegurado distinto del tomador (iTop R-101155). Sin él nest-api usa el tomador como asegurado. Dirección, teléfono y
+   * correo son los del tomador: el formulario no los pide.
+   */
+  asegurado?: { tipoDoc: string; documento: string; nombre: string; apellido: string };
 }
 
 /** Dato libre del bien: nest-api lo imprime como «etiqueta: valor» en xdescrip3 y xdescrip4 (250 caracteres cada uno). */
@@ -127,21 +132,23 @@ export function datosBienContrato(k: { esContrato: boolean; numero: string; obje
 /** Body de POST v1/riesgos-generales/emision: solo coberturas y sumas; la prima la calcula nest-api. */
 export function armarEmisionCoberturas(x: DatosEmisionCoberturas) {
   const datosBien = normalizarDatosBien(x.datosBien);
-  const tipo = ['V', 'E', 'J', 'G', 'P'].includes(x.tipoDoc.trim().toUpperCase().charAt(0)) ? x.tipoDoc.trim().toUpperCase().charAt(0) : 'V';
-  const persona = {
-    tipo_cedula: tipo,
-    rif: x.documento.replace(/\D/g, ''),
-    nombre: x.nombre.trim().toUpperCase(),
-    apellido: x.apellido.trim().toUpperCase(),
+  const tipoDe = (t: string) => (['V', 'E', 'J', 'G', 'P'].includes(t.trim().toUpperCase().charAt(0)) ? t.trim().toUpperCase().charAt(0) : 'V');
+  const personaDe = (p: { tipoDoc: string; documento: string; nombre: string; apellido: string }) => ({
+    tipo_cedula: tipoDe(p.tipoDoc),
+    rif: p.documento.replace(/\D/g, ''),
+    nombre: p.nombre.trim().toUpperCase(),
+    apellido: p.apellido.trim().toUpperCase(),
     direccion: x.direccion.trim(),
     telefono: x.telefono.replace(/\D/g, ''),
     correo: x.correo.trim(),
-  };
+  });
+  const persona = personaDe(x);
   return {
     cramo: x.cramo,
     cplan: x.cplan,
     coberturas: x.cot.coberturas.map((c) => ({ ccober: c.ccober, suma: c.suma })),
     tomador: persona,
+    ...(x.asegurado ? { asegurado: personaDe(x.asegurado) } : {}),
     bien: x.bien.trim().slice(0, 250),
     direccion_riesgo: x.direccion.trim(),
     ...(x.apartamento ? { apartamento: x.apartamento } : {}),

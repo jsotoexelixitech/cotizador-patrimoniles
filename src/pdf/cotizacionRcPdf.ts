@@ -18,6 +18,8 @@ export interface DatosPdfRc {
   /** «Cotización elaborada por: …» en el pie (vacío = no se imprime). */
   elaboradoPor?: string;
   sucursal?: string;
+  /** Asegurado distinto del tomador (iTop R-101155). */
+  aseguradoDistinto?: { nombre: string; rif: string };
 }
 
 export interface AssetsPdfRc {
@@ -207,8 +209,9 @@ export async function generarPdfRc(d: DatosPdfRc, a: AssetsPdfRc): Promise<Uint8
     const denominacion = s.moneda === 'USD' ? 'Dólar Americano (USD)' : s.moneda === 'EUR' ? 'Euros (EUR)' : 'Bolívares (Bs)';
     const actividad = s.actividad !== null ? prm.actividades[s.actividad]?.[0] ?? '' : '';
     const filas: string[][] = [
-      ['Tomador / Asegurado: ' + s.asegurado, 'Moneda de cuenta: ' + denominacion],
+      [(d.aseguradoDistinto ? 'Tomador: ' : 'Tomador / Asegurado: ') + s.asegurado, 'Moneda de cuenta: ' + denominacion],
       ['RIF: ' + s.rif, 'Vigencia: ' + (s.esContrato ? s.vigenciaContrato || 'Anual' : 'Anual')],
+      ...(d.aseguradoDistinto ? [['Asegurado: ' + d.aseguradoDistinto.nombre, 'Cédula o RIF: ' + (d.aseguradoDistinto.rif || 'N/A')]] : []),
       ['Correo electrónico: ' + (s.correo || '')],
       ['Índole específica: ' + (s.indole.trim() || actividad)],
       ['Intermediario: ' + (s.intermediario.trim() || 'No indicado')],

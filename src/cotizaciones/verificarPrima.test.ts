@@ -159,3 +159,31 @@ describe('Tarifa vigente guardada por Técnica', () => {
     expect(verificarCotizacionCliente(con('3'), { parametros: vigente })).not.toBeNull();
   });
 });
+
+describe('asegurado distinto en la verificación del servidor (iTop R-101155)', () => {
+  const otroAsegurado = { activo: true, nombre: 'Jorge Luis', apellido: 'Mariña', tipoDoc: 'V', documento: '12345678' };
+  const conOtroRcg = { ...estadoRcg, comun: { ...comun, otroAsegurado } } as EstadoCotizador;
+  const conOtroRc = { ...estadoRc, comun: { ...comun, otroAsegurado } } as EstadoCotizador;
+  type Body = { asegurado?: { rif: string; nombre: string } };
+  const opcionI = (d: DatosCotizacion) => d.emisiones!.I as Body;
+
+  it('la cotización legítima con asegurado pasa (RCG y RCP + RCE)', () => {
+    expect(verificarCotizacionCliente(viaJson(datosRcg(conOtroRcg)), cfg)).toBeNull();
+    expect(verificarCotizacionCliente(viaJson(datosRc(conOtroRc)), cfg)).toBeNull();
+  });
+
+  it('rechaza un body con otro asegurado que el del estado', () => {
+    const d = viaJson(datosRcg(conOtroRcg)) as DatosCotizacion;
+    opcionI(d).asegurado!.rif = '99999999';
+    expect(verificarCotizacionCliente(d, cfg)).toMatch(/asegurado de la emisión no coincide/);
+  });
+
+  it('rechaza un body sin el asegurado marcado o con un asegurado que el estado no tiene', () => {
+    const sinAseg = viaJson(datosRcg(conOtroRcg)) as DatosCotizacion;
+    delete opcionI(sinAseg).asegurado;
+    expect(verificarCotizacionCliente(sinAseg, cfg)).toMatch(/no trae el asegurado/);
+    const agregado = viaJson(datosRcg()) as DatosCotizacion;
+    opcionI(agregado).asegurado = { rif: '12345678', nombre: 'OTRO' };
+    expect(verificarCotizacionCliente(agregado, cfg)).toMatch(/asegurado que no está en la cotización/);
+  });
+});

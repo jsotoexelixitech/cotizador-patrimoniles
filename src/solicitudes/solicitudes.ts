@@ -27,6 +27,8 @@ export interface DatosSolicitud {
   tomador: { nombre: string; tipoDoc: string; documento: string; correo: string; telefono: string; direccion: string };
   /** Representante legal del tomador J/G (obligatorio al emitir); va a la sección jurídica y a la declaración. */
   representante?: { nombre: string; cedula: string };
+  /** Asegurado distinto del tomador (iTop R-101155): «Datos del Propuesto Asegurado». Sin él, el tomador es el asegurado. */
+  asegurado?: { nombre: string; tipoDoc: string; documento: string };
   /** Índole y actividad del riesgo. */
   actividad: string;
   /** Ubicación del riesgo. */
@@ -148,8 +150,22 @@ export function rellenoSolicitud(xml: string, d: DatosSolicitud): Relleno {
   poner(exigir(campos, { tipo: 'texto', etiqueta: /^Teléfono:$/ }, 'Teléfono'), t.telefono);
   poner(exigir(campos, { tipo: 'texto', etiqueta: /^Correo Electrónico:$/ }, 'Correo'), t.correo.toLowerCase());
   poner(buscar(campos, { tipo: 'texto', etiqueta: /Actividad Económica:$/ }), d.actividad);
-  // En el cotizador el tomador es el asegurado: «Datos del Propuesto Asegurado» queda vacío («solo si es diferente»).
-  marcar(buscar(campos, { tipo: 'casilla', etiqueta: /Asegurado Titular: Si$/ }));
+  // «¿El tomador será el asegurado titular?»: Sí, salvo asegurado distinto (iTop R-101155); entonces se llenan nombre y
+  // documento de «Datos del Propuesto Asegurado» (solo si es diferente del tomador), que vienen después de esa pregunta.
+  const titularSi = buscar(campos, { tipo: 'casilla', etiqueta: /Asegurado Titular: Si$/ });
+  const a = d.asegurado;
+  if (!a) marcar(titularSi);
+  else {
+    const desdeTitular = titularSi?.n ?? 0;
+    marcar(buscar(campos, { tipo: 'casilla', etiqueta: /^No$/, antes: /Asegurado Titular: Si No$/, desde: desdeTitular }));
+    const nombre = buscar(campos, { tipo: 'texto', etiqueta: /^Apellido\(s\) y Nombre\(s\) \/ Razón Social:$/, desde: desdeTitular });
+    poner(nombre, a.nombre);
+    const tipoA = a.tipoDoc.trim().toUpperCase().charAt(0);
+    if (nombre) {
+      poner(buscar(campos, { tipo: 'texto', etiqueta: /^C\.I\. \/ Pasaporte:$/, desde: nombre.n }), a.documento ? `${tipoA}-${a.documento.replace(/\D/g, '')}` : '');
+      if (tipoA === 'V' || tipoA === 'E') poner(buscar(campos, { tipo: 'texto', etiqueta: /^Nacionalidad:$/, desde: nombre.n }), tipoA === 'V' ? 'Venezolana' : 'Extranjera');
+    }
+  }
   if (tipo === 'J' || tipo === 'G') {
     const publica = buscar(campos, { tipo: 'casilla', fila: /^Naturaleza de la Empresa:$/, rotulo: /^Pública/ });
     marcar(tipo === 'G' ? publica : buscar(campos, { tipo: 'casilla', rotulo: /^Privada/, desde: publica?.n ?? 0 }));

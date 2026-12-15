@@ -229,3 +229,52 @@ describe('cotización RCP / RCE guardada', () => {
     expect(d.alternativas.every((a) => a.prima > 0)).toBe(true);
   });
 });
+
+describe('asegurado distinto del tomador (iTop R-101155)', () => {
+  const otroAsegurado = { activo: true, nombre: 'Jorge Luis', apellido: 'Mariña González', tipoDoc: 'V', documento: '12345678' };
+  const conOtro = { ...estado, comun: { ...comun, otroAsegurado } } as unknown as EstadoCotizador;
+
+  it('sin la casilla la cotización no trae asegurado ni lo mandan las emisiones', () => {
+    const d = datosCotizacionRcg(estado, cot, opciones);
+    expect(d).not.toHaveProperty('asegurado');
+    for (const a of d.alternativas) expect(d.emisiones![a.opcion]).not.toHaveProperty('asegurado');
+  });
+
+  it('con la casilla se guarda el asegurado y cada emisión lo manda aparte del tomador', () => {
+    const d = datosCotizacionRcg(conOtro, cot, opciones);
+    expect(d.asegurado).toEqual({ nombre: 'Jorge Luis Mariña González', tipoDoc: 'V', documento: '12345678', rif: 'V-12345678' });
+    expect(d.tomador.rif).toBe('J-123456789');
+    for (const a of d.alternativas) {
+      const e = d.emisiones![a.opcion] as { tomador: { rif: string }; asegurado: { tipo_cedula: string; rif: string; nombre: string; apellido: string } };
+      expect(e.tomador.rif).toBe('123456789');
+      expect(e.asegurado).toMatchObject({ tipo_cedula: 'V', rif: '12345678', nombre: 'JORGE LUIS', apellido: 'MARIÑA GONZÁLEZ' });
+    }
+  });
+
+  it('con la casilla marcada y sin documento la opción no se paga en línea', () => {
+    const incompleto = { ...estado, comun: { ...comun, otroAsegurado: { ...otroAsegurado, documento: '' } } } as unknown as EstadoCotizador;
+    const d = datosCotizacionRcg(incompleto, cot, opciones);
+    expect(d.emisiones).toBeUndefined();
+    expect(d.sinPagoEnLinea[0]).toContain('cédula o el RIF del asegurado');
+  });
+
+  it('el asegurado entra en la huella: marcarlo crea otra cotización', () => {
+    expect(huellaCotizacion(conOtro, {})).not.toBe(huellaCotizacion(estado, {}));
+  });
+
+  it('una cotización guardada antes del cambio se reabre con la casilla desmarcada', () => {
+    const viejo = estadoParaReabrir({ estado: { producto: 'rcg', comun, contrato, rcg, rc: {} } });
+    expect(viejo?.comun.otroAsegurado).toEqual({ activo: false, nombre: '', apellido: '', tipoDoc: 'V', documento: '' });
+    expect(estadoParaReabrir({ estado: { producto: 'rcg', comun: { ...comun, otroAsegurado }, contrato, rcg, rc: {} } })?.comun.otroAsegurado).toEqual(otroAsegurado);
+  });
+});
+
+describe('anexo de emisión con asegurado distinto (iTop R-101155)', () => {
+  it('el anexo lleva el asegurado; sin él, el tomador', async () => {
+    const { anexosDeCotizacion } = await import('./anexoEmision');
+    const otroAsegurado = { activo: true, nombre: 'Comercial Ejemplo, C.A.', apellido: '', tipoDoc: 'J', documento: '987654321' };
+    const con = datosCotizacionRcg({ ...estado, comun: { ...comun, otroAsegurado } } as unknown as EstadoCotizador, cot, opciones);
+    expect(anexosDeCotizacion(con, 'I')[0].asegurado).toBe('Comercial Ejemplo, C.A.');
+    expect(anexosDeCotizacion(datosCotizacionRcg(estado, cot, opciones), 'I')[0].asegurado).toBe('Empresa C.A.');
+  });
+});
