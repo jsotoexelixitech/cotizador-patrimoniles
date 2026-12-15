@@ -82,7 +82,7 @@ async function anexosParaCheckout(codigo: string, d: DatosCotizacion, opcion: Op
     const { cargarLogoRcg, generarPdfAnexosPoliza } = await import('../pdf/cotizacionRcgPdf');
     const { cargarAssetsAnexo } = await import('../pdf/anexoEmision');
     const [condicionados, logo, assets] = await Promise.all([cargarCondicionados(docs), cargarLogoRcg(), cargarAssetsAnexo()]);
-    const pdf = await generarPdfAnexosPoliza({ cotizacion: codigo, asegurado: d.tomador.nombre, rif: d.tomador.rif, fecha: new Date() }, condicionados, logo,
+    const pdf = await generarPdfAnexosPoliza({ cotizacion: codigo, asegurado: d.tomador.nombre, rif: d.tomador.rif, fecha: new Date(), aseguradoDistinto: d.asegurado }, condicionados, logo,
       { datos: datosAnexo, assets });
     return pdf.length > 0 && pdf.length <= MAX_ADJUNTO_BYTES ? { nombre: `Condicionado_y_anexos_${codigo}.pdf`, base64: aBase64(pdf) } : null;
   } catch {
@@ -434,7 +434,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
                 prima={varias ? (p.prima ? m(p.prima) : undefined) : elegida ? m(elegida.prima) : undefined} docs={docs}
                 anexo={anexosDeCotizacion(d, cot.opcion ?? d.opcionElegida, { polizas, parametrosRc: prmRc }).filter((a, k) => (p.cramo != null ? CRAMO_ANEXO[a.ramo] === p.cramo : k === n))}
                 producto={varias ? nombrePoliza(p, d.nombreProducto) : d.nombreProducto}
-                tomador={{ correo: d.tomador.correo, nombre: d.tomador.nombre, rif: d.tomador.rif }}
+                tomador={{ correo: d.tomador.correo, nombre: d.tomador.nombre, rif: d.tomador.rif }} asegurado={d.asegurado}
                 urlRecibo={p.cobro?.ok ? p.cobro.ingresoCaja : null}
                 solicitud={solicitudes.find((x) => x.cnpoliza === p.cnpoliza) ?? null} />
             ))}
@@ -628,8 +628,10 @@ function Cotizacion({ codigo }: { codigo: string }) {
           </Tabs.Content>
           <Tabs.Content value="datos" className="mt-5 outline-none">
             <div className="grid grid-cols-2 gap-x-5 gap-y-5">
-              <Dato label="Tomador / asegurado">{d.tomador.nombre}</Dato>
+              <Dato label={d.asegurado ? 'Tomador' : 'Tomador / asegurado'}>{d.tomador.nombre}</Dato>
               <Dato label="RIF / cédula">{d.tomador.rif}</Dato>
+              {d.asegurado && <Dato label="Asegurado">{d.asegurado.nombre}</Dato>}
+              {d.asegurado && <Dato label="RIF / cédula del asegurado">{d.asegurado.rif}</Dato>}
               <Dato label="Correo">{d.tomador.correo}</Dato>
               <Dato label="Actividad">{[d.riesgo.indole, d.riesgo.actividad].filter(Boolean).join(' · ')}</Dato>
               <Dato label="Ubicación del riesgo">{d.tomador.ubicacion}</Dato>

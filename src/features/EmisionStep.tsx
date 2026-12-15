@@ -45,6 +45,7 @@ import { adjuntosQueCaben, correoValido, errorTamanoPdf, tamanoLegible, type Adj
 import { EMISOR_CLIENTE, MODO_CLIENTE } from '../config/modoCliente';
 import { esCodigoOficial, registrarEmisionPendiente } from '../api/cotizaciones';
 import { datosCotizacionRc, datosCotizacionRcg, huellaCotizacion } from '../cotizaciones/snapshot';
+import { aseguradoDe, nombreAsegurado, rifAsegurado } from '../cotizaciones/asegurado';
 import { MENSAJE_EN_REVISION } from '../cotizaciones/revision';
 import { useCotizacionGuardadaStore } from '../store/cotizacionGuardadaStore';
 import { productorActual } from '../store/sesionStore';
@@ -179,6 +180,9 @@ export function EmisionStep() {
   const s = useCotizacionStore();
   const resetWizard = useWizardStore((w) => w.reset);
   const { comun: c, contrato: k } = s;
+  // Asegurado distinto del tomador (iTop R-101155): va en los PDF y en el detalle.
+  const otroAseg = aseguradoDe(c);
+  const aseguradoPdf = otroAseg ? { nombre: nombreAsegurado(otroAseg), rif: rifAsegurado(otroAseg) } : undefined;
   const rcg = s.producto === 'rcg';
   const planes = s.producto === 'planes';
   const combo = s.producto === 'combo';
@@ -262,7 +266,7 @@ export function EmisionStep() {
       const { cargarAssetsRcg, generarPdfRcg } = await import('../pdf/cotizacionRcgPdf');
       const assets = await cargarAssetsRcg();
       const bytes = await generarPdfRcg({
-        numero, fecha: new Date(), asegurado: c.asegurado, rif: rifCompleto(c), moneda: s.rcg.moneda,
+        numero, fecha: new Date(), asegurado: c.asegurado, rif: rifCompleto(c), aseguradoDistinto: aseguradoPdf, moneda: s.rcg.moneda,
         indole: s.rcg.indole, actividadEspecifica: s.rcg.actividadEspecifica, correo: c.correo, intermediario: c.intermediario,
         ubicacion: c.ubicacion, esContrato: k.esContrato, numeroContrato: k.numero, objetoObra: k.objeto, coasegurado: k.coasegurado,
         sucursal: MODO_CLIENTE ? EMISOR_CLIENTE.sucursal : c.sucursal, elaboradoPor: MODO_CLIENTE ? EMISOR_CLIENTE.emisor : c.emisor, alternativas: cotRcg.alternativas, coberturas: cotRcg.coberturas,
@@ -286,7 +290,7 @@ export function EmisionStep() {
       const { cargarAssetsRcg, generarPdfRcg } = await import('../pdf/cotizacionRcgPdf');
       const assets = await cargarAssetsRcg();
       const bytes = await generarPdfRcg({
-        numero, fecha: new Date(), asegurado: c.asegurado, rif: rifCompleto(c), moneda: 'USD',
+        numero, fecha: new Date(), asegurado: c.asegurado, rif: rifCompleto(c), aseguradoDistinto: aseguradoPdf, moneda: 'USD',
         indole: s.rcg.indole, actividadEspecifica: s.rcg.actividadEspecifica, correo: c.correo, intermediario: c.intermediario,
         ubicacion: c.ubicacion, esContrato: k.esContrato, numeroContrato: k.numero, objetoObra: k.objeto, coasegurado: k.coasegurado,
         sucursal: MODO_CLIENTE ? EMISOR_CLIENTE.sucursal : c.sucursal, elaboradoPor: MODO_CLIENTE ? EMISOR_CLIENTE.emisor : c.emisor,
@@ -315,7 +319,7 @@ export function EmisionStep() {
       const { cargarAssetsRcg, generarPdfRcg } = await import('../pdf/cotizacionRcgPdf');
       const assets = await cargarAssetsRcg();
       const bytes = await generarPdfRcg({
-        numero, fecha: new Date(), asegurado: c.asegurado, rif: rifCompleto(c), moneda,
+        numero, fecha: new Date(), asegurado: c.asegurado, rif: rifCompleto(c), aseguradoDistinto: aseguradoPdf, moneda,
         indole: '', actividadEspecifica: s.rcg.actividadEspecifica, correo: c.correo, intermediario: c.intermediario,
         ubicacion: c.ubicacion, esContrato: k.esContrato, numeroContrato: k.numero, objetoObra: k.objeto, coasegurado: k.coasegurado,
         sucursal: MODO_CLIENTE ? EMISOR_CLIENTE.sucursal : c.sucursal, elaboradoPor: MODO_CLIENTE ? EMISOR_CLIENTE.emisor : c.emisor,
@@ -343,7 +347,7 @@ export function EmisionStep() {
     const { cargarAssetsRc, generarPdfRc } = await import('../pdf/cotizacionRcPdf');
     const assets = await cargarAssetsRc();
     const bytes = await generarPdfRc({
-      numero, fecha: new Date(), solicitud: solicitudRc(s), cotizacion: cotRc, parametros: prmRc,
+      numero, fecha: new Date(), solicitud: solicitudRc(s), cotizacion: cotRc, parametros: prmRc, aseguradoDistinto: aseguradoPdf,
       sucursal: MODO_CLIENTE ? EMISOR_CLIENTE.sucursal : c.sucursal, elaboradoPor: MODO_CLIENTE ? EMISOR_CLIENTE.emisor : c.emisor,
     }, assets);
     return {
@@ -480,6 +484,8 @@ export function EmisionStep() {
             <div className="grid sm:grid-cols-2 gap-x-6 gap-y-5">
               <Dato label="Nombre o razón social">{c.asegurado}</Dato>
               <Dato label="RIF">{rifCompleto(c)}</Dato>
+              {aseguradoPdf && <Dato label="Asegurado">{aseguradoPdf.nombre}</Dato>}
+              {aseguradoPdf && <Dato label="Cédula o RIF del asegurado">{aseguradoPdf.rif}</Dato>}
               <Dato label="Correo">{c.correo}</Dato>
               <Dato label="Ubicación del riesgo">{c.ubicacion}</Dato>
               {!MODO_CLIENTE && <Dato label="Intermediario">{c.intermediario}</Dato>}
@@ -566,7 +572,7 @@ function EmitirPlan({ docs }: { docs: DocumentoRcg[] }) {
         cramo: plan.cramo, cplan: plan.cplan, cot: cobCot.cot, tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
         apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
         bien: rcg.actividadEspecifica, apartamento: Number(c.apartamento) || undefined, cproductor,
-        datosBien: datosBienContrato(k),
+        datosBien: datosBienContrato(k), asegurado: aseguradoDe(c),
       }), 'coberturas');
       if (r) toast.success('Póliza emitida en QA', `${r.cnpoliza} · recibo ${r.cnrecibo || '—'}`);
       return;
@@ -581,7 +587,7 @@ function EmitirPlan({ docs }: { docs: DocumentoRcg[] }) {
         plan.cramo === RAMO_RCG ? [clase?.etiqueta, rcg.indole].filter(Boolean).join(' · ') : '',
         [rcg.actividadEspecifica, k.esContrato ? `Contrato ${k.numero}: ${k.objeto} (coasegurado ${k.coasegurado})` : ''].filter(Boolean).join(' · '),
       ],
-      pep, cproductor,
+      pep, cproductor, asegurado: aseguradoDe(c),
     }));
     if (r) toast.success('Póliza emitida en QA', `${r.cnpoliza} · recibo ${r.cnrecibo || '—'}`);
   };
@@ -709,11 +715,13 @@ async function descargarPdfPoliza(url: string): Promise<Uint8Array | null> {
  * `tomador`: datos del tomador cuando no vienen del asistente (cotización guardada en Nexus). `urlRecibo`: ingreso de
  * caja del recibo ya cobrado; se adjunta como Recibo_<n>.pdf. El envío automático de la póliza pagada lo hace Nexus.
  */
-export function EnviarPolizaCorreo({ emision, prima, docs, producto, tomador, urlRecibo, solicitud, anexo = [], i = 0, etiqueta }: {
+export function EnviarPolizaCorreo({ emision, prima, docs, producto, tomador, asegurado, urlRecibo, solicitud, anexo = [], i = 0, etiqueta }: {
   /** Orden de entrada y título de la acción (varias pólizas: una acción por póliza). */
   i?: number; etiqueta?: string;
   emision: ResultadoEmision; prima?: string; docs: DocumentoRcg[]; producto: string;
   tomador?: { correo: string; nombre: string; rif: string }; urlRecibo?: string | null;
+  /** Asegurado distinto del tomador (iTop R-101155) de la cotización guardada; sin `tomador` sale del asistente. */
+  asegurado?: { nombre: string; rif: string };
   /** Solicitud de seguro de esta póliza: va adjunta en PDF, llena y lista para firmar. */
   solicitud?: DatosSolicitud | null;
   /** Anexo de Emisión de esta póliza (RCG / RCP / RCE): va primero en el PDF de condicionado y anexos. */
@@ -721,6 +729,8 @@ export function EnviarPolizaCorreo({ emision, prima, docs, producto, tomador, ur
 }) {
   const comun = useCotizacionStore((x) => x.comun);
   const t = tomador ?? { correo: comun.correo, nombre: comun.asegurado, rif: rifCompleto(comun) };
+  const delAsistente = tomador ? undefined : aseguradoDe(comun);
+  const otroAseg = asegurado ?? (delAsistente ? { nombre: nombreAsegurado(delAsistente), rif: rifAsegurado(delAsistente) } : undefined);
   const [abierta, setAbierta] = useState(false);
   const [correo, setCorreo] = useState(t.correo.trim());
   const [estado, setEstado] = useState<EstadoEnvio>('editando');
@@ -749,9 +759,9 @@ export function EnviarPolizaCorreo({ emision, prima, docs, producto, tomador, ur
         const { cargarLogoRcg, generarPdfAnexosPoliza, nombreArchivoAnexos } = await import('../pdf/cotizacionRcgPdf');
         const { cargarAssetsAnexo } = await import('../pdf/anexoEmision');
         const [condicionados, logo, assets] = await Promise.all([cargarCondicionados(docs), cargarLogoRcg(), anexo.length ? cargarAssetsAnexo() : null]);
-        const pdf = await generarPdfAnexosPoliza({ cnpoliza: emision.cnpoliza, asegurado: t.nombre, rif: t.rif, fecha: new Date() }, condicionados, logo,
+        const pdf = await generarPdfAnexosPoliza({ cnpoliza: emision.cnpoliza, asegurado: t.nombre, rif: t.rif, fecha: new Date(), aseguradoDistinto: otroAseg }, condicionados, logo,
           assets ? { datos: anexo, assets } : undefined);
-        anexos = { pdf, nombreArchivo: nombreArchivoAnexos(emision.cnpoliza, t.nombre) };
+        anexos = { pdf, nombreArchivo: nombreArchivoAnexos(emision.cnpoliza, otroAseg?.nombre || t.nombre) };
       }
       let pdfSolicitud: AdjuntoPdf | null = null;
       if (solicitud) {
@@ -879,7 +889,7 @@ function EmitirCombo({ numero, docs }: { numero: string; docs: DocumentoRcg[] })
       cramo: r.cramo, cplan, cot: r.cot, catalogo: r.catalogo, tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
       apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
       bien: rcg.actividadEspecifica || c.asegurado, apartamento: pideUnidad(r.cramo) ? Number(c.apartamento) || undefined : undefined,
-      cproductor: productorActual(), datosBien: datosBienContrato(s.contrato),
+      cproductor: productorActual(), datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c),
     };
     const em = await emitir(informada ? armarEmisionComboInformada({ ...datos, ncotizacion: numero.replace(/^RCG/, 'COMBO'), ...(oficial ? { cotizador: oficial.cotizador } : {}) }) : armarEmisionCombo(datos), 'coberturas');
     if (em) toast.success('Póliza emitida en QA', `${em.cnpoliza} · recibo ${em.cnrecibo || '—'}`);
@@ -1147,7 +1157,7 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
     ...(catalogo?.error ? [`No se pudieron verificar las coberturas del ramo en Sis2000: ${catalogo.error}`] : []),
     ...(!catalogo?.coberturas && !catalogo?.error ? ['Verificando las coberturas del ramo en Sis2000…'] : []),
     ...faltantesRepresentante(c.tipoDoc, { nombre: c.representanteNombre, cedula: c.representanteCedula }),
-    ...faltantesEmisionRc({ emision, valida, documento: c.documento, cplan, apartamento: c.apartamento, direccion: c.ubicacion }),
+    ...faltantesEmisionRc({ emision, valida, documento: c.documento, cplan, apartamento: c.apartamento, direccion: c.ubicacion, asegurado: aseguradoDe(c) }),
   ];
   const m = (n: number) => `${moneda} ${importe(n)}`;
   const nombreSis = (ccober: string) => catalogo?.coberturas?.find((x) => x.ccober === ccober)?.nombre;
@@ -1166,7 +1176,7 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
         cplan, emision, ncotizacion, tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
         apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
         bien: bien || c.asegurado, apartamento: pideUnidad(emision.cramo) ? Number(c.apartamento) || undefined : undefined,
-        cproductor: productorActual(), datosBien: datosBienContrato(contrato),
+        cproductor: productorActual(), datosBien: datosBienContrato(contrato), asegurado: aseguradoDe(c),
       }));
       setResultado(r);
       onEmitida?.();

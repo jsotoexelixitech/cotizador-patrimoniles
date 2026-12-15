@@ -15,8 +15,11 @@ const LOGO_RCG_PROPORCION = 148 / 254;
 export interface DatosPdfRcg {
   numero: string;
   fecha: Date;
+  /** Nombre del tomador (es también el asegurado salvo `aseguradoDistinto`). */
   asegurado: string;
   rif: string;
+  /** Asegurado distinto del tomador (iTop R-101155). */
+  aseguradoDistinto?: { nombre: string; rif: string };
   moneda: string;
   indole: string;
   actividadEspecifica: string;
@@ -233,8 +236,11 @@ export async function generarPdfRcg(d: DatosPdfRcg, a: AssetsPdfRcg): Promise<Ui
     const alto = 12;
     const mitad = CW / 2 - 12;
     const filas: (Seg[] | [Seg[], Seg[]] | 'sep')[] = [
-      [[{ t: 'Tomador / Asegurado:', b: true }, { t: d.asegurado }], [{ t: 'Moneda de Cuenta:', b: true }, { t: d.moneda }]],
+      [[{ t: d.aseguradoDistinto ? 'Tomador:' : 'Tomador / Asegurado:', b: true }, { t: d.asegurado }], [{ t: 'Moneda de Cuenta:', b: true }, { t: d.moneda }]],
       [{ t: 'Cédula o RIF:', b: true }, { t: d.rif || 'N/A' }],
+      ...(d.aseguradoDistinto
+        ? [[[{ t: 'Asegurado:', b: true }, { t: d.aseguradoDistinto.nombre }], [{ t: 'Cédula o RIF:', b: true }, { t: d.aseguradoDistinto.rif || 'N/A' }]]] as [Seg[], Seg[]][]
+        : []),
       ...(generico
         ? [[{ t: plan.combo ? 'Modalidad:' : 'Plan:', b: true }, { t: plan.combo ? plan.nombre : `${plan.nombre} (${plan.cplan})` }], [{ t: 'Bien o actividad asegurada:', b: true }, { t: d.actividadEspecifica }]] as Seg[][]
         : [[{ t: 'Índole:', b: true }, { t: d.indole }], [{ t: 'Índole específica:', b: true }, { t: d.actividadEspecifica }],
@@ -507,9 +513,12 @@ export async function generarPdfRcg(d: DatosPdfRcg, a: AssetsPdfRcg): Promise<Ui
   return doc.save();
 }
 
-/** Página "Constancia de recepción": el tomador/asegurado firma que recibió condiciones generales, particulares y anexos. */
+/**
+ * Página "Constancia de recepción": el tomador firma que recibió condiciones generales, particulares y anexos. Con
+ * asegurado distinto (iTop R-101155) la firma sigue siendo del tomador y el texto ya no dice «tomador/asegurado».
+ */
 function constanciaRecepcion(
-  doc: PDFDocument, d: Pick<DatosPdfRcg, 'asegurado' | 'rif' | 'fecha'>, titulos: string[], regular: PDFFont, bold: PDFFont, logo: PDFImage | null,
+  doc: PDFDocument, d: Pick<DatosPdfRcg, 'asegurado' | 'rif' | 'fecha' | 'aseguradoDistinto'>, titulos: string[], regular: PDFFont, bold: PDFFont, logo: PDFImage | null,
   ref: { encabezado: string; pie: string },
 ) {
   const p = doc.addPage([W, H]);
@@ -533,7 +542,8 @@ function constanciaRecepcion(
   y -= 6;
   linea(`${ref.encabezado} · Responsabilidad Civil General · ${fechaCorta(d.fecha)}`, 9, regular, C.gris);
   y -= 10;
-  linea(`Yo, ${d.asegurado}, titular de la C.I./RIF ${d.rif}, en mi condición de tomador/asegurado, declaro que he recibido de `
+  const quien = d.aseguradoDistinto ? 'tomador' : 'tomador/asegurado';
+  linea(`Yo, ${d.asegurado}, titular de la C.I./RIF ${d.rif}, en mi condición de ${quien}${d.aseguradoDistinto ? ` (asegurado: ${d.aseguradoDistinto.nombre}${d.aseguradoDistinto.rif ? `, ${d.aseguradoDistinto.rif}` : ''})` : ''}, declaro que he recibido de `
     + 'La Mundial de Seguros, C.A. y he leído, en formato digital, las Condiciones Generales y Particulares de la póliza de '
     + 'Responsabilidad Civil General y los anexos de las coberturas contratadas que se listan a continuación, los cuales forman '
     + 'parte integrante del contrato de seguro:', 9.5, regular);
@@ -548,10 +558,10 @@ function constanciaRecepcion(
     if (valor) p.drawText(limpiar(valor), { x: x + 2, y: y + 4, size: 9, font: regular, color: C.tinta });
     p.drawText(rotulo, { x, y: y - 11, size: 8, font: bold, color: C.gris });
   };
-  campo('Nombre o razón social del tomador/asegurado', L, 300, d.asegurado);
+  campo(`Nombre o razón social del ${quien}`, L, 300, d.asegurado);
   campo('C.I. / RIF', L + 320, CW - 320, d.rif);
   y -= 50;
-  campo('Firma del tomador/asegurado', L, 300);
+  campo(`Firma del ${quien}`, L, 300);
   campo('Fecha', L + 320, CW - 320);
   y -= 50;
   campo('Por La Mundial de Seguros, C.A. (firma y sello)', L, 300);
@@ -566,7 +576,8 @@ function constanciaRecepcion(
  * `anexos`: el Anexo de Emisión de cada póliza va primero (RCP/RCE no tienen condicionados cargados: solo el anexo).
  */
 export async function generarPdfAnexosPoliza(
-  d: { cnpoliza?: string; cotizacion?: string; asegurado: string; rif: string; fecha: Date }, condicionados: CondicionadoPdf[], logoJpg: Uint8Array,
+  d: { cnpoliza?: string; cotizacion?: string; asegurado: string; rif: string; fecha: Date; aseguradoDistinto?: { nombre: string; rif: string } },
+  condicionados: CondicionadoPdf[], logoJpg: Uint8Array,
   anexos?: { datos: DatosAnexoEmision[]; assets: AssetsAnexo },
 ): Promise<Uint8Array> {
   const ref = d.cnpoliza ? `Póliza ${d.cnpoliza}` : `Póliza que se emita con la cotización N.º ${d.cotizacion ?? ''}`.trim();
@@ -587,7 +598,8 @@ export async function generarPdfAnexosPoliza(
     });
   }
   if (d.cnpoliza) {
-    const sello = textoSelloPoliza(d.cnpoliza, d.asegurado);
+    // El sello lleva el asegurado de la póliza (el tomador si no hay otro).
+    const sello = textoSelloPoliza(d.cnpoliza, d.aseguradoDistinto?.nombre || d.asegurado);
     for (const pg of doc.getPages()) {
       const { width } = pg.getSize();
       const util = width - 40;

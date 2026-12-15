@@ -7,6 +7,7 @@ import { prefiereMenosMovimiento } from '../carga/useReducedMotion';
 import { MODULE_META, MODULE_STEPS } from '../../config/module.config';
 import { MODO_CLIENTE } from '../../config/modoCliente';
 import { rifCompleto, useCotizacionStore } from '../../store/cotizacionStore';
+import { aseguradoDe, nombreAsegurado } from '../../cotizaciones/asegurado';
 import { useCotizacionGuardadaStore } from '../../store/cotizacionGuardadaStore';
 import { useParametrosStore } from '../../store/parametrosStore';
 import { useWizardStore } from '../../store/wizardStore';
@@ -96,6 +97,7 @@ function Recorrido({ resumen, alIr }: { resumen: Resumen; alIr?: () => void }) {
 function Recibo({ r }: { r: Resumen }) {
   const producto = useCotizacionStore((s) => s.producto);
   const asegurado = useCotizacionStore((s) => s.comun.asegurado);
+  const otro = useCotizacionStore((s) => { const a = aseguradoDe(s.comun); return a ? nombreAsegurado(a) : ''; });
   const codigo = useCotizacionGuardadaStore((g) => g.codigo);
   const step = useWizardStore((w) => w.step);
   const visibles = r.coberturas.slice(0, 6);
@@ -111,6 +113,7 @@ function Recibo({ r }: { r: Resumen }) {
         <dl>
           <div className="rc__fila"><dt>Producto</dt><dd>{producto ? NOMBRE_PRODUCTO[producto] : 'Sin elegir'}</dd></div>
           {asegurado.trim() && <div className="rc__fila"><dt>Tomador</dt><dd>{asegurado.trim()}</dd></div>}
+          {otro && <div className="rc__fila"><dt>Asegurado</dt><dd>{otro}</dd></div>}
           {r.filas.map((f) => <div key={f.t} className="rc__fila"><dt>{f.t}</dt><dd>{f.v}</dd></div>)}
           {step === 5 && codigo && <div className="rc__fila"><dt>Código</dt><dd className="tabular-nums">{codigo}</dd></div>}
         </dl>

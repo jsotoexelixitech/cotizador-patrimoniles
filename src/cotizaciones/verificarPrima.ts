@@ -15,6 +15,7 @@ import { cotizarRcg, PARAMETROS_RCG, tasaPromedio } from '../tarifas/rcg';
 import { cotizarRc, opcionalesDe, PARAMETROS_RC, tasaMedia } from '../tarifas/rcp-rce';
 import { alternativasRc, estadoParaReabrir, type AlternativaGuardada, type EstadoCotizador } from './snapshot';
 import { claseRc, EMISOR_CLIENTE, solicitudRc, solicitudRcg } from './solicitud';
+import { aseguradoDe, type AseguradoDistinto } from './asegurado';
 
 export interface ConfigVerificacion {
   /**
@@ -70,8 +71,10 @@ const mapeoDe = (cramo: number): MapeoCobertura[] =>
   cramo === RAMOS_RC.rcg ? [BASICA_RCG, ...MAPEO_RCG] : cramo === RAMOS_RC.rcp ? [BASICA_RCP, ...MAPEO_RCP] : [BASICA_RCE, ...MAPEO_RCE];
 
 /** Body de emisión (modo cotizador) de una póliza: ramo, productor, coberturas del mapeo, sumas y primas coherentes. */
-function errorBody(b: unknown, cramo: number, moneda: string, limite: number, cfg: ConfigVerificacion): string | null {
+function errorBody(b: unknown, cramo: number, moneda: string, limite: number, cfg: ConfigVerificacion, asegurado?: AseguradoDistinto): string | null {
   if (!esObj(b)) return 'body de emisión inválido.';
+  const error = errorAsegurado(b.asegurado, asegurado);
+  if (error) return error;
   if (b.modo !== 'cotizador') return 'el body de emisión debe ser modo cotizador.';
   if (b.cramo !== cramo) return `el ramo de emisión no corresponde (se esperaba ${cramo}).`;
   if (cfg.cproductor && b.productor !== cfg.cproductor) return 'el productor de emisión no corresponde.';
@@ -87,6 +90,20 @@ function errorBody(b: unknown, cramo: number, moneda: string, limite: number, cf
     suma += c.prima;
   }
   if (!esNumero(b.prima_total) || difiere(b.prima_total, redondear(suma))) return 'la prima total no es la suma de sus coberturas.';
+  return null;
+}
+
+/**
+ * Asegurado distinto (iTop R-101155): el body lo trae solo si el estado tiene la casilla marcada, y con el mismo tipo,
+ * documento y nombre. Así no se guarda una cotización que emita a nombre de otro asegurado.
+ */
+function errorAsegurado(v: unknown, esperado: AseguradoDistinto | undefined): string | null {
+  if (v === undefined) return esperado ? 'la emisión no trae el asegurado indicado en la cotización.' : null;
+  if (!esperado) return 'la emisión trae un asegurado que no está en la cotización.';
+  if (!esObj(v)) return 'el asegurado de la emisión no es válido.';
+  const rif = String(v.rif ?? '').replace(/\D/g, '');
+  if (!esperado.documento || esperado.documento.length > 9 || rif !== esperado.documento || v.tipo_cedula !== esperado.tipoDoc
+    || String(v.nombre ?? '').trim() !== esperado.nombre.toUpperCase()) return 'el asegurado de la emisión no coincide con la cotización.';
   return null;
 }
 
@@ -147,7 +164,7 @@ function verificar(datos: unknown, cfg: ConfigVerificacion): string | null {
     if (bodies.length !== esp.ramos.length) return `Opción ${opcion}: la emisión no trae una póliza por ramo cotizado.`;
     let total = 0;
     for (const [j, b] of bodies.entries()) {
-      const error = errorBody(b, esp.ramos[j], esp.moneda, x.limite, cfg);
+      const error = errorBody(b, esp.ramos[j], esp.moneda, x.limite, cfg, aseguradoDe(estado.comun));
       if (error) return `Opción ${opcion}: ${error}`;
       total += (b as { prima_total: number }).prima_total;
     }

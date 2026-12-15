@@ -62,3 +62,17 @@ describe('datos del bien (descripción de la póliza)', () => {
     expect(armarEmisionCoberturas({ ...base, datosBien: [{ etiqueta: 'N.º de contrato', valor: '12' }] }).datos_bien).toEqual([{ etiqueta: 'N.º de contrato', valor: '12' }]);
   });
 });
+
+describe('asegurado distinto del tomador (iTop R-101155)', () => {
+  const base = { cramo: 28, cplan: 'P1', cot: { suma_asegurada: 1, prima_total: 1, coberturas: [], errores: {}, generales: [] }, tipoDoc: 'J', documento: '123456789', nombre: 'Empresa, C.A.', apellido: '', correo: 'a@b.com', telefono: '0412-1234567', direccion: 'Caracas', bien: 'B', cproductor: 80080 } as Parameters<typeof armarEmisionCoberturas>[0];
+
+  it('sin asegurado el body no lo trae (nest-api usa el tomador)', () => {
+    expect(armarEmisionCoberturas(base)).not.toHaveProperty('asegurado');
+  });
+
+  it('con asegurado lo manda aparte con el contacto del tomador', () => {
+    const p = armarEmisionCoberturas({ ...base, asegurado: { tipoDoc: 'v', documento: '12.345.678', nombre: ' José ', apellido: 'Mariña' } });
+    expect(p.tomador).toMatchObject({ tipo_cedula: 'J', rif: '123456789', nombre: 'EMPRESA, C.A.' });
+    expect(p.asegurado).toEqual({ tipo_cedula: 'V', rif: '12345678', nombre: 'JOSÉ', apellido: 'MARIÑA', direccion: 'Caracas', telefono: '04121234567', correo: 'a@b.com' });
+  });
+});

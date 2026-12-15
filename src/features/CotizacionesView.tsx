@@ -77,8 +77,9 @@ function Detalle({ fila, onAbrir, onCambio }: { fila: CotizacionGuardada; onAbri
       </div>
       <PanelRevision cot={fila} onResuelta={onCambio} />
       <dl className="grid grid-cols-2 gap-x-5 gap-y-4">
-        <div className="col-span-2">{dato('Tomador / asegurado', fila.tomador.nombre)}</div>
+        <div className="col-span-2">{dato(d?.asegurado ? 'Tomador' : 'Tomador / asegurado', fila.tomador.nombre)}</div>
         {dato('RIF / cédula', fila.tomador.documento)}
+        {d?.asegurado && <div className="col-span-2">{dato('Asegurado', `${d.asegurado.nombre} · ${d.asegurado.rif}`)}</div>}
         <div className="col-span-2">{dato('Correo', fila.tomador.correo)}</div>
         {dato('Creada', fecha(fila.creadaEn))}
         {dato(fila.vencida ? 'Venció el' : 'Vence', fecha(fila.expiraEn))}

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { FileCheck2, FileX2, Scale } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Field, Input, Select, Textarea } from '../components/ui/FormField';
+import { Casilla } from '../components/ui/Casilla';
+import { OTRO_ASEGURADO_VACIO, erroresAsegurado, otroAseguradoDe, type OtroAsegurado } from '../cotizaciones/asegurado';
 import { IdentityInput } from '../components/ui/IdentityInput';
 import { Eleccion, Elecciones, entra } from '../components/ui/Eleccion';
 import { StepActions } from '../components/ui/StepActions';
@@ -48,6 +50,8 @@ function validar(s: CotizacionState): Errores {
     if (!/^\d{10,15}$/.test(c.telefono.replace(/\D/g, ''))) e.telefono = 'Indica un teléfono válido (ej. 0412 1234567).';
     if (!c.ubicacion.trim()) e.ubicacion = 'Indica la dirección del riesgo.';
   }
+  // Asegurado distinto del tomador (iTop R-101155): mismas reglas de documento que el tomador.
+  Object.assign(e, erroresAsegurado(c, c));
   if (k.esContrato) {
     if (!k.numero.trim()) e.numero = 'Indica el número de contrato.';
     if (!k.objeto.trim()) e.objeto = 'Indica el objeto de la obra.';
@@ -60,7 +64,7 @@ export const esPersonaNatural = (tipoDoc: string) => tipoDoc === 'V' || tipoDoc 
 
 /** Qué campos (claves de `validar`) pide cada pantalla del paso: la regla es la misma, solo se reparte. */
 const CAMPOS: Partial<Record<IdPantalla, string[]>> = {
-  identidad: ['asegurado', 'apellido', 'documento'],
+  identidad: ['asegurado', 'apellido', 'documento', 'asegNombre', 'asegApellido', 'asegDocumento'],
   contacto: ['correo', 'telefono', 'ubicacion'],
   elabora: ['sucursal', 'emisor', 'correoEmisor'],
   fianza: ['numero', 'coasegurado', 'objeto'],
@@ -81,6 +85,8 @@ export function TomadorStep({ pantalla }: { pantalla: IdPantalla }) {
   // Solo visual: un campo con valor y sin error (mismas reglas de validar) muestra un check junto a su etiqueta.
   const reglas = validar(s);
   const ok = (campo: string, valor: string) => valor.trim() !== '' && !reglas[campo];
+  const otro = otroAseguradoDe(c);
+  const setOtro = (v: Partial<OtroAsegurado>) => setComun({ otroAsegurado: { ...otro, ...v } });
 
   /**
    * Valida los campos de esta pantalla. La última del paso (fianza) repasa además todo el paso, como antes: si algo
@@ -127,6 +133,40 @@ export function TomadorStep({ pantalla }: { pantalla: IdPantalla }) {
               />
             </Field>
           </div>
+          <div {...entra(1)}>
+            <Casilla checked={otro.activo}
+              // Al desmarcar se borran los datos: el tomador vuelve a ser el asegurado.
+              onChange={(v) => setComun({ otroAsegurado: v ? { ...OTRO_ASEGURADO_VACIO, activo: true } : { ...OTRO_ASEGURADO_VACIO } })}
+              detalle="Márcala si la póliza ampara a otra persona o empresa distinta de quien la contrata.">
+              El asegurado es distinto del tomador
+            </Casilla>
+          </div>
+          <AnimatePresence initial={false}>
+            {otro.activo && (
+              <motion.div {...aparece} className="overflow-hidden">
+                <div className="gf-campos pt-1">
+                  <Field label="Nombre o razón social del asegurado" error={errores.asegNombre} ok={ok('asegNombre', otro.nombre)} full>
+                    <Input value={otro.nombre} maxLength={180} onChange={(e) => setOtro({ nombre: e.target.value })} placeholder="Ej. Juan Pérez o Comercial Ejemplo, C.A." />
+                  </Field>
+                  {esPersonaNatural(otro.tipoDoc) && (
+                    <Field label="Apellido del asegurado" error={errores.asegApellido} ok={ok('asegApellido', otro.apellido)} full>
+                      <Input value={otro.apellido} maxLength={120} onChange={(e) => setOtro({ apellido: e.target.value })} />
+                    </Field>
+                  )}
+                  <Field label="Cédula o RIF del asegurado" error={errores.asegDocumento} ok={ok('asegDocumento', otro.documento)} full
+                    tip="Máximo 9 dígitos, igual que el tomador. Va en la póliza como asegurado.">
+                    <IdentityInput
+                      tipoDoc={otro.tipoDoc}
+                      identificacion={otro.documento}
+                      onTipoDocChange={(v) => setOtro({ tipoDoc: v })}
+                      onIdentificacionChange={(v) => setOtro({ documento: v.replace(/\D/g, '').slice(0, 9) })}
+                      placeholder="Ej. 12345678"
+                    />
+                  </Field>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
           <AnimatePresence initial={false}>
             {esJuridico(c.tipoDoc) && (
               <motion.div {...aparece} className="overflow-hidden">

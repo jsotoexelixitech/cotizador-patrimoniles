@@ -134,6 +134,8 @@ export interface DatosEmisionPlan {
   pep: boolean;
   cproductor: number;
   fecha?: Date;
+  /** Asegurado distinto del tomador (iTop R-101155); sin él el asegurado es el tomador. Contacto = el del tomador. */
+  asegurado?: { tipoDoc: string; documento: string; nombre: string; apellido: string };
 }
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -146,15 +148,17 @@ const tipoCedula = (v: string) => {
 export function armarEmisionPlan(x: DatosEmisionPlan) {
   const hoy = x.fecha ?? new Date();
   const hasta = new Date(hoy.getFullYear() + 1, hoy.getMonth(), hoy.getDate());
-  const persona = {
-    tipo: tipoCedula(x.tipoDoc),
-    rif: Number(x.documento.replace(/\D/g, '')) || null,
-    nombre: x.nombre.trim().toUpperCase(),
-    apellido: x.apellido.trim().toUpperCase(),
+  const personaDe = (p: { tipoDoc: string; documento: string; nombre: string; apellido: string }) => ({
+    tipo: tipoCedula(p.tipoDoc),
+    rif: Number(p.documento.replace(/\D/g, '')) || null,
+    nombre: p.nombre.trim().toUpperCase(),
+    apellido: p.apellido.trim().toUpperCase(),
     telefono: x.telefono.replace(/\D/g, ''),
     correo: x.correo.trim(),
     direccion: x.direccion.trim(),
-  };
+  });
+  const persona = personaDe(x);
+  const aseg = x.asegurado ? personaDe(x.asegurado) : persona;
   return {
     keys: { cnpoliza_rel: null, cplan: x.plan.cplan, cramo: x.plan.cramo },
     tomador: {
@@ -163,9 +167,9 @@ export function armarEmisionPlan(x: DatosEmisionPlan) {
       correo_tomador: persona.correo, estado_tomador: '', ciudad_tomador: '', direccion_tomador: persona.direccion,
     },
     asegurado: {
-      tipo_asegurado: persona.tipo, rif_asegurado: persona.rif, nombre_asegurado: persona.nombre, apellido_asegurado: persona.apellido,
-      sexo_asegurado: 'M', estado_civil_asegurado: 'S', fnac_asegurado: null, telefono_asegurado: persona.telefono,
-      correo_asegurado: persona.correo, estado_asegurado: '', ciudad_asegurado: '', direccion_asegurado: persona.direccion,
+      tipo_asegurado: aseg.tipo, rif_asegurado: aseg.rif, nombre_asegurado: aseg.nombre, apellido_asegurado: aseg.apellido,
+      sexo_asegurado: 'M', estado_civil_asegurado: 'S', fnac_asegurado: null, telefono_asegurado: aseg.telefono,
+      correo_asegurado: aseg.correo, estado_asegurado: '', ciudad_asegurado: '', direccion_asegurado: aseg.direccion,
     },
     bien_asegurado: {
       xdescrip1: x.bien[0].trim().slice(0, 250), xdescrip2: x.bien[1].trim().slice(0, 250),

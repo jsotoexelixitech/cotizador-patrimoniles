@@ -37,7 +37,8 @@ export function anexosDeCotizacion(d: DatosCotizacion, opcion: Opcion | null, x:
   const contrato = e?.contrato;
   const conContrato = !!contrato?.esContrato;
   const comunes = {
-    asegurado: d.tomador.nombre,
+    // Con asegurado distinto del tomador (iTop R-101155) el anexo lleva el asegurado.
+    asegurado: d.asegurado?.nombre || d.tomador.nombre,
     indole: d.riesgo.indole,
     direccion: d.tomador.ubicacion,
     ubicacion: d.tomador.ubicacion,
