@@ -304,6 +304,8 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const polizas = polizasDe(cot.poliza);
   const varias = polizas.length > 1;
   const solicitudes = cot.estado === 'emitida' ? solicitudesEmitidas(d, cot, polizas, representante) : [];
+  // Anexo de Emisión de cada póliza: en la lista de documentos de la pantalla y en el correo.
+  const anexosEmitidos = cot.estado === 'emitida' ? anexosDeCotizacion(d, cot.opcion ?? d.opcionElegida, { polizas, parametrosRc: prmRc }) : [];
   const cobrado = todasCobradas(polizas);
   const correoEnviado = !!cot.correoPoliza?.enviadoEn;
   const aPagar = polizasDeOpcion(d, elegida?.opcion ?? null);
@@ -426,13 +428,13 @@ function Cotizacion({ codigo }: { codigo: string }) {
                 titulo={varias ? `Ver ${nombrePoliza(p, 'póliza')}` : 'Descargar póliza'} detalle="Ver y descargar el PDF" />
             ))}
             <SolicitudesParaFirmar i={2} solicitudes={solicitudes} />
-            <CondicionadosAccion i={3} docs={docs} />
+            <CondicionadosAccion i={3} docs={docs} anexos={anexosEmitidos.filter((a) => a.cnpoliza)} />
             {/* Envío manual: uno por póliza (el correo automático lleva todas juntas). */}
             {polizas.map((p, n) => (
               <EnviarPolizaCorreo key={p.cnpoliza} i={4 + n} etiqueta={varias ? `Enviar ${nombrePoliza(p, 'póliza')}` : undefined}
                 emision={{ cnpoliza: p.cnpoliza, cnrecibo: p.cnrecibo, urlpoliza: p.urlpoliza }}
                 prima={varias ? (p.prima ? m(p.prima) : undefined) : elegida ? m(elegida.prima) : undefined} docs={docs}
-                anexo={anexosDeCotizacion(d, cot.opcion ?? d.opcionElegida, { polizas, parametrosRc: prmRc }).filter((a, k) => (p.cramo != null ? CRAMO_ANEXO[a.ramo] === p.cramo : k === n))}
+                anexo={anexosEmitidos.filter((a, k) => (p.cramo != null ? CRAMO_ANEXO[a.ramo] === p.cramo : k === n))}
                 producto={varias ? nombrePoliza(p, d.nombreProducto) : d.nombreProducto}
                 tomador={{ correo: d.tomador.correo, nombre: d.tomador.nombre, rif: d.tomador.rif }} asegurado={d.asegurado}
                 urlRecibo={p.cobro?.ok ? p.cobro.ingresoCaja : null}

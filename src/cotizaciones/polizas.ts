@@ -17,6 +17,8 @@ export function polizasDe(poliza: PolizaGuardada | null | undefined): PolizaDeCo
   return lista.filter((p) => !!p?.cnpoliza).map((p) => ({
     cnpoliza: p.cnpoliza, cnrecibo: p.cnrecibo ?? '', urlpoliza: p.urlpoliza ?? '',
     ...(p.cramo ? { cramo: p.cramo } : {}), ...(p.prima ? { prima: p.prima } : {}), ...(p.cobro ? { cobro: p.cobro } : {}),
+    // Da la vigencia del Anexo de Emisión: sin ella saldría la fecha en que se abre, no la de la póliza.
+    ...((p.emitidaEn ?? poliza.emitidaEn) ? { emitidaEn: p.emitidaEn ?? poliza.emitidaEn } : {}),
   }));
 }
 
