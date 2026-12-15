@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PDFDocument } from 'pdf-lib';
-import { describe, expect, it } from 'vitest';
+import { PDFDocument, PDFPage } from 'pdf-lib';
+import { describe, expect, it, vi } from 'vitest';
 import { PARAMETROS_RCG, cotizarRcg } from '../tarifas/rcg';
 import { generarPdfAnexosPoliza, generarPdfRcg, nombreArchivoAnexos, textoSelloPoliza } from './cotizacionRcgPdf';
 import { ANEXOS_RCG, CONDICIONADO_GENERAL, documentosRcg } from './condicionadosRcg';
@@ -31,6 +31,54 @@ describe('PDF de cotización RCG', () => {
     if (process.env.PDF_SALIDA) writeFileSync(process.env.PDF_SALIDA, bytes);
     const pdf = await PDFDocument.load(bytes);
     expect(pdf.getPageCount()).toBe(5);
+  });
+
+  it('solicitud: «Asegurado Titular» Sí sin asegurado distinto; con asegurado distinto, No y «Datos del Propuesto Asegurado»', async () => {
+    const MM = 72 / 25.4;
+    const cot = cotizarRcg({
+      sucursal: 'Caracas', usuario: 'prueba', correoUsuario: '', asegurado: 'Tomador Prueba CA', rif: 'J-1837137', correoDestinatario: 'prueba@gmail.com',
+      intermediario: 'prueba', ubicacion: 'Caracas', moneda: 'USD', clase: 0, indole: 'Oficinas privadas', actividadEspecifica: 'oficina',
+      esContrato: false, numeroContrato: '', objetoObra: '', coasegurado: '', limite: 5000, tasa: 0.5, condiciones: [],
+    });
+    const base = {
+      numero: 'RCG-2026-000064', fecha: new Date(2026, 11, 15), asegurado: 'Tomador Prueba CA', rif: 'J-1837137', moneda: 'USD',
+      indole: 'Oficinas privadas', actividadEspecifica: 'oficina', correo: 'prueba@gmail.com', intermediario: 'prueba',
+      ubicacion: 'Caracas', esContrato: false, numeroContrato: '', objetoObra: '', coasegurado: '', sucursal: 'Caracas',
+      elaboradoPor: 'prueba', alternativas: cot.alternativas, coberturas: cot.coberturas, deducible: cot.deducible,
+      notaIgtf: cot.notaIgtf, condiciones: cot.condiciones,
+    };
+    const textos = async (aseguradoDistinto?: { nombre: string; rif: string }) => {
+      const espia = vi.spyOn(PDFPage.prototype, 'drawText');
+      let llamadas: { t: string; x: number; y: number }[] = [];
+      try {
+        const bytes = await generarPdfRcg({ ...base, ...(aseguradoDistinto ? { aseguradoDistinto } : {}) }, assets);
+        if (process.env.PDF_SALIDA_SOLICITUD) writeFileSync(`${process.env.PDF_SALIDA_SOLICITUD}-${aseguradoDistinto ? `con-${aseguradoDistinto.rif.charAt(0)}` : 'sin'}.pdf`, bytes);
+        // Solo la 1.ª página de la solicitud (3.ª página con texto del PDF).
+        const paginas = [...new Set(espia.mock.contexts)];
+        llamadas = espia.mock.calls.flatMap(([t, o], i) => espia.mock.contexts[i] === paginas[2] ? [{ t, x: (o?.x ?? 0) / MM, y: (792 - (o?.y ?? 0)) / MM }] : []);
+      } finally {
+        espia.mockRestore();
+      }
+      return llamadas;
+    };
+    // La casilla está en la fila «Indique si el Tomador será el Asegurado Titular» (≈ 86 mm desde arriba).
+    const casillaTitular = (ll: { t: string; x: number; y: number }[]) => ll.filter((l) => l.t === 'X' && Math.abs(l.y - 86.7) < 1.5);
+
+    const sin = await textos();
+    expect(casillaTitular(sin)).toHaveLength(1);
+    expect(casillaTitular(sin)[0].x).toBeLessThan(90); // «Si»
+    expect(sin.some((l) => Math.abs(l.y - 142.75) < 1)).toBe(false); // propuesto asegurado vacío
+
+    const con = await textos({ nombre: 'María Pérez', rif: 'V-12345678' });
+    expect(casillaTitular(con)).toHaveLength(1);
+    expect(casillaTitular(con)[0].x).toBeGreaterThan(95); // «No»
+    const propuesto = con.filter((l) => l.y > 140 && l.y < 149).map((l) => l.t);
+    expect(propuesto).toEqual(expect.arrayContaining(['María Pérez', 'V-12345678', 'Venezolana']));
+    // El tomador sigue en «Datos del Tomador».
+    expect(con.some((l) => l.t === 'Tomador Prueba CA' && Math.abs(l.y - 40.1) < 0.5)).toBe(true);
+
+    const juridico = await textos({ nombre: 'Inversiones Ficticias CA', rif: 'J-401234567' });
+    expect(juridico.filter((l) => l.y > 140 && l.y < 149).map((l) => l.t)).toEqual(['Inversiones Ficticias CA', 'J-401234567']);
   });
 
   it('anexos según coberturas: condicionado + anexos mapeados + moneda extranjera solo en divisa', () => {
