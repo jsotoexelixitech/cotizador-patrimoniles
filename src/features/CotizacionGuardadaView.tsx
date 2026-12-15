@@ -6,7 +6,7 @@ import * as Tabs from '@radix-ui/react-tabs';
 import { Accion, Acciones } from '../components/ui/Accion';
 import { entra } from '../components/ui/Eleccion';
 import { Hoja } from '../components/ui/Hoja';
-import { CondicionadosAccion } from './DocumentosPoliza';
+import { AnexoEmisionAccion, CondicionadosAccion } from './DocumentosPoliza';
 import { motion } from 'motion/react';
 import { Casilla } from '../components/ui/Casilla';
 import { ChipEstado } from '../components/ui/ChipEstado';
@@ -304,7 +304,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const polizas = polizasDe(cot.poliza);
   const varias = polizas.length > 1;
   const solicitudes = cot.estado === 'emitida' ? solicitudesEmitidas(d, cot, polizas, representante) : [];
-  // Anexo de Emisión de cada póliza: en la lista de documentos de la pantalla y en el correo.
+  // Anexo de Emisión de cada póliza: botón propio en la pantalla (aparte de los condicionados) y en el correo.
   const anexosEmitidos = cot.estado === 'emitida' ? anexosDeCotizacion(d, cot.opcion ?? d.opcionElegida, { polizas, parametrosRc: prmRc }) : [];
   const cobrado = todasCobradas(polizas);
   const correoEnviado = !!cot.correoPoliza?.enviadoEn;
@@ -427,8 +427,9 @@ function Cotizacion({ codigo }: { codigo: string }) {
               <Accion key={p.cnpoliza} i={n} principal={n === 0} Icon={Download} href={p.urlpoliza}
                 titulo={varias ? `Ver ${nombrePoliza(p, 'póliza')}` : 'Descargar póliza'} detalle="Ver y descargar el PDF" />
             ))}
+            <AnexoEmisionAccion i={1} anexos={anexosEmitidos.filter((a) => a.cnpoliza)} />
             <SolicitudesParaFirmar i={2} solicitudes={solicitudes} />
-            <CondicionadosAccion i={3} docs={docs} anexos={anexosEmitidos.filter((a) => a.cnpoliza)} />
+            <CondicionadosAccion i={3} docs={docs} />
             {/* Envío manual: uno por póliza (el correo automático lleva todas juntas). */}
             {polizas.map((p, n) => (
               <EnviarPolizaCorreo key={p.cnpoliza} i={4 + n} etiqueta={varias ? `Enviar ${nombrePoliza(p, 'póliza')}` : undefined}
