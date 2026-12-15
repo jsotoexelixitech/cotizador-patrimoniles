@@ -480,6 +480,19 @@ export async function generarPdfRcg(d: DatosPdfRcg, a: AssetsPdfRcg): Promise<Ui
       dato(p, d.ubicacion, 45, 53.65, 167, 8);
       dato(p, d.correo, 148.5, 62.7, 57, 7);
       dato(p, d.indole, 83, 76.7, 46, 7);
+      // «Indique si el Tomador será el Asegurado Titular»: Sí, salvo asegurado distinto (iTop R-101155); entonces se
+      // marca No y se llenan nombre, C.I./RIF y nacionalidad en «Datos del Propuesto Asegurado», como la solicitud oficial.
+      const otro = d.aseguradoDistinto;
+      const casilla = (cxMm: number, cyMm: number) =>
+        p.drawText('X', { x: cxMm * MM - bold.widthOfTextAtSize('X', 8) / 2, y: H - (cyMm + 1) * MM, size: 8, font: bold, color: tintaSolicitud });
+      casilla(otro ? 98.75 : 86.7, 85.7);
+      if (otro) {
+        dato(p, otro.nombre, 72, 142.75, 70, 8);
+        const rif = limpiar(otro.rif).trim().toUpperCase();
+        dato(p, rif, 169.5, 142.75, 36, 7.5);
+        const tipo = rif.charAt(0);
+        if (tipo === 'V' || tipo === 'E') dato(p, tipo === 'V' ? 'Venezolana' : 'Extranjera', 31.5, 147.4, 58, 8);
+      }
     }
     if (i === 1) {
       const tinta = rgb(25 / 255, 35 / 255, 55 / 255);
