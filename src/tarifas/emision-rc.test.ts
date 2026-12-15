@@ -207,4 +207,11 @@ describe('asegurado distinto en la emisión con prima informada (iTop R-101155)'
       'Indica el nombre y la cédula o el RIF del asegurado (hasta 9 dígitos) en el paso del tomador.',
     ]);
   });
+
+  it('faltantes: el asegurado con el mismo número que el tomador (Sis2000 = un solo cliente) no se emite', () => {
+    const base = { emision: e, valida: true, documento: '012345678', cplan: 'PLANII', apartamento: '1' };
+    expect(faltantesEmisionRc({ ...base, asegurado: { nombre: 'Jorge', documento: '12345678' } })).toEqual([
+      'El asegurado tiene el mismo número de documento que el tomador: desmarca la casilla en el paso del tomador.',
+    ]);
+  });
 });

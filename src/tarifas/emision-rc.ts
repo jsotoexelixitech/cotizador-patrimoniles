@@ -11,6 +11,7 @@ import {
 } from './data/mapeo-sis2000';
 import type { CotizacionRcg } from './rcg';
 import { COBERTURAS_BASICAS, type ResultadoProducto } from './rcp-rce';
+import { mismoNumeroQueTomador } from '../cotizaciones/asegurado';
 
 /** Línea de la póliza: concepto del cotizador → ccober de Sis2000, con su suma y su prima. */
 export interface LineaEmision { concepto: string; ccober: string; ctarifa?: string; suma: number; prima: number; ambigua?: string }
@@ -139,6 +140,7 @@ export function faltantesEmisionRc(x: {
   if (x.asegurado) {
     const doc = x.asegurado.documento.replace(/\D/g, '');
     if (!x.asegurado.nombre.trim() || !doc || doc.length > 9) f.push('Indica el nombre y la cédula o el RIF del asegurado (hasta 9 dígitos) en el paso del tomador.');
+    else if (mismoNumeroQueTomador(x.documento, doc)) f.push('El asegurado tiene el mismo número de documento que el tomador: desmarca la casilla en el paso del tomador.');
   }
   if (x.direccion !== undefined && !x.direccion.trim()) f.push(FALTA_DIRECCION);
   if (!x.cplan.trim()) f.push('Elige el plan contenedor.');
