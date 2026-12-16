@@ -1,5 +1,7 @@
 import { Globe, Loader2, TriangleAlert, UserCheck } from 'lucide-react';
-import { nombreActor } from '../sso/actor';
+import { useSyncExternalStore } from 'react';
+import { nombreActor, textoEmitidoPor } from '../sso/actor';
+import { intermediarioElegido, suscribirElegido } from '../sso/elegido';
 import { useSesionStore } from '../store/sesionStore';
 import { Badge } from './ui/Badge';
 
@@ -19,4 +21,16 @@ export function SesionSso() {
     );
   }
   return <Badge><Globe size={10} /> Cotización web</Badge>;
+}
+
+/** «Emitido por …» en la pantalla final: el usuario de Sys2000 de la sesión y, si un técnico eligió otro, el intermediario. Sin sesión SSO no muestra nada. */
+export function EmitidoPor() {
+  const { sesion } = useSesionStore();
+  const elegido = useSyncExternalStore(suscribirElegido, intermediarioElegido);
+  if (sesion.modo !== 'intermediario' || !sesion.actor) return null;
+  return (
+    <p className="text-center text-sm text-[#4A5280]" data-testid="emitido-por">
+      Emitido por {textoEmitidoPor(sesion.actor)}{elegido ? ` · Intermediario ${elegido.cproductor} - ${elegido.nombre}` : ''}
+    </p>
+  );
 }

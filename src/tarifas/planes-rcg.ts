@@ -4,6 +4,7 @@
 // suma y la prima del plan: el trigger Emision_Riesgos pisa las que se envían. En el ramo 28 (RCG) la prima
 // de tarifa RCG (suma del plan × tasa de la clase) es solo de referencia mientras La Mundial no cambie eso.
 import { redondear } from './comun';
+import { campoProductorElegido } from '../sso/elegido';
 import { PARAMETROS_RCG, type ParametrosRcg } from './rcg';
 
 export const RAMO_RCG = 28;
@@ -190,6 +191,7 @@ export function armarEmisionPlan(x: DatosEmisionPlan) {
     dec_persona_politica: x.pep ? 1 : 0,
     dec_term_y_cod: 1,
     cproductor: x.cproductor,
+    ...campoProductorElegido(),
     ifrecuencia: 'A',
     ctipocanal: null,
     ccanalalt: null,
