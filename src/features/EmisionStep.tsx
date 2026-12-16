@@ -49,6 +49,7 @@ import { aseguradoDe, nombreAsegurado, rifAsegurado } from '../cotizaciones/aseg
 import { MENSAJE_EN_REVISION } from '../cotizaciones/revision';
 import { useCotizacionGuardadaStore } from '../store/cotizacionGuardadaStore';
 import { productorActual } from '../store/sesionStore';
+import { EmitidoPor } from '../components/SesionSso';
 import { adicionalesRc, solicitudDeAsistente } from '../solicitudes/desdeEmision';
 import type { DatosSolicitud } from '../solicitudes/solicitudes';
 import type { DatosAnexoEmision } from '../pdf/anexoEmision';
@@ -669,6 +670,7 @@ function PolizaEmitida({ emision, prima, docs = [], producto = 'Responsabilidad 
   return (
     <>
       <BannerExito compacto titulo="Póliza emitida" detalle={producto} polizas={[{ etiqueta: 'N.º de póliza', numero: emision.cnpoliza }]} />
+      <EmitidoPor />
       <Acciones>
         {emision.urlpoliza && <Accion i={1} principal Icon={Download} titulo="Descargar póliza" detalle="Ver y descargar el PDF" href={emision.urlpoliza} />}
         {datosSolicitud && <SolicitudesParaFirmar i={2} solicitudes={[datosSolicitud]} />}
