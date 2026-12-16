@@ -6,7 +6,7 @@ import { configTecnica } from '../src/sso/tecnica';
 import { firmarCuerpo, proxyNexusFirmado } from './proxyNexus';
 import { nombreActor, type ActorSso } from '../src/sso/actor';
 import { crearServicioIntermediarios } from './intermediarios';
-import { configSso, crearResolverUsuarios, escribirCuerpoReescrito, exigePrimaOficial, sesionDe, sesionResuelta, sesionSso, verificarTokenNexus, type ConfigSso } from './sesionSso';
+import { configSso, crearResolverUsuarios, escribirCuerpoReescrito, exigePrimaOficial, rutaNormalizada, sesionDe, sesionResuelta, sesionSso, verificarTokenNexus, type ConfigSso } from './sesionSso';
 
 const SECRETO = 'tenant-secret-de-prueba-con-32-caracteres!!';
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -495,5 +495,60 @@ describe('Técnico elige el intermediario de la emisión', () => {
     expect(ok.statusCode).toBe(200);
     expect(JSON.parse(ok.body).data).toHaveLength(2);
     expect(llamadas[0]).toBe('https://nest.test/api/v1/intermediarios/buscar?q=cor&limite=20');
+  });
+});
+
+describe('Emisión · rutas con variantes y link público (cusuario no se puede suplantar)', () => {
+  const leer = (req: IncomingMessage) => {
+    const out: Buffer[] = [];
+    escribirCuerpoReescrito({ setHeader: () => undefined, write: (b) => out.push(b) }, req);
+    return out[0] ? JSON.parse(out[0].toString()) : null;
+  };
+
+  it('rutaNormalizada: quita barra final y repetidas, pasa a minúsculas y conserva la query', () => {
+    expect(rutaNormalizada('/nest/api/v1/riesgos-generales/EMISION/')).toBe('/nest/api/v1/riesgos-generales/emision');
+    expect(rutaNormalizada('/nest//api/v1/riesgos-generales//emision/?a=B')).toBe('/nest/api/v1/riesgos-generales/emision?a=B');
+  });
+
+  it.each([
+    '/nest/api/v1/riesgos-generales/emision/',
+    '/nest/api/v1/riesgos-generales/EMISION',
+    '/nest/api/v1/Riesgos-Generales/Emision/?x=1',
+    '/nest/api/v1/riesgos-generales//emision',
+  ])('con sesión: la variante %s también se reescribe con el usuario y productor del token', async (ruta) => {
+    const mw = middlewareDe(sesionSso({ cfg: cfg(), sinBase, habilitado: true }));
+    const req = peticion('POST', ruta, { 'x-nexus-token': valido() }, { cramo: 28, productor: 99999, cusuario: 1422 });
+    const next = vi.fn();
+    mw(req, respuesta().res, next);
+    await esperar();
+    expect(next).toHaveBeenCalled();
+    expect(leer(req)).toMatchObject({ productor: 1051, cusuario: 20364172 });
+  });
+
+  it.each([
+    '/nest/api/v1/riesgos-generales/emision',
+    '/nest/api/v1/riesgos-generales/emision/',
+    '/nest/api/v1/riesgos-generales/EMISION',
+  ])('plugin deshabilitado (link público): %s quita cusuario y productor_elegido y conserva el resto', async (ruta) => {
+    const mw = middlewareDe(sesionSso({ cfg: cfg(), sinBase, habilitado: false }));
+    const req = peticion('POST', ruta, {}, { cramo: 25, productor: 4321, cusuario: 1422, productor_elegido: 2000 });
+    const next = vi.fn();
+    mw(req, respuesta().res, next);
+    await esperar();
+    expect(next).toHaveBeenCalled();
+    expect(leer(req)).toEqual({ cramo: 25, productor: 4321 });
+  });
+
+  it('plugin deshabilitado: partner patrimonial emit también se sanea y otras rutas pasan sin leer el cuerpo', async () => {
+    const mw = middlewareDe(sesionSso({ cfg: cfg(), sinBase, habilitado: false }));
+    const emit = peticion('POST', '/nest/api/v1/partner/starter/patrimonial/emit/', {}, { keys: { cramo: 28 }, cusuario: 5 });
+    mw(emit, respuesta().res, () => undefined);
+    const otra = peticion('POST', '/nest/api/v1/riesgos-generales/cotizacion', {}, { cusuario: 5 });
+    const nextOtra = vi.fn();
+    mw(otra, respuesta().res, nextOtra);
+    await esperar();
+    expect(leer(emit)).toEqual({ keys: { cramo: 28 } });
+    expect(nextOtra).toHaveBeenCalled();
+    expect(leer(otra)).toBeNull();
   });
 });
