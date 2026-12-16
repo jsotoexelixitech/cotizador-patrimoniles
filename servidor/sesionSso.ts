@@ -5,11 +5,15 @@
 //   GET  {base}/sso/sesion                                    → modo, productor y usuario (para mostrarlos)
 //   POST {base}/nest/api/v1/riesgos-generales/emision          → productor/usuario de la sesión antes del proxy /nest
 //   POST {base}/nest/api/v1/partner/starter/patrimonial/emit   → idem (cproductor)
+//   GET  {base}/sso/intermediarios?q=                         → búsqueda de intermediarios, SOLO para el área Técnica
+// Un usuario técnico puede pedir otro intermediario con `productor_elegido` (src/sso/actor.ts): el servidor lo valida
+// contra nest-api (existe y activo) antes de emitir o guardar; de un no técnico se ignora.
 // El guardado de cotizaciones (POST /nexus/api/cotizaciones-rc) usa sesionDe() desde servidor/proxyNexus.ts.
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { actorDeMetadata, aplicarSesionAEmision, sesionDeActor, type ActorSso } from '../src/sso/actor';
+import { actorDeMetadata, aplicarSesionAEmision, productorElegidoDe, sesionDeActor, type ActorSso } from '../src/sso/actor';
+import { validarElegidos, type ServicioIntermediarios } from './intermediarios';
 import { configTecnica, esActorTecnico, tecnicaSinConfigurar, type ConfigTecnica } from '../src/sso/tecnica';
 
 export const CABECERA_TOKEN = 'x-nexus-token';
@@ -28,12 +32,14 @@ export interface ConfigSso {
   tecnica: ConfigTecnica;
   /** Resuelve login/nombre por cusuario con nest-api cuando el token solo trae el número (ver crearResolverUsuarios). */
   resolverUsuario?: ResolverUsuario;
+  /** Búsqueda y validación de intermediarios en nest-api (scope intermediarios:read). Sin él un técnico no puede elegir. */
+  intermediarios?: ServicioIntermediarios;
 }
 
-export function configSso(env: Record<string, string | undefined>, productorWeb: number, resolverUsuario?: ResolverUsuario): ConfigSso {
+export function configSso(env: Record<string, string | undefined>, productorWeb: number, resolverUsuario?: ResolverUsuario, intermediarios?: ServicioIntermediarios): ConfigSso {
   const ids = String(env.COTIZADOR_SSO_SUBMODULO_ID ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
   const horas = Number(env.COTIZADOR_SSO_HORAS);
-  return { secreto: env.TENANT_TOKEN_SECRET || undefined, submoduloIds: ids, horas: horas > 0 ? horas : 8, productorWeb, tecnica: configTecnica(env), resolverUsuario };
+  return { secreto: env.TENANT_TOKEN_SECRET || undefined, submoduloIds: ids, horas: horas > 0 ? horas : 8, productorWeb, tecnica: configTecnica(env), resolverUsuario, intermediarios };
 }
 
 /** Login y nombre de Sys2000 de un usuario; null si no se pudo resolver. */
@@ -239,9 +245,29 @@ async function reescribirEmision(cfg: ConfigSso, clave: 'productor' | 'cproducto
   } catch {
     // Sin JSON válido sigue igual: nest-api lo rechaza con su propio mensaje.
   }
-  const nuevo = aplicarSesionAEmision(json, actorDeSesion(sesion), cfg.productorWeb, clave);
+  const actor = actorDeSesion(sesion);
+  // Intermediario elegido: solo de un técnico y solo si existe y está activo; si no, 400 y no se emite.
+  const pedido = productorElegidoDe(json);
+  const v = await validarElegidos(pedido !== null ? [pedido] : [], actor, esActorTecnico(actor, cfg.tecnica), cfg.productorWeb, cfg.intermediarios);
+  if (!v.ok) return responder(res, v.status, { success: false, message: v.message });
+  const nuevo = aplicarSesionAEmision(json, actor, cfg.productorWeb, clave, pedido !== null ? v.elegidos.get(pedido) : null);
   (req as IncomingMessage & ConCuerpo).cuerpoCotizador = nuevo ? Buffer.from(JSON.stringify(nuevo)) : cuerpo;
   next();
+}
+
+/** GET {base}/sso/intermediarios?q=: solo una sesión SSO válida y técnica (403 si no); la key de nest-api no sale del servidor. */
+async function buscarIntermediarios(cfg: ConfigSso, req: IncomingMessage, res: ServerResponse, ruta: string) {
+  const sesion = await sesionResuelta(req, cfg);
+  if (sesion.modo === 'invalida') return responderSesionInvalida(res, sesion);
+  if (sesion.modo !== 'intermediario' || !esActorTecnico(sesion.actor, cfg.tecnica)) {
+    return responder(res, 403, { success: false, message: 'Solo el área Técnica de La Mundial puede elegir el intermediario.' });
+  }
+  if (!cfg.intermediarios) return responder(res, 503, { success: false, message: 'La búsqueda de intermediarios no está configurada en el servidor del cotizador.' });
+  const q = (new URL(ruta, 'http://x').searchParams.get('q') ?? '').trim().slice(0, 80);
+  if (q.length < 2) return responder(res, 400, { success: false, message: 'Escribe al menos 2 caracteres para buscar.' });
+  const r = await cfg.intermediarios.buscar(q, 20);
+  if (!r.ok) return responder(res, r.status, { success: false, message: r.message });
+  return responder(res, 200, { success: true, data: r.data });
 }
 
 export interface OpcionesSesionSso {
@@ -264,6 +290,10 @@ export function sesionSso(o: OpcionesSesionSso): Plugin {
         if (s.modo === 'invalida') return responderSesionInvalida(res, s);
         return responder(res, 200, { success: true, data: sesionDeActor(actorDeSesion(s), o.cfg.productorWeb, esActorTecnico(actorDeSesion(s), o.cfg.tecnica)) });
       }).catch(() => { if (!res.headersSent) responder(res, 500, { success: false, message: 'No se pudo leer la sesión.' }); });
+      return;
+    }
+    if (req.method === 'GET' && /^\/sso\/intermediarios(\?|$)/.test(ruta)) {
+      buscarIntermediarios(o.cfg, req, res, ruta).catch(() => { if (!res.headersSent) responder(res, 500, { success: false, message: 'No se pudo buscar el intermediario.' }); });
       return;
     }
     const emision = req.method === 'POST' ? RUTAS_EMISION.find((r) => r.re.test(ruta)) : undefined;

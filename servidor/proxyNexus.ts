@@ -12,7 +12,9 @@ import { createHmac } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
 import { verificarCotizacionCliente, type ConfigVerificacion } from '../src/cotizaciones/verificarPrima';
-import { aplicarSesionACotizacion, productorDe } from '../src/sso/actor';
+import { aplicarSesionACotizacion, productorDe, productoresElegidosEnCotizacion } from '../src/sso/actor';
+import { validarElegidos } from './intermediarios';
+import { esActorTecnico } from '../src/sso/tecnica';
 import { errorSumaMaxima, umbralesRevision, type UmbralesRevision } from '../src/cotizaciones/revision';
 import type { Parametros } from '../src/tarifas/parametrosCompartidos';
 import { contactoDeDatos, faltantesContacto } from '../src/cotizaciones/contacto';
@@ -102,7 +104,10 @@ async function crearCotizacion(o: OpcionesProxyNexus, req: IncomingMessage, res:
     return responder(res, 400, 'La cotización no es un JSON válido.');
   }
   // Productor y usuario: solo de la sesión validada en este servidor, nunca del navegador.
-  json = aplicarSesionACotizacion(json, actor, o.sso.productorWeb);
+  // Intermediario elegido (solo técnico, validado aquí contra nest-api): sin válido, 400 y no se guarda.
+  const v = await validarElegidos(productoresElegidosEnCotizacion(json), actor, esActorTecnico(actor, o.sso.tecnica), o.sso.productorWeb, o.sso.intermediarios);
+  if (!v.ok) return responder(res, v.status, v.message);
+  json = aplicarSesionACotizacion(json, actor, o.sso.productorWeb, v.elegidos);
   const cuerpo = Buffer.from(JSON.stringify(json));
   const cliente = o.esCliente(req);
   // Vista cliente y todo usuario del SSO que no es del área Técnica: prima recalculada con la tarifa vigente.

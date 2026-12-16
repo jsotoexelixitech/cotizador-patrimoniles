@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { rutaApi } from '../api/base';
 import { PRODUCTOR_WEB_POR_DEFECTO, sesionDeActor, type SesionCotizador } from '../sso/actor';
 import { cabecerasSso, hayTokenSso } from '../sso/token';
+import { intermediarioElegido } from '../sso/elegido';
 import { confirmarTecnica, parametrosPermitidos, suscribirAcceso } from '../sso/accesoParametros';
 import { useSyncExternalStore } from 'react';
 
@@ -43,5 +44,8 @@ export const useSesionStore = create<SesionState>((set) => ({
 /** ¿Este usuario puede ver y usar Parámetros? (área Técnica en el SSO; vista admin local sin token). */
 export const usePuedeParametros = (): boolean => useSyncExternalStore(suscribirAcceso, parametrosPermitidos);
 
-/** Productor con el que se arma la emisión en pantalla (el servidor lo impone igual). */
-export const productorActual = (): number => useSesionStore.getState().sesion.productor;
+/**
+ * Productor con el que se arma la emisión en pantalla (el servidor lo impone igual). Un técnico que eligió otro
+ * intermediario (src/sso/elegido.ts) cotiza y emite con ese; el servidor lo valida y lo descarta si no es técnico.
+ */
+export const productorActual = (): number => intermediarioElegido()?.cproductor ?? useSesionStore.getState().sesion.productor;

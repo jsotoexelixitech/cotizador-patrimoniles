@@ -10,6 +10,7 @@ import type { IdPantalla } from '../flujo/pantallas';
 import logo from '../assets/logo-la-mundial.png';
 import { ocultarLogoLm } from '../marca';
 import { SesionSso } from './SesionSso';
+import { SelectorIntermediario } from './SelectorIntermediario';
 import { MODULE_META, MODULE_STEPS } from '../config/module.config';
 import { useWizardStore, type Vista } from '../store/wizardStore';
 import { useParametrosStore } from '../store/parametrosStore';
@@ -97,6 +98,7 @@ export function ModuleShell({ children, pantallaDe }: { children: ReactNode; pan
               <div className={`ap-extra ${SOLO_PASTORA || MODO_CLIENTE ? 'ml-auto' : ''}`}>
                 {sinGuardar && <Badge tone="warn">Sin guardar</Badge>}
                 {!SOLO_PASTORA && <span className="ap-sesion inline-flex"><SesionSso /></span>}
+                {!SOLO_PASTORA && !MODO_CLIENTE && <SelectorIntermediario />}
                 {!SOLO_PASTORA && !MODO_CLIENTE && (
                   <ConTip texto="¿Necesitas ayuda?">
                     <button type="button" className="ap-icono-btn" aria-label="¿Necesitas ayuda?"
