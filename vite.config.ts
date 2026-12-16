@@ -4,6 +4,7 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { cabecerasFirmaRuta, CABECERA_FIRMA, CABECERA_TS, proxyNexusFirmado } from './servidor/proxyNexus';
 import { correoCliente } from './servidor/correoCliente';
+import { crearServicioIntermediarios } from './servidor/intermediarios';
 import { configSso, crearResolverUsuarios, escribirCuerpoReescrito, sesionDe, sesionSso } from './servidor/sesionSso';
 import { almacenParametros, archivoParametros, parametrosCompartidos } from './servidor/parametros';
 import { PRODUCTOR_WEB_POR_DEFECTO } from './src/sso/actor';
@@ -95,6 +96,8 @@ export default defineConfig(({ mode }) => {
     Number(env.VITE_RCG_PLANES_CPRODUCTOR) || PRODUCTOR_WEB_POR_DEFECTO,
     // Login y nombre por cusuario (nest-api, scope sis2000:usuarios:read); si la key no lo tiene, queda el número.
     crearResolverUsuarios({ url: target, apiKey: env.NEST_API_KEY }),
+    // Intermediarios (scope intermediarios:read): búsqueda del técnico y validación de `productor_elegido`.
+    crearServicioIntermediarios({ url: target, apiKey: env.NEST_API_KEY }),
   );
   // Parámetros de tarifa (pantalla «Parámetros»): un solo juego para todos, en un archivo de este servidor.
   const tarifa = almacenParametros(archivoParametros(vars('COTIZADOR_PARAMETROS_ARCHIVO')));

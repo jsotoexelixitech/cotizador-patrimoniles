@@ -3,6 +3,7 @@
 // suma × tasa de matarifa_d / 100. Este cálculo es solo para mostrarlo al momento: nest-api lo repite en
 // /cotizacion y /emision (no acepta primas del cliente).
 import { redondear } from './comun';
+import { campoProductorElegido } from '../sso/elegido';
 
 export const RAMOS_COBERTURAS = [16, 38];
 
@@ -153,6 +154,8 @@ export function armarEmisionCoberturas(x: DatosEmisionCoberturas) {
     direccion_riesgo: x.direccion.trim(),
     ...(x.apartamento ? { apartamento: x.apartamento } : {}),
     productor: x.cproductor,
+    // Solo un técnico elige intermediario: el servidor lo valida y, si no es técnico, lo descarta.
+    ...campoProductorElegido(),
     ...(datosBien.length ? { datos_bien: datosBien } : {}),
   };
 }

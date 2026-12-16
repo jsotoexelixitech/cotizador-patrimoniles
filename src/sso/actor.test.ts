@@ -26,7 +26,7 @@ describe('SSO · actor y productor', () => {
       creador: unknown; datos: { emisiones: { I: unknown } };
     };
     expect(r.creador).toMatchObject({ cproductor: 1051 });
-    expect(r.datos.emisiones.I).toEqual({ cramo: 28, productor: 1051, cusuario: 'U77' });
+    expect(r.datos.emisiones.I).toEqual({ cramo: 28, productor: 1051, cusuario: 'U77', datos_bien: [{ etiqueta: 'Emitido por', valor: 'JUAN (usuario U77)' }] });
     // Sin emisiones (cotización sin pago en línea): solo el creador.
     expect(aplicarSesionACotizacion({ producto: 'rcg', creador: { x: 1 }, datos: {} }, null, 80080)).toEqual({ producto: 'rcg', datos: {} });
   });
