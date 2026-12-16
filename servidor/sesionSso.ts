@@ -12,7 +12,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { actorDeMetadata, aplicarSesionAEmision, productorElegidoDe, sesionDeActor, type ActorSso } from '../src/sso/actor';
+import { actorDeMetadata, aplicarSesionAEmision, CAMPO_PRODUCTOR_ELEGIDO, productorElegidoDe, sesionDeActor, type ActorSso } from '../src/sso/actor';
 import { validarElegidos, type ServicioIntermediarios } from './intermediarios';
 import { configTecnica, esActorTecnico, tecnicaSinConfigurar, type ConfigTecnica } from '../src/sso/tecnica';
 
@@ -234,6 +234,37 @@ const RUTAS_EMISION: { re: RegExp; clave: 'productor' | 'cproductor' }[] = [
   { re: /^\/nest\/api\/v1\/partner\/starter\/patrimonial\/emit(\?|$)/, clave: 'cproductor' },
 ];
 
+/**
+ * Ruta para comparar con RUTAS_EMISION: sin query, sin barras repetidas ni final y en minúsculas. nest-api (Express) responde
+ * igual a /emision/, //emision y /EMISION, así que la regex exacta dejaba pasar esas variantes sin reescribir el cuerpo.
+ */
+export function rutaNormalizada(ruta: string): string {
+  const [path, ...q] = ruta.split('?');
+  const limpia = path.toLowerCase().replace(/\/{2,}/g, '/').replace(/\/+$/, '');
+  return q.length ? `${limpia}?${q.join('?')}` : limpia;
+}
+
+/**
+ * Link público (plugin deshabilitado, sin sesión): nadie puede mandar el usuario emisor ni elegir intermediario. Se quitan
+ * `cusuario` y `productor_elegido` del cuerpo; el resto (p. ej. el productor de Pastora) sigue igual.
+ */
+async function sanearEmisionPublica(req: IncomingMessage, res: ServerResponse, next: () => void) {
+  const cuerpo = await leerCuerpo(req);
+  if (!cuerpo) return responder(res, 413, { success: false, message: 'La emisión es demasiado grande.' });
+  try {
+    const json: unknown = JSON.parse(cuerpo.toString('utf8'));
+    if (json && typeof json === 'object' && !Array.isArray(json)) {
+      const { cusuario: _u, [CAMPO_PRODUCTOR_ELEGIDO]: _p, ...resto } = json as Record<string, unknown>;
+      (req as IncomingMessage & ConCuerpo).cuerpoCotizador = Buffer.from(JSON.stringify(resto));
+      return next();
+    }
+  } catch {
+    // Sin JSON válido: nest-api lo rechaza con su propio mensaje.
+  }
+  (req as IncomingMessage & ConCuerpo).cuerpoCotizador = cuerpo;
+  next();
+}
+
 async function reescribirEmision(cfg: ConfigSso, clave: 'productor' | 'cproductor', req: IncomingMessage, res: ServerResponse, next: () => void) {
   const sesion = await sesionResuelta(req, cfg);
   if (sesion.modo === 'invalida') return responderSesionInvalida(res, sesion);
@@ -283,8 +314,12 @@ export function sesionSso(o: OpcionesSesionSso): Plugin {
     console.warn('[cotizador] COTIZADOR_TECNICA_LOGINS, COTIZADOR_TECNICA_ROLES y COTIZADOR_TECNICA_USUARIOS están vacías: nadie del SSO verá Parámetros y toda cotización del SSO se valida con la tarifa oficial.');
   }
   const middleware = (req: IncomingMessage, res: ServerResponse, next: () => void) => {
-    if (!o.habilitado) return next();
     const ruta = o.sinBase(req.url ?? '');
+    if (!o.habilitado) {
+      if (req.method !== 'POST' || !RUTAS_EMISION.some((r) => r.re.test(rutaNormalizada(ruta)))) return next();
+      sanearEmisionPublica(req, res, next).catch(() => { if (!res.headersSent) responder(res, 500, { success: false, message: 'No se pudo preparar la emisión.' }); });
+      return;
+    }
     if (req.method === 'GET' && /^\/sso\/sesion(\?|$)/.test(ruta)) {
       sesionResuelta(req, o.cfg).then((s) => {
         if (s.modo === 'invalida') return responderSesionInvalida(res, s);
@@ -296,7 +331,7 @@ export function sesionSso(o: OpcionesSesionSso): Plugin {
       buscarIntermediarios(o.cfg, req, res, ruta).catch(() => { if (!res.headersSent) responder(res, 500, { success: false, message: 'No se pudo buscar el intermediario.' }); });
       return;
     }
-    const emision = req.method === 'POST' ? RUTAS_EMISION.find((r) => r.re.test(ruta)) : undefined;
+    const emision = req.method === 'POST' ? RUTAS_EMISION.find((r) => r.re.test(rutaNormalizada(ruta))) : undefined;
     if (!emision) return next();
     reescribirEmision(o.cfg, emision.clave, req, res, next).catch((e: Error) => {
       console.error(`[cotizador] error al aplicar la sesión a la emisión: ${e.message}`);
