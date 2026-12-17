@@ -1,6 +1,12 @@
 // Carga las plantillas empaquetadas por Vite y arma la solicitud llena en Word (.docx, el formato aprobado) y en PDF.
 import { camposDe, controlesDe, documentoXml, llenarDocx } from './docx';
 import { generarSolicitudPdf, type Posiciones } from './pdf';
+import { aplicarMarcaDocx, aplicarMarcaPdf, cargarMarcaDemo, type MarcaSolicitud } from './marca';
+import { PDFDocument } from 'pdf-lib';
+import { unzipSync, zipSync } from 'fflate';
+import { rutaApi } from '../api/base';
+import { cabecerasSso } from '../sso/token';
+import { useSesionStore } from '../store/sesionStore';
 import { nombreArchivoSolicitud, rellenoSolicitud, type DatosSolicitud, type RamoSolicitud } from './solicitudes';
 
 const SIGLA: Record<RamoSolicitud, 'rcg' | 'rcp' | 'rce'> = { 28: 'rcg', 27: 'rcp', 37: 'rce' };
@@ -33,8 +39,26 @@ function plantilla(cramo: RamoSolicitud): Promise<Plantilla> {
 
 export interface SolicitudGenerada { nombreDocx: string; nombrePdf: string; docx: Uint8Array; pdf: Uint8Array }
 
+/** Logo de la empresa de demostración si la sesión (validada por el servidor) es de esa empresa; null = La Mundial. */
+const marcaDeLaSesion = (): Promise<MarcaSolicitud | null> =>
+  useSesionStore.getState().sesion.marcaDemo ? cargarMarcaDemo(() => fetch(rutaApi('/sso/marca-logo'), { headers: cabecerasSso() })) : Promise.resolve(null);
+
+/** La plantilla con el logo de la empresa; sin marca o si algo falla, la de La Mundial tal cual. */
+async function conMarca(t: Plantilla, cramo: RamoSolicitud, marca: MarcaSolicitud | null): Promise<Plantilla> {
+  if (!marca) return t;
+  try {
+    const archivos = unzipSync(t.docx);
+    aplicarMarcaDocx(archivos, marca);
+    const pdf = await PDFDocument.load(t.pdf);
+    await aplicarMarcaPdf(pdf, SIGLA[cramo], marca);
+    return { ...t, docx: zipSync(archivos, { level: 6 }), pdf: await pdf.save() };
+  } catch {
+    return t;
+  }
+}
+
 export async function generarSolicitud(d: DatosSolicitud): Promise<SolicitudGenerada> {
-  const t = await plantilla(d.cramo);
+  const t = await conMarca(await plantilla(d.cramo), d.cramo, await marcaDeLaSesion());
   const xml = documentoXml(t.docx);
   const relleno = rellenoSolicitud(xml, d);
   const disenos = { campos: camposDe(xml).map((c) => c.diseno), controles: controlesDe(xml).map((c) => c.diseno) };
