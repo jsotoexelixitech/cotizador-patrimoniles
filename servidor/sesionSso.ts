@@ -34,13 +34,24 @@ export interface ConfigSso {
   resolverUsuario?: ResolverUsuario;
   /** Búsqueda y validación de intermediarios en nest-api (scope intermediarios:read). Sin él un técnico no puede elegir. */
   intermediarios?: ServicioIntermediarios;
+  /** NEXUS_DEMO_EMPRESA_ID: empresa de demostración de Nexus; sus solicitudes salen con su logo y no el de La Mundial. */
+  demoEmpresaId?: number;
+  /** NEXUS_API_URL (sin barra final): de ahí se toma el logo público de la empresa de demostración. */
+  nexusUrl?: string;
 }
 
 export function configSso(env: Record<string, string | undefined>, productorWeb: number, resolverUsuario?: ResolverUsuario, intermediarios?: ServicioIntermediarios): ConfigSso {
   const ids = String(env.COTIZADOR_SSO_SUBMODULO_ID ?? '').split(',').map((s) => Number(s.trim())).filter((n) => Number.isInteger(n) && n > 0);
   const horas = Number(env.COTIZADOR_SSO_HORAS);
-  return { secreto: env.TENANT_TOKEN_SECRET || undefined, submoduloIds: ids, horas: horas > 0 ? horas : 8, productorWeb, tecnica: configTecnica(env), resolverUsuario, intermediarios };
+  const demo = Number(env.NEXUS_DEMO_EMPRESA_ID);
+  return {
+    secreto: env.TENANT_TOKEN_SECRET || undefined, submoduloIds: ids, horas: horas > 0 ? horas : 8, productorWeb, tecnica: configTecnica(env), resolverUsuario, intermediarios,
+    demoEmpresaId: Number.isInteger(demo) && demo > 0 ? demo : undefined, nexusUrl: String(env.NEXUS_API_URL ?? '').replace(/[/]+$/, '') || undefined,
+  };
 }
+
+/** ¿La sesión (ya validada por el servidor) es de la empresa de demostración? Nunca sale de lo que mande el navegador. */
+export const esSesionDemo = (actor: ActorSso | null, cfg: ConfigSso): boolean => !!actor && !!cfg.demoEmpresaId && actor.empresaId === cfg.demoEmpresaId;
 
 /** Login y nombre de Sys2000 de un usuario; null si no se pudo resolver. */
 export type ResolverUsuario = (cusuario: string) => Promise<{ login: string | null; nombre: string | null } | null>;
@@ -301,6 +312,21 @@ async function buscarIntermediarios(cfg: ConfigSso, req: IncomingMessage, res: S
   return responder(res, 200, { success: true, data: r.data });
 }
 
+/** GET {base}/sso/marca-logo: el logo (PNG o JPEG) de la empresa de demostración, solo con su sesión SSO válida; 404 para cualquier otra. */
+export async function logoDemo(cfg: ConfigSso, req: IncomingMessage, res: ServerResponse, f: typeof fetch = fetch) {
+  const sesion = await sesionResuelta(req, cfg);
+  if (sesion.modo === 'invalida') return responderSesionInvalida(res, sesion);
+  if (sesion.modo !== 'intermediario' || !esSesionDemo(sesion.actor, cfg) || !cfg.nexusUrl) return responder(res, 404, { success: false, message: 'Esta empresa no tiene marca propia.' });
+  const r = await f(`${cfg.nexusUrl}/api/access/marca/${cfg.demoEmpresaId}/logo`, { signal: AbortSignal.timeout(8000) });
+  const tipo = r.headers.get('content-type') ?? '';
+  if (!r.ok || !/^image[/](png|jpeg)/.test(tipo)) return responder(res, 404, { success: false, message: 'La empresa no tiene logo cargado.' });
+  const buf = Buffer.from(await r.arrayBuffer());
+  res.statusCode = 200;
+  res.setHeader('content-type', tipo.split(';')[0]);
+  res.setHeader('cache-control', 'private, max-age=300');
+  res.end(buf);
+}
+
 export interface OpcionesSesionSso {
   cfg: ConfigSso;
   sinBase: (url: string) => string;
@@ -323,12 +349,16 @@ export function sesionSso(o: OpcionesSesionSso): Plugin {
     if (req.method === 'GET' && /^\/sso\/sesion(\?|$)/.test(ruta)) {
       sesionResuelta(req, o.cfg).then((s) => {
         if (s.modo === 'invalida') return responderSesionInvalida(res, s);
-        return responder(res, 200, { success: true, data: sesionDeActor(actorDeSesion(s), o.cfg.productorWeb, esActorTecnico(actorDeSesion(s), o.cfg.tecnica)) });
+        return responder(res, 200, { success: true, data: sesionDeActor(actorDeSesion(s), o.cfg.productorWeb, esActorTecnico(actorDeSesion(s), o.cfg.tecnica), esSesionDemo(actorDeSesion(s), o.cfg)) });
       }).catch(() => { if (!res.headersSent) responder(res, 500, { success: false, message: 'No se pudo leer la sesión.' }); });
       return;
     }
     if (req.method === 'GET' && /^\/sso\/intermediarios(\?|$)/.test(ruta)) {
       buscarIntermediarios(o.cfg, req, res, ruta).catch(() => { if (!res.headersSent) responder(res, 500, { success: false, message: 'No se pudo buscar el intermediario.' }); });
+      return;
+    }
+    if (req.method === 'GET' && /^[/]sso[/]marca-logo([?]|$)/.test(ruta)) {
+      logoDemo(o.cfg, req, res).catch(() => { if (!res.headersSent) responder(res, 502, { success: false, message: 'No se pudo leer el logo de la empresa.' }); });
       return;
     }
     const emision = req.method === 'POST' ? RUTAS_EMISION.find((r) => r.re.test(rutaNormalizada(ruta))) : undefined;

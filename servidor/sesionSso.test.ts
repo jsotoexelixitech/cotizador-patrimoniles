@@ -127,7 +127,7 @@ describe('SSO de Nexus · GET /sso/sesion y emisión directa', () => {
     const a = respuesta();
     mw(peticion('GET', '/cotizador-rc/sso/sesion', {}), a.res, () => undefined);
     await esperar();
-    expect(JSON.parse(a.r.body)).toEqual({ success: true, data: { modo: 'web', productor: 80080, actor: null, puedeParametros: false } });
+    expect(JSON.parse(a.r.body)).toEqual({ success: true, data: { modo: 'web', productor: 80080, actor: null, puedeParametros: false, marcaDemo: false } });
     const b = respuesta();
     mw(peticion('GET', '/cotizador-rc/sso/sesion', { 'x-nexus-token': valido() }), b.res, () => undefined);
     await esperar();
