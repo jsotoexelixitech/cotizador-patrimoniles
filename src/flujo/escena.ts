@@ -42,7 +42,7 @@ const GLIFOS: [RegExp, Glifo][] = [
   [/trabajador|patron|empleador|negligencia|laboral|personal/i, 'persona'],
   [/veh[ií]cul|auto|transport|carga|flota/i, 'auto'],
   [/incendio|explosi|fuego/i, 'fuego'],
-  [/contrat|fianza|obra/i, 'contrato'],
+  [/contrat|adjudicad|obra/i, 'contrato'],
   [/predio|operacion|local|inmueble|arrend|propiedad/i, 'predio'],
   [/pecuni|econ[oó]mic|lucro|multa|perjuicio|prima/i, 'dinero'],
 ];

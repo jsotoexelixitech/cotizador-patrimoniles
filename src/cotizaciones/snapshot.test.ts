@@ -264,8 +264,8 @@ describe('asegurado distinto del tomador (iTop R-101155)', () => {
 
   it('una cotización guardada antes del cambio se reabre con la casilla desmarcada', () => {
     const viejo = estadoParaReabrir({ estado: { producto: 'rcg', comun, contrato, rcg, rc: {} } });
-    expect(viejo?.comun.otroAsegurado).toEqual({ activo: false, nombre: '', apellido: '', tipoDoc: 'V', documento: '' });
-    expect(estadoParaReabrir({ estado: { producto: 'rcg', comun: { ...comun, otroAsegurado }, contrato, rcg, rc: {} } })?.comun.otroAsegurado).toEqual(otroAsegurado);
+    expect(viejo?.comun.otroAsegurado).toEqual({ activo: false, nombre: '', apellido: '', tipoDoc: 'V', documento: '', telefono: '', direccion: '' });
+    expect(estadoParaReabrir({ estado: { producto: 'rcg', comun: { ...comun, otroAsegurado }, contrato, rcg, rc: {} } })?.comun.otroAsegurado).toEqual({ ...otroAsegurado, telefono: '', direccion: '' });
   });
 });
 

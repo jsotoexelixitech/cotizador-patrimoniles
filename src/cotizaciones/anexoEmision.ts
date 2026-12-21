@@ -40,7 +40,8 @@ export function anexosDeCotizacion(d: DatosCotizacion, opcion: Opcion | null, x:
     // Con asegurado distinto del tomador (iTop R-101155) el anexo lleva el asegurado.
     asegurado: d.asegurado?.nombre || d.tomador.nombre,
     indole: d.riesgo.indole,
-    direccion: d.tomador.ubicacion,
+    // Dirección de quien figura como asegurado (R-102267); sin ella, la ubicación del riesgo, como antes.
+    direccion: (d.asegurado ? d.asegurado.direccion?.trim() : d.tomador.direccion?.trim()) || d.tomador.ubicacion,
     ubicacion: d.tomador.ubicacion,
     intermediario: texto(e?.comun?.intermediario),
     codigo: productorDe(d, alt.opcion) || texto(x.cproductor),

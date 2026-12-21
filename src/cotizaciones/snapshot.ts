@@ -39,10 +39,12 @@ export interface DatosCotizacion {
   producto: ProductoGuardado;
   nombreProducto: string;
   tomador: { nombre: string; tipoDoc: string; documento: string; rif: string; correo: string; telefono: string; ubicacion: string;
+    /** Dirección del tomador (R-102267); ausente en las cotizaciones anteriores (entonces vale la ubicación del riesgo). */
+    direccion?: string;
     /** Representante legal (tomador J/G); solo si se capturó al emitir. */
     representanteNombre?: string; representanteCedula?: string };
   /** Asegurado distinto del tomador (iTop R-101155); sin él, el tomador es el asegurado. */
-  asegurado?: { nombre: string; tipoDoc: string; documento: string; rif: string };
+  asegurado?: { nombre: string; tipoDoc: string; documento: string; rif: string; telefono?: string; direccion?: string };
   riesgo: { indole: string; actividad: string; esContrato: boolean; contrato?: string };
   moneda: string;
   opcionElegida: Opcion | null;
@@ -68,12 +70,18 @@ const estadoDe = (s: EstadoCotizador): EstadoCotizador => ({ producto: s.product
 const tomadorDe = (s: EstadoCotizador): DatosCotizacion['tomador'] => ({
   nombre: s.comun.asegurado.trim(), tipoDoc: s.comun.tipoDoc, documento: s.comun.documento, rif: rifCompleto(s.comun),
   correo: s.comun.correo.trim(), telefono: s.comun.telefono, ubicacion: s.comun.ubicacion,
+  ...((s.comun.direccion ?? '').trim() ? { direccion: s.comun.direccion.trim() } : {}),
 });
 
 /** Asegurado distinto guardado en la cotización (solo si la casilla está marcada). */
 const aseguradoGuardado = (s: EstadoCotizador): Pick<DatosCotizacion, 'asegurado'> => {
   const a = aseguradoDe(s.comun);
-  return a ? { asegurado: { nombre: nombreAsegurado(a), tipoDoc: a.tipoDoc, documento: a.documento, rif: rifAsegurado(a) } } : {};
+  return a ? {
+    asegurado: {
+      nombre: nombreAsegurado(a), tipoDoc: a.tipoDoc, documento: a.documento, rif: rifAsegurado(a),
+      ...(a.telefono ? { telefono: a.telefono } : {}), ...(a.direccion ? { direccion: a.direccion } : {}),
+    },
+  } : {};
 };
 
 const contratoDe = (s: EstadoCotizador) => (s.contrato.esContrato
@@ -129,7 +137,7 @@ export function datosCotizacionRcg(
       emisiones[a.opcion] = armarEmisionInformada({
         // El número lo pone Nexus al emitir (el código de la cotización).
         cplan, emision, ncotizacion: 'COTIZACION', tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
-        apellido: x.emision.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
+        apellido: x.emision.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: [s.rcg.indole, s.rcg.actividadEspecifica].filter(Boolean).join(' · ') || c.asegurado,
         apartamento: unidad, cproductor: x.emision.cproductor, datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c),
       });
@@ -207,7 +215,7 @@ function emisionesRc(
       bodies.push(armarEmisionInformada({
         // El número lo pone Nexus al emitir (el código de la cotización).
         cplan: plan.cplan, emision, ncotizacion: 'COTIZACION', tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
-        apellido: e.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
+        apellido: e.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: [s.rc.indole, r.riesgo?.[0]].filter(Boolean).join(' · ') || c.asegurado, cproductor: e.cproductor,
         datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c),
       }));
@@ -286,5 +294,6 @@ export function estadoParaReabrir(datos: unknown): EstadoCotizador | null {
   const e = esObj(datos) && esObj(datos.estado) ? datos.estado : null;
   if (!e || (e.producto !== 'rcg' && e.producto !== 'rc') || !esObj(e.comun) || !esObj(e.contrato) || !esObj(e.rcg) || !esObj(e.rc)) return null;
   // Las cotizaciones anteriores a R-101155 no traen el asegurado distinto: el tomador es el asegurado.
-  return { ...e, comun: { ...e.comun, otroAsegurado: otroAseguradoDe(e.comun) } } as unknown as EstadoCotizador;
+  // Ni la dirección del tomador (R-102267): sin ella la emisión usa la ubicación del riesgo, como antes.
+  return { ...e, comun: { direccion: '', ...e.comun, otroAsegurado: otroAseguradoDe(e.comun) } } as unknown as EstadoCotizador;
 }

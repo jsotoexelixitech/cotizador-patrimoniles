@@ -5,6 +5,8 @@ import tailwindcss from '@tailwindcss/vite';
 import { cabecerasFirmaRuta, CABECERA_FIRMA, CABECERA_TS, proxyNexusFirmado } from './servidor/proxyNexus';
 import { correoCliente } from './servidor/correoCliente';
 import { crearServicioIntermediarios } from './servidor/intermediarios';
+import { clienteBusqueda } from './servidor/clienteBusqueda';
+import { rutaNestBloqueada } from './servidor/rutasNest';
 import { configSso, crearResolverUsuarios, escribirCuerpoReescrito, sesionDe, sesionSso } from './servidor/sesionSso';
 import { almacenParametros, archivoParametros, parametrosCompartidos } from './servidor/parametros';
 import { PRODUCTOR_WEB_POR_DEFECTO } from './src/sso/actor';
@@ -111,6 +113,8 @@ export default defineConfig(({ mode }) => {
           // Emitir solo contra QA/dev: con cualquier otro destino la ruta de emisión responde 404.
           bypass: (req) => {
             const url = sinBase(req.url ?? '');
+            // Datos personales de terceros (/api/v1/client/*): jamás por el proxy genérico; solo por /clientes/buscar con sesión validada.
+            if (rutaNestBloqueada(url)) return false;
             if (publico && !rutaPastora(url)) return false;
             // Mismo puerto para admin y cliente: lo que entra por el túnel se trata como cliente (salvo sesión Sys2000).
             if (esClienteReq(req) && !rutaCliente(req)) return false;
@@ -135,6 +139,10 @@ export default defineConfig(({ mode }) => {
       tailwindcss(),
       sesionSso({ cfg: sso, sinBase, habilitado: !publico }),
       parametrosCompartidos({ almacen: tarifa, sso, sinBase, esCliente: (req) => esClienteReq(req), exigirSesionTecnica: produccion, habilitado: !publico }),
+      // Autocompletar por RIF/cédula (R-102267): solo con sesión válida de Sys2000; consulta nest-api con la key del servidor.
+      ...(target
+        ? [clienteBusqueda({ nest: target, nestApiKey: env.NEST_API_KEY, sso, habilitado: !publico, sinBase })]
+        : []),
       // Vista cliente: el correo de la cotización sale solo de aquí (plantilla fija, al tomador guardado, con límite).
       ...(target && nexus
         ? [correoCliente({ nest: target, nestApiKey: env.NEST_API_KEY, nexus, nexusApiKey: env.NEXUS_API_KEY, habilitado: !publico, sinBase, esCliente: (req) => esClienteReq(req) })]

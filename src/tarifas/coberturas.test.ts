@@ -76,3 +76,36 @@ describe('asegurado distinto del tomador (iTop R-101155)', () => {
     expect(p.asegurado).toEqual({ tipo_cedula: 'V', rif: '12345678', nombre: 'JOSÉ', apellido: 'MARIÑA', direccion: 'Caracas', telefono: '04121234567', correo: 'a@b.com' });
   });
 });
+
+describe('teléfono y dirección de cada persona (iTop R-102267)', () => {
+  const base = { cramo: 28, cplan: 'P1', cot: { suma_asegurada: 1, prima_total: 1, coberturas: [], errores: {}, generales: [] }, tipoDoc: 'J', documento: '123456789', nombre: 'Empresa, C.A.', apellido: '', correo: 'a@b.com', telefono: '0412-1234567', direccion: 'Zona industrial, galpón 4', bien: 'B', cproductor: 80080 } as Parameters<typeof armarEmisionCoberturas>[0];
+
+  it('el tomador lleva su dirección y direccion_riesgo la ubicación del riesgo', () => {
+    const p = armarEmisionCoberturas({ ...base, direccionPersona: 'Av. Principal, oficina 3' });
+    expect(p.tomador).toMatchObject({ direccion: 'Av. Principal, oficina 3', telefono: '04121234567' });
+    expect(p.direccion_riesgo).toBe('Zona industrial, galpón 4');
+  });
+
+  it('cotización vieja (sin dirección propia): la dirección de la persona sigue siendo la ubicación del riesgo', () => {
+    for (const direccionPersona of [undefined, '', '   ']) {
+      const p = armarEmisionCoberturas({ ...base, direccionPersona });
+      expect(p.tomador.direccion).toBe('Zona industrial, galpón 4');
+      expect(p.direccion_riesgo).toBe('Zona industrial, galpón 4');
+    }
+  });
+
+  it('asegurado distinto con su teléfono y su dirección', () => {
+    const p = armarEmisionCoberturas({
+      ...base, direccionPersona: 'Av. Principal, oficina 3',
+      asegurado: { tipoDoc: 'V', documento: '12345678', nombre: 'José', apellido: 'Mariña', telefono: '(0414) 765.43.21', direccion: 'Calle 5, casa 2' },
+    });
+    expect(p.asegurado).toMatchObject({ direccion: 'Calle 5, casa 2', telefono: '04147654321', rif: '12345678' });
+    expect(p.tomador).toMatchObject({ direccion: 'Av. Principal, oficina 3', telefono: '04121234567' });
+    expect(p.direccion_riesgo).toBe('Zona industrial, galpón 4');
+  });
+
+  it('asegurado distinto sin esos campos (cotización vieja): usa la ubicación del riesgo y el teléfono del tomador, como antes', () => {
+    const p = armarEmisionCoberturas({ ...base, direccionPersona: 'Av. Principal, oficina 3', asegurado: { tipoDoc: 'V', documento: '12345678', nombre: 'José', apellido: 'Mariña' } });
+    expect(p.asegurado).toMatchObject({ direccion: 'Zona industrial, galpón 4', telefono: '04121234567' });
+  });
+});
