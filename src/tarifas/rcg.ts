@@ -164,7 +164,13 @@ export function descripcionOpcionesRcg(p: ParametrosRcg = PARAMETROS_RCG): strin
     'La opción que no supere a la anterior no se muestra.';
 }
 
-export function sublimite(cobertura: string, limite: number, p: ParametrosRcg = PARAMETROS_RCG): number {
+/**
+ * Monto de una cobertura dentro de la opción. Con contrato adjudicado (iTop R-102267) toda cobertura va al 100 % del
+ * límite, sin porcentaje ni tope: es regla fija, no depende de los Parámetros guardados. Sin contrato aplican los
+ * sublímites de Parámetros (porcentaje del límite con tope).
+ */
+export function sublimite(cobertura: string, limite: number, p: ParametrosRcg = PARAMETROS_RCG, esContrato = false): number {
+  if (esContrato) return limite;
   return cobertura in p.sublimites ? Math.min(limite * (p.pctSublimite / 100), p.sublimites[cobertura]) : limite;
 }
 
@@ -258,7 +264,7 @@ export function cotizarRcg(s: SolicitudRcg, p: ParametrosRcg = PARAMETROS_RCG): 
     errores: e,
     restringida,
     alternativas,
-    coberturas: nombres.map((nombre) => ({ nombre, montos: alternativas.map((a) => sublimite(nombre, a.limite, p)) })),
+    coberturas: nombres.map((nombre) => ({ nombre, montos: alternativas.map((a) => sublimite(nombre, a.limite, p, s.esContrato)) })),
     condiciones: [...condicionesValidas.map((i) => p.condicionesOpcionales[i]), p.condicionFija].filter(Boolean),
     deducible: deducibleRcg(s.moneda, p),
     notaIgtf: s.moneda !== 'Bs.',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { alternativasRcg, cotizarRcg, sublimite, type SolicitudRcg } from './rcg';
+import { alternativasRcg, cotizarRcg, PARAMETROS_RCG, sublimite, type SolicitudRcg } from './rcg';
 import { actividadesDeClase, cotizarRc, opcionesRce, opcionesRcp, TARIFA, type SolicitudRc } from './rcp-rce';
 
 describe('RCG', () => {
@@ -126,5 +126,42 @@ describe('Parámetros configurables', () => {
     const { PARAMETROS_RC } = await import('./rcp-rce');
     const p = { ...PARAMETROS_RC, opcionesRcp: PARAMETROS_RC.opcionesRcp.map((o) => ({ ...o, medica: o.medica * 2 })) };
     expect(opcionesRcp(120000, 10, 1, 0, true, false, p).map((x) => x.prima)).toEqual([1500, 1800, 2700]);
+  });
+});
+
+describe('sublímites según contrato adjudicado (iTop R-102267)', () => {
+  const DEFENSA = 'Responsabilidad Civil Defensa Penal y Asistencia Legal';
+  const solicitud = (esContrato: boolean): SolicitudRcg => ({
+    sucursal: 'Caracas', usuario: 'Ana', correoUsuario: '', asegurado: 'Empresa C.A.', rif: 'J-1', correoDestinatario: 'a@b.com',
+    intermediario: '', ubicacion: '', moneda: 'USD', clase: 1, indole: 'Farmacias', actividadEspecifica: 'Venta de medicinas',
+    esContrato, numeroContrato: esContrato ? 'CT-1' : '', objetoObra: esContrato ? 'Obra' : '', coasegurado: esContrato ? 'Constructora' : '',
+    limite: 100000, tasa: 0.5, condiciones: [],
+  });
+
+  it('con contrato toda cobertura va al 100 % del límite, sin porcentaje ni tope', () => {
+    expect(sublimite(DEFENSA, 100000, PARAMETROS_RCG, true)).toBe(100000);
+    expect(sublimite('Riesgo de Vecinos', 50000, PARAMETROS_RCG, true)).toBe(50000);
+  });
+
+  it('sin contrato sigue igual: porcentaje del límite con tope de Parámetros', () => {
+    expect(sublimite(DEFENSA, 100000, PARAMETROS_RCG, false)).toBe(20000);
+    expect(sublimite(DEFENSA, 100000)).toBe(20000);
+  });
+
+  it('con contrato no depende de lo que haya en los parámetros guardados', () => {
+    const p = { ...PARAMETROS_RCG, pctSublimite: 5, sublimites: { ...PARAMETROS_RCG.sublimites, [DEFENSA]: 1 } };
+    expect(sublimite(DEFENSA, 100000, p, true)).toBe(100000);
+    expect(sublimite(DEFENSA, 100000, p, false)).toBe(1);
+  });
+
+  it('cotizarRcg: con contrato todas las coberturas = límite de cada opción; la prima no cambia', () => {
+    const con = cotizarRcg(solicitud(true));
+    const sin = cotizarRcg(solicitud(false));
+    expect(con.errores).toEqual({});
+    expect(con.coberturas.length).toBeGreaterThan(0);
+    for (const c of con.coberturas) expect(c.montos).toEqual(con.alternativas.map((a) => a.limite));
+    expect(con.alternativas.map((a) => [a.limite, a.prima])).toEqual(sin.alternativas.map((a) => [a.limite, a.prima]));
+    // Sin contrato todavía hay coberturas con sublímite.
+    expect(sin.coberturas.some((c) => c.montos.some((m, i) => m < sin.alternativas[i].limite))).toBe(true);
   });
 });

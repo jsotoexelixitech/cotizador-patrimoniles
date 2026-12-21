@@ -16,7 +16,7 @@ import { Requisitos, type Requisito } from '../components/ui/Requisitos';
 import { Comparador, TarjetaOpcion, VerMas } from './CotizacionStep';
 import { TraerPorCodigo } from './ProductoStep';
 import {
-  crearCheckout, emitirComoPendiente, ErrorCotizacion, reintentarCotizacion, textoEmitidaPor, traerCotizacion, type Checkout, type CotizacionGuardada, type PolizaDeCotizacion,
+  crearCheckout, emitirComoPendiente, ErrorCotizacion, guardarCotizacion, reintentarCotizacion, textoEmitidaPor, traerCotizacion, type Checkout, type CotizacionGuardada, type PolizaDeCotizacion,
 } from '../api/cotizaciones';
 import { Aviso } from '../components/ui/Aviso';
 import { BannerExito } from '../components/ui/BannerExito';
@@ -46,6 +46,8 @@ import { solicitudesDeCotizacion } from '../solicitudes/desdeEmision';
 import type { DatosSolicitud } from '../solicitudes/solicitudes';
 import { SolicitudesParaFirmar } from './SolicitudesFirma';
 import { RepresentanteLegalBloque } from './RepresentanteLegalBloque';
+import { ContactoFaltanteBloque } from './ContactoFaltanteBloque';
+import { completarContactoDatos, contactoDeDatos, faltantesContacto, type ContactoEmision } from '../cotizaciones/contacto';
 import { esJuridico, faltantesRepresentante, REPRESENTANTE_VACIO, type RepresentanteLegal } from '../solicitudes/representante';
 import { CargaMarca } from '../components/carga/CargaMarca';
 
@@ -156,6 +158,11 @@ function Cotizacion({ codigo }: { codigo: string }) {
   useEffect(() => {
     if (traido?.representanteNombre) setRepresentante((r) => (r.nombre ? r : { nombre: traido.representanteNombre ?? '', cedula: traido.representanteCedula ?? '' }));
   }, [traido?.representanteNombre, traido?.representanteCedula]);
+  // Teléfono y dirección (tomador y asegurado distinto): obligatorios para pagar o emitir. Una cotización guardada sin ellos
+  // los pide aquí y, al continuar, se guarda una cotización nueva con los datos completos (Nexus no edita la guardada).
+  const [contacto, setContacto] = useState<ContactoEmision>({ tomador: {} });
+  const datosTraidos = cot?.datos;
+  useEffect(() => { if (datosTraidos) setContacto(contactoDeDatos(datosTraidos)); }, [cot?.codigo]); // eslint-disable-line react-hooks/exhaustive-deps
   const [ocupado, setOcupado] = useState(false);
   const [emitiendo, setEmitiendo] = useState(false);
   const [errorPago, setErrorPago] = useState<string | null>(null);
@@ -224,8 +231,30 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const pideRepresentante = esJuridico(d.tomador.tipoDoc);
   const faltaRepresentante = faltantesRepresentante(d.tomador.tipoDoc, representante);
 
+  // ¿Esta cotización abierta no trae el contacto? Entonces se pide aquí; el respaldo (ubicación del riesgo) solo sirve para
+  // las ya pagadas, que emite Nexus con el body que ya tiene.
+  const pideContacto = abierta && faltantesContacto(contactoDeDatos(d)).length > 0;
+  const faltaContacto = pideContacto ? faltantesContacto(contacto) : [];
+  const faltas = [...faltaRepresentante, ...faltaContacto];
+
+  /** Guarda la cotización completa y la abre: ahí se paga o emite con los datos ya dentro de cada body de emisión. */
+  const guardarContacto = async () => {
+    if (faltaContacto.length) return;
+    setOcupado(true);
+    setErrorPago(null);
+    try {
+      const nueva = await guardarCotizacion(d.producto, completarContactoDatos(d, contacto));
+      toast.success('Datos guardados', `Cotización ${nueva.codigo}: ya puedes continuar.`);
+      abrirConsulta(nueva.codigo);
+    } catch (e) {
+      setErrorPago(e instanceof Error ? e.message : String(e));
+    } finally {
+      setOcupado(false);
+    }
+  };
+
   const pagar = async () => {
-    if (!elegida || faltaRepresentante.length) return;
+    if (!elegida || faltaRepresentante.length || pideContacto) return;
     setOcupado(true);
     setErrorPago(null);
     try {
@@ -247,7 +276,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
    * cliente nunca llega aquí: el botón no se pinta en su vista, el proxy bloquea la ruta y Nexus exige el origen admin.
    */
   const emitirPendiente = async () => {
-    if (!admin || !elegida || faltaRepresentante.length) return;
+    if (!admin || !elegida || faltaRepresentante.length || pideContacto) return;
     const cuantas = aPagar.length > 1 ? `las ${aPagar.length} pólizas` : 'la póliza';
     if (!window.confirm(`Se emitirá sin pago ${cuantas} de la opción ${elegida.opcion} (${m(elegida.prima)}); el recibo queda pendiente de cobro. ¿Emitir como pendiente?`)) return;
     setOcupado(true);
@@ -337,6 +366,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const requisitos: Requisito[] = [
     { ok: puedePagar, texto: elegida ? `Opción ${elegida.opcion} elegida` : 'Elige una opción' },
     ...(pideRepresentante ? [{ ok: faltaRepresentante.length === 0, texto: 'Representante legal: nombre y cédula' }] : []),
+    { ok: !pideContacto || faltaContacto.length === 0, texto: d.asegurado ? 'Teléfono y dirección del tomador y del asegurado' : 'Teléfono y dirección del asegurado' },
     { ok: acepta, texto: 'Términos y Condiciones aceptados' },
   ];
 
@@ -511,10 +541,10 @@ function Cotizacion({ codigo }: { codigo: string }) {
           </div>
 
           {/* Tarjeta de pago: total y un solo botón; los requisitos (representante legal, aceptación) se piden en la hoja. */}
-          <aside className="cg__lado" aria-label={pagoAbierto ? (admin ? 'Mandar a pagar' : 'Pagar y emitir la póliza') : 'Resumen'} {...entra(2)}>
+          <aside className="cg__lado" aria-label={pagoAbierto ? (admin ? 'Ir a pagar' : 'Pagar y emitir la póliza') : 'Resumen'} {...entra(2)}>
             <div className="rc">
               <div className="rc__cab">
-                <p className="rc__sobre">{pagoAbierto ? (admin ? 'Mandar a pagar' : 'Total a pagar') : 'Prima anual'}</p>
+                <p className="rc__sobre">{pagoAbierto ? (admin ? 'Ir a pagar' : 'Total a pagar') : 'Prima anual'}</p>
                 <p className="rc__prima">{elegida ? <Monto valor={elegida.prima} moneda={d.moneda} /> : '—'}</p>
                 <p className="rc__det">{elegida ? `Opción ${elegida.opcion} · suma ${m(elegida.limite)}` : 'Elige una opción'}</p>
               </div>
@@ -534,7 +564,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
                 ) : (
                   <>
                     <Button variant="primary" size="lg" className="lm-btn--bloque" onClick={() => setHoja('pago')}>
-                      <CreditCard size={16} /> {admin ? 'Mandar a pagar o emitir' : `Pagar ${m(elegida!.prima)}`} <ArrowRight size={16} />
+                      <CreditCard size={16} /> {admin ? 'Ir a pagar o emitir' : `Pagar ${m(elegida!.prima)}`} <ArrowRight size={16} />
                     </Button>
                     <p className="text-[0.84rem] text-slate-500">
                       {admin ? 'Con el pago confirmado la póliza se emite sola, como pagada.' : 'Con el pago confirmado, tu póliza se emite de inmediato.'}
@@ -550,7 +580,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
       )}
 
       {/* Pago: requisitos y acciones (lo que antes ocupaba el panel lateral completo). */}
-      <Hoja abierta={hoja === 'pago' && pagoAbierto && puedePagar} onCerrar={() => setHoja(null)} titulo={admin ? 'Mandar a pagar o emitir' : 'Pagar y emitir la póliza'}
+      <Hoja abierta={hoja === 'pago' && pagoAbierto && puedePagar} onCerrar={() => setHoja(null)} titulo={admin ? 'Ir a pagar o emitir' : 'Pagar y emitir la póliza'}
         descripcion={elegida ? `Opción ${elegida.opcion} · ${m(elegida.prima)} · suma ${m(elegida.limite)}` : undefined}>
         <div className="space-y-4">
           <p className="text-[0.9rem] text-slate-500">
@@ -572,25 +602,34 @@ function Cotizacion({ codigo }: { codigo: string }) {
             </div>
           )}
           {pideRepresentante && <RepresentanteLegalBloque valor={representante} onChange={setRepresentante} disabled={ocupado} />}
+          {pideContacto && <ContactoFaltanteBloque valor={contacto} onChange={setContacto} hayAsegurado={!!d.asegurado} disabled={ocupado} />}
           <Casilla checked={acepta} onChange={setAcepta}>
             {admin ? 'El tomador aprobó esta opción, declara que la información es veraz y acepta los Términos y Condiciones.'
               : 'Apruebo esta opción, declaro que la información es veraz y acepto los Términos y Condiciones.'}
           </Casilla>
-          <Requisitos titulo={admin ? 'Para mandar a pagar o emitir' : 'Para pagar'} items={requisitos} />
+          <Requisitos titulo={admin ? 'Para ir a pagar o emitir' : 'Para pagar'} items={requisitos} />
           {errorPago && <Aviso tono="error">{errorPago}</Aviso>}
           {pideRepresentante && faltaRepresentante.length > 0 && (
             <p className="text-[0.86rem] text-[#7A4A00] font-semibold">
-              Para {admin ? 'mandar a pagar o emitir' : 'pagar'} completa los datos del representante legal: nombre y apellido, y cédula.
+              Para {admin ? 'ir a pagar o emitir' : 'pagar'} completa los datos del representante legal: nombre y apellido, y cédula.
             </p>
           )}
           <div className="grid gap-2.5">
-            <Button variant="primary" size="lg" className="lm-btn--bloque" disabled={!acepta || ocupado || faltaRepresentante.length > 0} onClick={() => void pagar()}
-              title={faltaRepresentante.join(' ') || undefined}>
-              {ocupado && !emitiendo ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />}
-              {ocupado && !emitiendo ? 'Abriendo el pago…' : admin ? 'Generar enlace de pago' : `Pagar ${elegida ? m(elegida.prima) : ''}`}
-            </Button>
+            {pideContacto ? (
+              <Button variant="primary" size="lg" className="lm-btn--bloque" disabled={ocupado || faltas.length > 0} onClick={() => void guardarContacto()}
+                title={faltas.join(' ') || undefined}>
+                {ocupado ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
+                {ocupado ? 'Guardando…' : 'Guardar datos y continuar'}
+              </Button>
+            ) : (
+              <Button variant="primary" size="lg" className="lm-btn--bloque" disabled={!acepta || ocupado || faltaRepresentante.length > 0} onClick={() => void pagar()}
+                title={faltaRepresentante.join(' ') || undefined}>
+                {ocupado && !emitiendo ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />}
+                {ocupado && !emitiendo ? 'Abriendo el pago…' : admin ? 'Generar enlace de pago' : `Pagar ${elegida ? m(elegida.prima) : ''}`}
+              </Button>
+            )}
             {/* Solo el canal: el cliente siempre paga (ni el proxy ni Nexus aceptan esta emisión desde su vista). */}
-            {admin && (
+            {admin && !pideContacto && (
               <Button variant="secondary" size="lg" className="lm-btn--bloque" disabled={!acepta || ocupado || faltaRepresentante.length > 0} onClick={() => void emitirPendiente()}
                 title={faltaRepresentante.join(' ') || 'Se emitirá sin pago; el recibo queda pendiente de cobro'}>
                 {emitiendo ? <Loader2 size={16} className="animate-spin" /> : <FileCheck2 size={16} />}
@@ -637,6 +676,10 @@ function Cotizacion({ codigo }: { codigo: string }) {
               {d.asegurado && <Dato label="RIF / cédula del asegurado">{d.asegurado.rif}</Dato>}
               <Dato label="Correo">{d.tomador.correo}</Dato>
               <Dato label="Actividad">{[d.riesgo.indole, d.riesgo.actividad].filter(Boolean).join(' · ')}</Dato>
+              {d.tomador.telefono?.trim() && <Dato label={d.asegurado ? 'Teléfono del tomador' : 'Teléfono'}>{d.tomador.telefono}</Dato>}
+              {d.tomador.direccion && <Dato label={d.asegurado ? 'Dirección del tomador' : 'Dirección del asegurado'}>{d.tomador.direccion}</Dato>}
+              {d.asegurado?.telefono && <Dato label="Teléfono del asegurado">{d.asegurado.telefono}</Dato>}
+              {d.asegurado?.direccion && <Dato label="Dirección del asegurado">{d.asegurado.direccion}</Dato>}
               <Dato label="Ubicación del riesgo">{d.tomador.ubicacion}</Dato>
               <Dato label={cot.vencida ? 'Venció el' : 'Válida hasta'}>{fecha(cot.expiraEn)}</Dato>
               {d.riesgo.contrato && <Dato label="Contrato">{d.riesgo.contrato}</Dato>}

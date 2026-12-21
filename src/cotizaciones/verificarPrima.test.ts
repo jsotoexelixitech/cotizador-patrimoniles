@@ -4,9 +4,10 @@ import { coberturasRc, coberturasRcg } from '../tarifas/emision-rc';
 import { cotizarRcg, PARAMETROS_RCG, tasaPromedio } from '../tarifas/rcg';
 import { actividadesDeClase, cotizarRc, opcionalesDe, PARAMETROS_RC, tasaMedia } from '../tarifas/rcp-rce';
 import { parametrosOficiales, type Parametros } from '../tarifas/parametrosCompartidos';
-import { datosCotizacionRc, datosCotizacionRcg, type DatosCotizacion, type EstadoCotizador } from './snapshot';
+import { datosCotizacionRc, datosCotizacionRcg, estadoParaReabrir, type DatosCotizacion, type EstadoCotizador } from './snapshot';
 import { EMISOR_CLIENTE, solicitudRc, solicitudRcg } from './solicitud';
 import { estadoComoCliente, verificarCotizacionCliente } from './verificarPrima';
+import { completarContactoDatos, contactoDeDatos, faltantesContacto } from './contacto';
 
 // Estado completo del cotizador tal como lo deja la vista cliente.
 const comun = {
@@ -203,5 +204,99 @@ describe('asegurado distinto en la verificación del servidor (iTop R-101155)', 
     const agregado = viaJson(datosRcg()) as DatosCotizacion;
     agregado.asegurado = { nombre: 'X', tipoDoc: 'V', documento: '1', rif: 'V-1' };
     expect(verificarCotizacionCliente(agregado, cfg)).toMatch(/trae un asegurado que no está/);
+  });
+});
+
+describe('contrato adjudicado: coberturas al 100 % y cotizaciones ya guardadas (iTop R-102267)', () => {
+  const k = { esContrato: true, numero: 'CT-1', objeto: 'Obra norte', coasegurado: 'Constructora XYZ, C.A.', vigencia: 'Anual' };
+  const conContrato = { ...estadoRcg, contrato: k } as EstadoCotizador;
+  type Body = { coberturas: { suma: number; prima: number }[]; prima_total: number };
+
+  it('la cotización nueva con contrato lleva toda cobertura a la suma del límite y pasa la verificación', () => {
+    const d = viaJson(datosRcg(conContrato)) as DatosCotizacion;
+    for (const a of d.alternativas) {
+      const b = (d.emisiones as Record<string, Body>)[a.opcion];
+      expect(b.coberturas.every((c) => c.suma === a.limite)).toBe(true);
+    }
+    expect(verificarCotizacionCliente(d, cfg)).toBeNull();
+  });
+
+  it('la prima no cambia con contrato respecto de la misma cotización sin contrato', () => {
+    const con = datosRcg(conContrato);
+    const sin = datosRcg(estadoRcg);
+    expect(con.alternativas.map((a) => a.prima)).toEqual(sin.alternativas.map((a) => a.prima));
+  });
+
+  it('una cotización con contrato guardada ANTES del cambio (sublímites en las sumas de las coberturas) sigue verificándose y emitiéndose', () => {
+    const d = viaJson(datosRcg(conContrato)) as DatosCotizacion;
+    for (const a of d.alternativas) {
+      const b = (d.emisiones as Record<string, Body>)[a.opcion];
+      // Como las dejaba la regla anterior: las coberturas incluidas (prima 0) con el 30 % del límite.
+      b.coberturas.filter((c) => c.prima <= 0.01).forEach((c) => { c.suma = Math.round(a.limite * 0.3 * 100) / 100; });
+      d.coberturas.forEach((c) => { c.montos = c.montos.map((m) => m * 0.3); });
+    }
+    expect(verificarCotizacionCliente(d, cfg)).toBeNull();
+  });
+});
+
+describe('teléfono y dirección en la cotización guardada y su emisión (iTop R-102267)', () => {
+  type Persona = { direccion: string; telefono: string };
+  type Body = { tomador: Persona; asegurado?: Persona; direccion_riesgo: string };
+  const nuevos = { direccion: 'Av. Principal, oficina 3', telefono: '0412 1234567' };
+
+  it('la emisión de RCG lleva la dirección del tomador y la ubicación del riesgo por separado', () => {
+    const d = datosRcg({ ...estadoRcg, comun: { ...comun, ...nuevos } } as EstadoCotizador);
+    for (const a of d.alternativas) {
+      const b = (d.emisiones as Record<string, Body>)[a.opcion];
+      expect(b.tomador).toMatchObject({ direccion: 'Av. Principal, oficina 3', telefono: '04121234567' });
+      expect(b.direccion_riesgo).toBe('Caracas, Chacao');
+    }
+    expect(d.tomador).toMatchObject({ direccion: 'Av. Principal, oficina 3', telefono: '0412 1234567', ubicacion: 'Caracas, Chacao' });
+  });
+
+  it('con asegurado distinto, cada persona con su teléfono y dirección; la verificación del servidor lo acepta', () => {
+    const otroAsegurado = { activo: true, nombre: 'Jorge Luis', apellido: 'Mariña', tipoDoc: 'V', documento: '12345678', telefono: '0414 7654321', direccion: 'Calle 5, casa 2' };
+    const e = { ...estadoRcg, comun: { ...comun, ...nuevos, otroAsegurado } } as EstadoCotizador;
+    const d = datosRcg(e);
+    const b = (d.emisiones as Record<string, Body>).I;
+    expect(b.tomador).toMatchObject({ direccion: 'Av. Principal, oficina 3', telefono: '04121234567' });
+    expect(b.asegurado).toMatchObject({ direccion: 'Calle 5, casa 2', telefono: '04147654321' });
+    expect(d.asegurado).toMatchObject({ telefono: '0414 7654321', direccion: 'Calle 5, casa 2' });
+    expect(verificarCotizacionCliente(viaJson(d), cfg)).toBeNull();
+    // RCP + RCE también.
+    const r = datosRc({ ...estadoRc, comun: { ...comun, ...nuevos, otroAsegurado } } as EstadoCotizador);
+    const bodies = (r.emisiones as Record<string, Body[]>).I;
+    expect(bodies.every((x) => x.asegurado?.direccion === 'Calle 5, casa 2' && x.tomador.direccion === 'Av. Principal, oficina 3')).toBe(true);
+    expect(verificarCotizacionCliente(viaJson(r), cfg)).toBeNull();
+  });
+
+  it('cotización vieja (sin esos campos): la dirección de la persona es la ubicación del riesgo y se sigue emitiendo', () => {
+    const d = datosRcg(); // el estado de prueba no trae direccion ni datos del asegurado
+    const b = (d.emisiones as Record<string, Body>).I;
+    expect(b.tomador.direccion).toBe('Caracas, Chacao');
+    expect(b.direccion_riesgo).toBe('Caracas, Chacao');
+    expect(d.tomador).not.toHaveProperty('direccion');
+    const viejo = estadoParaReabrir(viaJson(d));
+    expect(viejo?.comun.direccion).toBe('');
+    expect(verificarCotizacionCliente(viaJson(d), cfg)).toBeNull();
+  });
+});
+
+describe('cotización guardada sin contacto: se completa y se vuelve a guardar sin tocar la prima (R-102267)', () => {
+  it('la copia completada pasa la verificación del servidor, con y sin asegurado distinto', () => {
+    const otroAsegurado = { activo: true, nombre: 'Jorge Luis', apellido: 'Mariña', tipoDoc: 'V', documento: '12345678' };
+    for (const e of [estadoRcg, { ...estadoRcg, comun: { ...comun, otroAsegurado } } as EstadoCotizador]) {
+      const vieja = viaJson(datosRcg(e)) as DatosCotizacion;
+      expect(faltantesContacto(contactoDeDatos(vieja)).length).toBeGreaterThan(0);
+      const nueva = completarContactoDatos(vieja, {
+        tomador: { telefono: '0412 1234567', direccion: 'Av. Principal' },
+        ...(vieja.asegurado ? { asegurado: { telefono: '0414 7654321', direccion: 'Calle 5' } } : {}),
+      });
+      expect(faltantesContacto(contactoDeDatos(nueva))).toEqual([]);
+      expect(nueva.alternativas).toEqual(vieja.alternativas);
+      expect(verificarCotizacionCliente(viaJson(nueva), cfg)).toBeNull();
+      expect((nueva.emisiones as Record<string, { tomador: { direccion: string }; direccion_riesgo: string }>).I)
+        .toMatchObject({ tomador: { direccion: 'Av. Principal' }, direccion_riesgo: 'Caracas, Chacao' });
+    }
   });
 });

@@ -88,7 +88,13 @@ export function cotizarCoberturas(plan: PlanTarifa, elegidas: string[] | null, s
 
 export interface DatosEmisionCoberturas {
   cramo: number; cplan: string; cot: CotizacionCoberturas;
-  tipoDoc: string; documento: string; nombre: string; apellido: string; correo: string; telefono: string; direccion: string;
+  tipoDoc: string; documento: string; nombre: string; apellido: string; correo: string;
+  /** Teléfono del tomador. */
+  telefono: string;
+  /** Ubicación del riesgo (`direccion_riesgo`). Si el tomador no trae dirección propia, también es la suya (compatibilidad). */
+  direccion: string;
+  /** Dirección del tomador (`tomador.direccion`, iTop R-102267); vacía = se usa la ubicación del riesgo, como antes. */
+  direccionPersona?: string;
   /** Bien o actividad asegurada (xdescrip1). */
   bien: string;
   /** Ramo 38: número de apartamento o unidad. */
@@ -97,10 +103,11 @@ export interface DatosEmisionCoberturas {
   /** Datos libres para la descripción de la póliza (nest-api `datos_bien` → xdescrip3 y xdescrip4). */
   datosBien?: DatoBien[];
   /**
-   * Asegurado distinto del tomador (iTop R-101155). Sin él nest-api usa el tomador como asegurado. Dirección, teléfono y
-   * correo son los del tomador: el formulario no los pide.
+   * Asegurado distinto del tomador (iTop R-101155). Sin él nest-api usa el tomador como asegurado. Con R-102267 trae su
+   * propio teléfono y dirección; si faltan (cotizaciones anteriores) se usan los del tomador / la ubicación del riesgo,
+   * como antes. El correo sigue siendo el del tomador.
    */
-  asegurado?: { tipoDoc: string; documento: string; nombre: string; apellido: string };
+  asegurado?: { tipoDoc: string; documento: string; nombre: string; apellido: string; telefono?: string; direccion?: string };
 }
 
 /** Dato libre del bien: nest-api lo imprime como «etiqueta: valor» en xdescrip3 y xdescrip4 (250 caracteres cada uno). */
@@ -133,16 +140,17 @@ export function datosBienContrato(k: { esContrato: boolean; numero: string; obje
 export function armarEmisionCoberturas(x: DatosEmisionCoberturas) {
   const datosBien = normalizarDatosBien(x.datosBien);
   const tipoDe = (t: string) => (['V', 'E', 'J', 'G', 'P'].includes(t.trim().toUpperCase().charAt(0)) ? t.trim().toUpperCase().charAt(0) : 'V');
-  const personaDe = (p: { tipoDoc: string; documento: string; nombre: string; apellido: string }) => ({
+  // direccion de cada persona = la suya; sin ella, la ubicación del riesgo. Teléfono: el suyo; sin él, el del tomador.
+  const personaDe = (p: { tipoDoc: string; documento: string; nombre: string; apellido: string; telefono?: string; direccion?: string }) => ({
     tipo_cedula: tipoDe(p.tipoDoc),
     rif: p.documento.replace(/\D/g, ''),
     nombre: p.nombre.trim().toUpperCase(),
     apellido: p.apellido.trim().toUpperCase(),
-    direccion: x.direccion.trim(),
-    telefono: x.telefono.replace(/\D/g, ''),
+    direccion: (p.direccion ?? '').trim() || x.direccion.trim(),
+    telefono: (p.telefono ?? '').replace(/\D/g, '') || x.telefono.replace(/\D/g, ''),
     correo: x.correo.trim(),
   });
-  const persona = personaDe(x);
+  const persona = personaDe({ ...x, direccion: x.direccionPersona });
   return {
     cramo: x.cramo,
     cplan: x.cplan,

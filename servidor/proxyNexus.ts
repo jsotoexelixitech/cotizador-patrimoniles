@@ -15,6 +15,7 @@ import { verificarCotizacionCliente, type ConfigVerificacion } from '../src/coti
 import { aplicarSesionACotizacion, productorDe } from '../src/sso/actor';
 import { errorSumaMaxima, umbralesRevision, type UmbralesRevision } from '../src/cotizaciones/revision';
 import type { Parametros } from '../src/tarifas/parametrosCompartidos';
+import { contactoDeDatos, faltantesContacto } from '../src/cotizaciones/contacto';
 import { actorDeSesion, exigePrimaOficial, puedeResolverRevision, responderSesionInvalida, sesionResuelta, type ConfigSso } from './sesionSso';
 
 export const CABECERA_FIRMA = 'x-cotizador-firma';
@@ -145,6 +146,36 @@ async function crearCotizacion(o: OpcionesProxyNexus, req: IncomingMessage, res:
   res.end(Buffer.from(await r.arrayBuffer()));
 }
 
+const RUTA_PAGO = /^\/nexus\/api\/cotizaciones-rc\/([A-Za-z0-9-]+)\/(checkout|emitir-pendiente)$/;
+
+/**
+ * Pagar o emitir una cotización abierta exige el teléfono y la dirección del tomador (y del asegurado distinto), por
+ * legitimación de capitales. Se comprueba aquí contra lo guardado en Nexus, no solo en la pantalla: sin ellos 400 y el
+ * checkout no se crea. No toca las ya pagadas (las emite Nexus con el body guardado, con el respaldo de la ubicación
+ * del riesgo) ni los reintentos: así un pago hecho nunca queda sin póliza.
+ */
+async function exigirContacto(o: OpcionesProxyNexus, res: ServerResponse, codigo: string, next: () => void) {
+  let r: Response;
+  try {
+    r = await fetch(`${o.nexus}/api/cotizaciones-rc/${encodeURIComponent(codigo)}`, {
+      headers: { 'x-cotizador-origen': 'cliente', ...(o.apiKey ? { 'x-api-key': o.apiKey } : {}) }, signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    return responder(res, 502, 'Sin conexión con Exélixi Nexus.');
+  }
+  // No existe o venció: que responda Nexus como siempre.
+  if (r.status === 404 || r.status === 410) return next();
+  if (!r.ok) return responder(res, 502, 'No se pudo consultar la cotización guardada.');
+  const cot = ((await r.json().catch(() => null)) as { data?: { estado?: unknown; datos?: unknown } } | null)?.data;
+  if (!cot || (cot.estado !== 'cotizada' && cot.estado !== 'pendiente_pago')) return next();
+  const d = esObjeto(cot.datos) ? cot.datos : null;
+  const tomador = d && esObjeto(d.tomador) ? d.tomador : {};
+  const faltan = faltantesContacto(contactoDeDatos({ tomador, ...(d && esObjeto(d.asegurado) ? { asegurado: d.asegurado } : {}) }));
+  if (faltan.length) return responder(res, 400, `Antes de pagar o emitir, completa los datos de contacto. ${faltan.join(' ')}`);
+  next();
+}
+const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+
 const RUTA_REVISION = /^\/nexus\/api\/cotizaciones-rc\/([A-Za-z0-9-]+)\/revision\/(aprobar|rechazar)$/;
 const MAX_MOTIVO = 500;
 
@@ -202,6 +233,14 @@ export function proxyNexusFirmado(o: OpcionesProxyNexus): Plugin {
       resolverRevision(o, req, res, ruta, revision[2]).catch((e: Error) => {
         console.error(`[cotizador] error al resolver la revisión técnica: ${e.message}`);
         if (!res.headersSent) responder(res, 500, 'No se pudo resolver la revisión técnica.');
+      });
+      return;
+    }
+    const pago = RUTA_PAGO.exec(ruta);
+    if (pago) {
+      exigirContacto(o, res, pago[1], next).catch((e: Error) => {
+        console.error(`[cotizador] error al validar el contacto antes de pagar: ${e.message}`);
+        if (!res.headersSent) responder(res, 500, 'No se pudo validar la cotización.');
       });
       return;
     }
