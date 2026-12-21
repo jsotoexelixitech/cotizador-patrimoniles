@@ -12,9 +12,9 @@ export const MENSAJES: Record<IdPantalla, string> = {
   producto: '¡Hola! Soy Raymundo. Cuéntame de tu negocio y en pocos pasos tendrás tu cotización. Elige el seguro para empezar.',
   modo: 'Puedes cotizar la cobertura Patronal, la Empresarial o las dos juntas. Con las dos, haces un solo pago.',
   identidad: 'Dime a nombre de quién va la cotización: con el nombre y el RIF o la cédula es suficiente.',
-  contacto: 'Dime a qué correo te enviamos la cotización y dónde está el negocio. Cuidamos tus datos como si fueran nuestros.',
+  contacto: 'Dime a qué correo te enviamos la cotización y cómo contactarte: tu teléfono y tu dirección. Cuidamos tus datos como si fueran nuestros.',
   elabora: 'Estos datos saldrán impresos en el documento de la cotización.',
-  fianza: '¿Tu cotización responde a un contrato o a una fianza? Si no, solo marca «No» y seguimos.',
+  fianza: '¿Tu cotización responde a un contrato adjudicado? Si no, solo marca «No» y seguimos.',
   clase: 'Elige la categoría que mejor describa tu negocio. Si dudas, escoge la más parecida: en el siguiente paso me das más detalle.',
   actividad: 'Cuéntame en tus palabras a qué se dedica el negocio. Entre más claro, más justa será tu cotización.',
   'clase-rc': 'Dime a qué se dedica la empresa. Primero la categoría y luego la actividad exacta.',
@@ -41,7 +41,7 @@ export const MENSAJE_FALTA_DATO = 'Casi listo: falta un dato para poder seguir. 
 
 /** Reacciones breves a lo que el usuario elige. */
 export const REACCIONES = {
-  fianzaSi: 'Perfecto, con contrato o fianza cambian algunas coberturas. Te pido unos datos más del contrato.',
+  fianzaSi: 'Perfecto, con un contrato adjudicado cambian algunas coberturas. Te pido unos datos más del contrato.',
   juridico: 'Si es una empresa, al emitir te pediremos los datos de su representante legal.',
   opcion: (op: string) => `Vas con la Opción ${op}.`,
   modo: { p: 'Solo Patronal: buena elección si quieres proteger a tu empresa frente a sus trabajadores.', e: 'Solo Empresarial: la cobertura que va en exceso de la Patronal.', both: 'Las dos juntas: dos pólizas con un solo pago.' },

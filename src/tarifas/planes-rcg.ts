@@ -127,15 +127,19 @@ export interface DatosEmisionPlan {
   nombre: string;
   apellido: string;
   correo: string;
+  /** Teléfono del tomador. */
   telefono: string;
+  /** Ubicación del riesgo; si el tomador no trae dirección propia, también es la suya (compatibilidad). */
   direccion: string;
+  /** Dirección del tomador (iTop R-102267); vacía = se usa `direccion`, como antes. */
+  direccionPersona?: string;
   /** xdescrip1..4 del bien asegurado. */
   bien: [string, string, string, string];
   pep: boolean;
   cproductor: number;
   fecha?: Date;
-  /** Asegurado distinto del tomador (iTop R-101155); sin él el asegurado es el tomador. Contacto = el del tomador. */
-  asegurado?: { tipoDoc: string; documento: string; nombre: string; apellido: string };
+  /** Asegurado distinto del tomador (iTop R-101155); sin él el asegurado es el tomador. Teléfono y dirección: los suyos (R-102267) o, si faltan, los del tomador. */
+  asegurado?: { tipoDoc: string; documento: string; nombre: string; apellido: string; telefono?: string; direccion?: string };
 }
 
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -148,16 +152,16 @@ const tipoCedula = (v: string) => {
 export function armarEmisionPlan(x: DatosEmisionPlan) {
   const hoy = x.fecha ?? new Date();
   const hasta = new Date(hoy.getFullYear() + 1, hoy.getMonth(), hoy.getDate());
-  const personaDe = (p: { tipoDoc: string; documento: string; nombre: string; apellido: string }) => ({
+  const personaDe = (p: { tipoDoc: string; documento: string; nombre: string; apellido: string; telefono?: string; direccion?: string }) => ({
     tipo: tipoCedula(p.tipoDoc),
     rif: Number(p.documento.replace(/\D/g, '')) || null,
     nombre: p.nombre.trim().toUpperCase(),
     apellido: p.apellido.trim().toUpperCase(),
-    telefono: x.telefono.replace(/\D/g, ''),
+    telefono: (p.telefono ?? '').replace(/\D/g, '') || x.telefono.replace(/\D/g, ''),
     correo: x.correo.trim(),
-    direccion: x.direccion.trim(),
+    direccion: (p.direccion ?? '').trim() || x.direccion.trim(),
   });
-  const persona = personaDe(x);
+  const persona = personaDe({ ...x, direccion: x.direccionPersona });
   const aseg = x.asegurado ? personaDe(x.asegurado) : persona;
   return {
     keys: { cnpoliza_rel: null, cplan: x.plan.cplan, cramo: x.plan.cramo },
