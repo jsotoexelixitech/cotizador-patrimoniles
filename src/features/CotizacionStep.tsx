@@ -232,7 +232,7 @@ function CotizacionRcg({ pantalla }: { pantalla: IdPantalla }) {
       )}
 
       <Hoja ancho="lg" abierta={hoja === 'coberturas'} onCerrar={() => setHoja(null)}
-        titulo={`Coberturas ${esContrato ? 'con contrato (7)' : 'sin contrato (13)'}`} descripcion="Sublímite del 30 % con tope en las coberturas marcadas.">
+        titulo={`Coberturas ${esContrato ? 'con contrato (7)' : 'sin contrato (13)'}`} descripcion={esContrato ? 'Con contrato adjudicado, todas las coberturas van al 100 % del límite de la opción.' : 'Sublímite del 30 % con tope en las coberturas marcadas.'}>
         <TablaCoberturas cot={cot} elegida={rcg.opcion} />
         <p className="lm-ayuda mt-4"><strong>Deducible:</strong> {cot.deducible}</p>
         {cot.notaIgtf && <p className="lm-ayuda mt-1">La cotización no incluye el 3 % del IGTF; tómelo en cuenta al pagar la prima.</p>}

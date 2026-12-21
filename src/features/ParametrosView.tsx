@@ -269,7 +269,7 @@ function ParametrosRcgView() {
         </div>
       </SectionCard>
 
-      <SectionCard title="Sublímites" description="Coberturas cuyo límite es un porcentaje del límite de la opción, con tope." Icon={Scale}>
+      <SectionCard title="Sublímites" description="Coberturas cuyo límite es un porcentaje del límite de la opción, con tope. Aplican solo cuando la cotización NO está asociada a un contrato adjudicado: con contrato todas las coberturas van al 100 % del límite." Icon={Scale}>
         <div className="grid sm:grid-cols-3 gap-4 mb-4">
           <Field label="Porcentaje del límite"><Num value={p.pctSublimite} onChange={(n) => set({ pctSublimite: n })} sufijo="%" /></Field>
         </div>
