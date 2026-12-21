@@ -50,6 +50,9 @@ import { ContactoFaltanteBloque } from './ContactoFaltanteBloque';
 import { completarContactoDatos, contactoDeDatos, faltantesContacto, type ContactoEmision } from '../cotizaciones/contacto';
 import { esJuridico, faltantesRepresentante, REPRESENTANTE_VACIO, type RepresentanteLegal } from '../solicitudes/representante';
 import { CargaMarca } from '../components/carga/CargaMarca';
+import { BeneficiarioFinalBloque } from './BeneficiarioFinalBloque';
+import { useConsultaBf } from './useConsultaBf';
+import { bfDeDatos, completarBfDatos, erroresBf, estadoBf, type BeneficiarioFinal, type DecisionBf } from '../cotizaciones/beneficiarioFinal';
 
 const fecha = (v: string) => new Date(v).toLocaleDateString('es-VE', { day: '2-digit', month: 'short', year: 'numeric' });
 
@@ -163,6 +166,12 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const [contacto, setContacto] = useState<ContactoEmision>({ tomador: {} });
   const datosTraidos = cot?.datos;
   useEffect(() => { if (datosTraidos) setContacto(contactoDeDatos(datosTraidos)); }, [cot?.codigo]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Beneficiario final del tomador J (API Beneficiario Final): una cotización abierta sin él lo pide aquí, antes de pagar.
+  const [bf, setBf] = useState<BeneficiarioFinal | null>(null);
+  const [bfDecision, setBfDecision] = useState<DecisionBf>('');
+  useEffect(() => { setBf(null); setBfDecision(''); }, [cot?.codigo]);
+  const bfConsulta = useConsultaBf(cot?.datos?.tomador.tipoDoc ?? '', cot?.datos?.tomador.documento ?? '',
+    !!cot && !cot.vencida && (cot.estado === 'cotizada' || cot.estado === 'pendiente_pago'));
   const [ocupado, setOcupado] = useState(false);
   const [emitiendo, setEmitiendo] = useState(false);
   const [errorPago, setErrorPago] = useState<string | null>(null);
@@ -235,15 +244,25 @@ function Cotizacion({ codigo }: { codigo: string }) {
   // las ya pagadas, que emite Nexus con el body que ya tiene.
   const pideContacto = abierta && faltantesContacto(contactoDeDatos(d)).length > 0;
   const faltaContacto = pideContacto ? faltantesContacto(contacto) : [];
-  const faltas = [...faltaRepresentante, ...faltaContacto];
+  // ¿Ya trae su beneficiario final (o se confirmó que la empresa ya lo tiene)? Si no, se pide aquí y se guarda una cotización nueva.
+  const bfGuardado = bfDeDatos(d);
+  const bfListo = (!!bfGuardado && erroresBf(bfGuardado, [d.tomador.documento]).length === 0) || d.estado?.comun?.bfDecision === 'mismo';
+  const pideBf = abierta && bfConsulta.aplica && !bfListo && bfConsulta.consulta?.activo !== false
+    && !(bfConsulta.consulta?.tieneBf && bfConsulta.consulta.bfNombre === undefined);
+  const estBf = estadoBf({ tipoDoc: d.tomador.tipoDoc, documento: d.tomador.documento, bf, decision: bfDecision, consulta: bfConsulta.consulta });
+  const faltaBf = pideBf ? (bfConsulta.consultando ? ['Consultando el beneficiario final de la empresa…'] : estBf.faltan) : [];
+  const bfPorGuardar = pideBf && faltaBf.length === 0 && !!estBf.enviar;
+  const pideGuardar = pideContacto || bfPorGuardar;
+  const faltas = [...faltaRepresentante, ...faltaContacto, ...faltaBf];
 
   /** Guarda la cotización completa y la abre: ahí se paga o emite con los datos ya dentro de cada body de emisión. */
   const guardarContacto = async () => {
-    if (faltaContacto.length) return;
+    if (faltaContacto.length || faltaBf.length) return;
     setOcupado(true);
     setErrorPago(null);
     try {
-      const nueva = await guardarCotizacion(d.producto, completarContactoDatos(d, contacto));
+      const conContacto = pideContacto ? completarContactoDatos(d, contacto) : d;
+      const nueva = await guardarCotizacion(d.producto, bfPorGuardar && estBf.enviar ? completarBfDatos(conContacto, estBf.enviar, bfDecision) : conContacto);
       toast.success('Datos guardados', `Cotización ${nueva.codigo}: ya puedes continuar.`);
       abrirConsulta(nueva.codigo);
     } catch (e) {
@@ -254,7 +273,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
   };
 
   const pagar = async () => {
-    if (!elegida || faltaRepresentante.length || pideContacto) return;
+    if (!elegida || faltaRepresentante.length || faltaBf.length || pideGuardar) return;
     setOcupado(true);
     setErrorPago(null);
     try {
@@ -276,7 +295,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
    * cliente nunca llega aquí: el botón no se pinta en su vista, el proxy bloquea la ruta y Nexus exige el origen admin.
    */
   const emitirPendiente = async () => {
-    if (!admin || !elegida || faltaRepresentante.length || pideContacto) return;
+    if (!admin || !elegida || faltaRepresentante.length || faltaBf.length || pideGuardar) return;
     const cuantas = aPagar.length > 1 ? `las ${aPagar.length} pólizas` : 'la póliza';
     if (!window.confirm(`Se emitirá sin pago ${cuantas} de la opción ${elegida.opcion} (${m(elegida.prima)}); el recibo queda pendiente de cobro. ¿Emitir como pendiente?`)) return;
     setOcupado(true);
@@ -367,6 +386,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
     { ok: puedePagar, texto: elegida ? `Opción ${elegida.opcion} elegida` : 'Elige una opción' },
     ...(pideRepresentante ? [{ ok: faltaRepresentante.length === 0, texto: 'Representante legal: nombre y cédula' }] : []),
     { ok: !pideContacto || faltaContacto.length === 0, texto: d.asegurado ? 'Teléfono y dirección del tomador y del asegurado' : 'Teléfono y dirección del asegurado' },
+    ...(pideBf ? [{ ok: faltaBf.length === 0, texto: 'Beneficiario final de la empresa' }] : []),
     { ok: acepta, texto: 'Términos y Condiciones aceptados' },
   ];
 
@@ -603,6 +623,12 @@ function Cotizacion({ codigo }: { codigo: string }) {
           )}
           {pideRepresentante && <RepresentanteLegalBloque valor={representante} onChange={setRepresentante} disabled={ocupado} />}
           {pideContacto && <ContactoFaltanteBloque valor={contacto} onChange={setContacto} hayAsegurado={!!d.asegurado} disabled={ocupado} />}
+          {pideBf && (
+            <BeneficiarioFinalBloque valor={bf} decision={bfDecision} consulta={bfConsulta.consulta} consultando={bfConsulta.consultando} fallo={bfConsulta.fallo}
+              onReintentar={bfConsulta.reintentar} disabled={ocupado} errores={faltaBf.length > 0 && !bfConsulta.consultando}
+              textoGuardar={bfPorGuardar || pideContacto ? 'Al continuar se guarda una cotización nueva, con los mismos montos y estos datos.' : undefined}
+              onChange={setBf} onDecision={setBfDecision} />
+          )}
           <Casilla checked={acepta} onChange={setAcepta}>
             {admin ? 'El tomador aprobó esta opción, declara que la información es veraz y acepta los Términos y Condiciones.'
               : 'Apruebo esta opción, declaro que la información es veraz y acepto los Términos y Condiciones.'}
@@ -615,22 +641,22 @@ function Cotizacion({ codigo }: { codigo: string }) {
             </p>
           )}
           <div className="grid gap-2.5">
-            {pideContacto ? (
+            {pideGuardar ? (
               <Button variant="primary" size="lg" className="lm-btn--bloque" disabled={ocupado || faltas.length > 0} onClick={() => void guardarContacto()}
                 title={faltas.join(' ') || undefined}>
                 {ocupado ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
                 {ocupado ? 'Guardando…' : 'Guardar datos y continuar'}
               </Button>
             ) : (
-              <Button variant="primary" size="lg" className="lm-btn--bloque" disabled={!acepta || ocupado || faltaRepresentante.length > 0} onClick={() => void pagar()}
-                title={faltaRepresentante.join(' ') || undefined}>
+              <Button variant="primary" size="lg" className="lm-btn--bloque" disabled={!acepta || ocupado || faltaRepresentante.length > 0 || faltaBf.length > 0} onClick={() => void pagar()}
+                title={[...faltaRepresentante, ...faltaBf].join(' ') || undefined}>
                 {ocupado && !emitiendo ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />}
                 {ocupado && !emitiendo ? 'Abriendo el pago…' : admin ? 'Generar enlace de pago' : `Pagar ${elegida ? m(elegida.prima) : ''}`}
               </Button>
             )}
             {/* Solo el canal: el cliente siempre paga (ni el proxy ni Nexus aceptan esta emisión desde su vista). */}
-            {admin && !pideContacto && (
-              <Button variant="secondary" size="lg" className="lm-btn--bloque" disabled={!acepta || ocupado || faltaRepresentante.length > 0} onClick={() => void emitirPendiente()}
+            {admin && !pideGuardar && (
+              <Button variant="secondary" size="lg" className="lm-btn--bloque" disabled={!acepta || ocupado || faltaRepresentante.length > 0 || faltaBf.length > 0} onClick={() => void emitirPendiente()}
                 title={faltaRepresentante.join(' ') || 'Se emitirá sin pago; el recibo queda pendiente de cobro'}>
                 {emitiendo ? <Loader2 size={16} className="animate-spin" /> : <FileCheck2 size={16} />}
                 {emitiendo ? 'Emitiendo…' : 'Emitir como pendiente'}

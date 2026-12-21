@@ -11,6 +11,9 @@ import {
 } from '../tarifas/pastora';
 import { CargaMarca } from '../components/carga/CargaMarca';
 import { cotizarPastora, emitirPastora, ErrorPastora } from '../api/pastora';
+import { BeneficiarioFinalBloque } from './BeneficiarioFinalBloque';
+import { useConsultaBf } from './useConsultaBf';
+import { estadoBf } from '../cotizaciones/beneficiarioFinal';
 
 const fmt = (n: number | null | undefined, dec = 2) =>
   n == null ? '—' : n.toLocaleString('es-VE', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -34,11 +37,16 @@ export function PastoraView() {
   const b0 = useMemo(() => kgIniciales(f), [f]);
   const sa0 = useMemo(() => sumaAsegurada(f), [f]);
   const persona = esPersonaNatural(f.tipo_cedula);
+  // Beneficiario final del tomador J: se consulta si la empresa ya lo tiene y, si no, se pide antes de emitir.
+  const bfC = useConsultaBf(f.tipo_cedula, f.rif);
+  const bfEstado = estadoBf({ tipoDoc: f.tipo_cedula, documento: f.rif, bf: f.beneficiario_final, decision: f.bf_decision, consulta: bfC.consulta });
+  const [bfIntento, setBfIntento] = useState(false);
   const ocupado = estado.tipo === 'cargando';
   const emitido = estado.tipo === 'emitido';
 
   const set = <K extends keyof FormPastora>(k: K, v: FormPastora[K]) => {
-    setF((x) => ({ ...x, [k]: v }));
+    // Otro documento = otra empresa: el beneficiario final y su confirmación ya no valen.
+    setF((x) => ({ ...x, [k]: v, ...(k === 'rif' || k === 'tipo_cedula' ? { beneficiario_final: null, bf_decision: '' as const } : {}) }));
     setErrores((e) => ({ ...e, [k]: undefined }));
     setConfirmando(false);
     if (estado.tipo !== 'emitido') setEstado({ tipo: 'nada' });
@@ -49,8 +57,16 @@ export function PastoraView() {
     setConfirmando(false);
   };
 
-  const validar = () => {
+  const validar = (paraEmitir = false) => {
     const e = validarPastora(f);
+    if (paraEmitir && bfC.aplica) {
+      setBfIntento(true);
+      if (bfC.consultando || bfEstado.faltan.length) {
+        setErrores(e);
+        setEstado({ tipo: 'error', status: 0, mensaje: bfC.consultando ? 'Estamos consultando el beneficiario final de la empresa. Intenta de nuevo en un momento.' : `Beneficiario final: ${bfEstado.faltan[0]}` });
+        return false;
+      }
+    }
     setErrores(e);
     if (Object.keys(e).length) {
       setEstado({ tipo: 'error', status: 0, mensaje: `Revise ${Object.keys(e).length} dato(s) marcados en rojo antes de continuar.` });
@@ -62,7 +78,7 @@ export function PastoraView() {
   const ejecutar = async (que: 'cotizar' | 'emitir') => {
     setEstado({ tipo: 'cargando', que });
     try {
-      const payload = armarPayloadPastora(f);
+      const payload = armarPayloadPastora(f, { conBf: que === 'emitir' });
       const r = que === 'cotizar' ? await cotizarPastora(payload) : await emitirPastora(payload);
       setEstado(que === 'cotizar' ? { tipo: 'cotizado', r } : { tipo: 'emitido', r });
     } catch (e) {
@@ -171,6 +187,13 @@ export function PastoraView() {
           {txt('direccion', 'Dirección del tomador', { full: true })}
           {txt('telefono', 'Teléfono', { inputMode: 'tel', placeholder: '04121234567' })}
           {txt('correo', 'Correo', { type: 'email', placeholder: 'correo@empresa.com' })}
+          {bfC.aplica && (
+            <div className="sm:col-span-2">
+              <BeneficiarioFinalBloque valor={f.beneficiario_final} decision={f.bf_decision} consulta={bfC.consulta} consultando={bfC.consultando} fallo={bfC.fallo}
+                onReintentar={bfC.reintentar} disabled={emitido} errores={bfIntento}
+                onChange={(v) => set('beneficiario_final', v)} onDecision={(d) => set('bf_decision', d)} />
+            </div>
+          )}
         </div>
       </SectionCard>
 
@@ -221,7 +244,7 @@ export function PastoraView() {
             <Button variant="secondary" disabled={ocupado} onClick={() => validar() && ejecutar('cotizar')}>
               <Wallet size={15} /> {ocupado && estado.que === 'cotizar' ? 'Cotizando…' : 'Ver prima'}
             </Button>
-            <Button disabled={ocupado || confirmando} onClick={() => validar() && setConfirmando(true)}>
+            <Button disabled={ocupado || confirmando} onClick={() => validar(true) && setConfirmando(true)}>
               <ShieldCheck size={15} /> {ocupado && estado.que === 'emitir' ? 'Emitiendo…' : 'Emitir póliza'}
             </Button>
           </>

@@ -3,6 +3,8 @@
 // Suma asegurada (condicionado): SA0 = B0 × PKC, con B0 = kg iniciales (animales × peso promedio) y PKC = precio por kg.
 // La prima NO se calcula aquí: la calcula nest-api (tasa provisional) y solo se muestra con su respuesta.
 
+import { bfDeComun, type BeneficiarioFinal, type DecisionBf } from '../cotizaciones/beneficiarioFinal';
+
 export const RAMO_PASTORA = 25;
 
 /** Plazo contractual de engorde (meses) ↔ plan de Sis2000. Solo existen estos planes en el ramo 25. */
@@ -55,6 +57,9 @@ export interface FormPastora {
   bien: string;
   direccion_riesgo: string;
   productor: string;
+  /** Beneficiario final del tomador J (API Beneficiario Final) y respuesta «¿sigue siendo el mismo?». */
+  beneficiario_final?: BeneficiarioFinal | null;
+  bf_decision?: DecisionBf;
 }
 
 export const FORM_INICIAL: FormPastora = {
@@ -146,8 +151,10 @@ export function validarPastora(f: FormPastora): ErroresPastora {
 }
 
 /** Payload de POST v1/riesgos-generales/emision (también sirve para /cotizacion: ignora tomador y riesgo). */
-export function armarPayloadPastora(f: FormPastora) {
+export function armarPayloadPastora(f: FormPastora, opciones: { conBf?: boolean } = {}) {
   const persona = esPersonaNatural(f.tipo_cedula);
+  // Solo al emitir: la cotización de la prima no recibe el beneficiario final.
+  const bf = opciones.conBf === false ? undefined : bfDeComun({ tipoDoc: f.tipo_cedula, beneficiarioFinal: f.beneficiario_final, bfDecision: f.bf_decision });
   return {
     cramo: RAMO_PASTORA,
     cplan: f.cplan,
@@ -173,6 +180,7 @@ export function armarPayloadPastora(f: FormPastora) {
     bien: f.bien.trim(),
     direccion_riesgo: f.direccion_riesgo.trim(),
     productor: numero(f.productor),
+    ...(bf ? { beneficiario_final: bf } : {}),
   };
 }
 

@@ -10,6 +10,7 @@ import { useParametrosStore, type ParametrosState } from './parametrosStore';
 import { EMISOR_CLIENTE, MODO_CLIENTE } from '../config/modoCliente';
 import type { PrimaTecnica } from '../tarifas/combo';
 import { OTRO_ASEGURADO_VACIO, type OtroAsegurado } from '../cotizaciones/asegurado';
+import type { BeneficiarioFinal, DecisionBf } from '../cotizaciones/beneficiarioFinal';
 
 /**
  * planes = planes de riesgos generales de Sis2000 (en el ramo 28, con las reglas del RCG);
@@ -41,6 +42,10 @@ export interface CotizacionState {
     representanteNombre: string; representanteCedula: string;
     /** Asegurado distinto del tomador (iTop R-101155); desmarcado = el tomador es el asegurado. */
     otroAsegurado: OtroAsegurado;
+    /** Beneficiario final del tomador J (API Beneficiario Final): se pide para pagar o emitir; viaja en la raíz de cada body de emisión. */
+    beneficiarioFinal?: BeneficiarioFinal | null;
+    /** J que ya tiene BF en Sis2000: «mismo» (no se envía bloque) o «cambio» (reemplazar: true). */
+    bfDecision?: DecisionBf;
   };
   contrato: { esContrato: boolean; numero: string; objeto: string; coasegurado: string; vigencia: string };
   rcg: { moneda: MonedaRcg; clase: number; indole: string; actividadEspecifica: string; limite: string; tasa: string; condiciones: number[]; opcion: 'I' | 'II' | 'III' };
