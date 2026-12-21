@@ -4,6 +4,7 @@
 // suma y la prima del plan: el trigger Emision_Riesgos pisa las que se envían. En el ramo 28 (RCG) la prima
 // de tarifa RCG (suma del plan × tasa de la clase) es solo de referencia mientras La Mundial no cambie eso.
 import { redondear } from './comun';
+import { exigeBf, normalizarBf, type BeneficiarioFinal } from '../cotizaciones/beneficiarioFinal';
 import { PARAMETROS_RCG, type ParametrosRcg } from './rcg';
 
 export const RAMO_RCG = 28;
@@ -138,6 +139,8 @@ export interface DatosEmisionPlan {
   pep: boolean;
   cproductor: number;
   fecha?: Date;
+  /** Beneficiario final del tomador J (raíz del payload, como en Emisión). Solo se envía si el tomador es J. */
+  beneficiarioFinal?: BeneficiarioFinal | null;
   /** Asegurado distinto del tomador (iTop R-101155); sin él el asegurado es el tomador. Teléfono y dirección: los suyos (R-102267) o, si faltan, los del tomador. */
   asegurado?: { tipoDoc: string; documento: string; nombre: string; apellido: string; telefono?: string; direccion?: string };
 }
@@ -163,6 +166,7 @@ export function armarEmisionPlan(x: DatosEmisionPlan) {
   });
   const persona = personaDe({ ...x, direccion: x.direccionPersona });
   const aseg = x.asegurado ? personaDe(x.asegurado) : persona;
+  const bf = normalizarBf(x.beneficiarioFinal);
   return {
     keys: { cnpoliza_rel: null, cplan: x.plan.cplan, cramo: x.plan.cramo },
     tomador: {
@@ -195,5 +199,6 @@ export function armarEmisionPlan(x: DatosEmisionPlan) {
     ccanalalt: null,
     cscanalalt: null,
     xfuente: 'API',
+    ...(exigeBf(x.tipoDoc) && bf ? { beneficiario_final: bf } : {}),
   };
 }

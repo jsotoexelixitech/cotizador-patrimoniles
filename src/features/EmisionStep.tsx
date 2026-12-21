@@ -47,6 +47,7 @@ import { esCodigoOficial, registrarEmisionPendiente } from '../api/cotizaciones'
 import { datosCotizacionRc, datosCotizacionRcg, huellaCotizacion } from '../cotizaciones/snapshot';
 import { aseguradoDe, contactoEmisionDe, nombreAsegurado, rifAsegurado } from '../cotizaciones/asegurado';
 import { faltantesContacto } from '../cotizaciones/contacto';
+import { bfDeComun } from '../cotizaciones/beneficiarioFinal';
 import { MENSAJE_EN_REVISION } from '../cotizaciones/revision';
 import { useCotizacionGuardadaStore } from '../store/cotizacionGuardadaStore';
 import { productorActual } from '../store/sesionStore';
@@ -580,7 +581,7 @@ function EmitirPlan({ docs }: { docs: DocumentoRcg[] }) {
         cramo: plan.cramo, cplan: plan.cplan, cot: cobCot.cot, tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
         apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: rcg.actividadEspecifica, apartamento: Number(c.apartamento) || undefined, cproductor,
-        datosBien: datosBienContrato(k), asegurado: aseguradoDe(c),
+        datosBien: datosBienContrato(k), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
       }), 'coberturas');
       if (r) toast.success('Póliza emitida en QA', `${r.cnpoliza} · recibo ${r.cnrecibo || '—'}`);
       return;
@@ -595,7 +596,7 @@ function EmitirPlan({ docs }: { docs: DocumentoRcg[] }) {
         plan.cramo === RAMO_RCG ? [clase?.etiqueta, rcg.indole].filter(Boolean).join(' · ') : '',
         [rcg.actividadEspecifica, k.esContrato ? `Contrato ${k.numero}: ${k.objeto} (coasegurado ${k.coasegurado})` : ''].filter(Boolean).join(' · '),
       ],
-      pep, cproductor, asegurado: aseguradoDe(c),
+      pep, cproductor, asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
     }));
     if (r) toast.success('Póliza emitida en QA', `${r.cnpoliza} · recibo ${r.cnrecibo || '—'}`);
   };
@@ -897,7 +898,7 @@ function EmitirCombo({ numero, docs }: { numero: string; docs: DocumentoRcg[] })
       cramo: r.cramo, cplan, cot: r.cot, catalogo: r.catalogo, tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
       apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
       bien: rcg.actividadEspecifica || c.asegurado, apartamento: pideUnidad(r.cramo) ? Number(c.apartamento) || undefined : undefined,
-      cproductor: productorActual(), datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c),
+      cproductor: productorActual(), datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
     };
     const em = await emitir(informada ? armarEmisionComboInformada({ ...datos, ncotizacion: numero.replace(/^RCG/, 'COMBO'), ...(oficial ? { cotizador: oficial.cotizador } : {}) }) : armarEmisionCombo(datos), 'coberturas');
     if (em) toast.success('Póliza emitida en QA', `${em.cnpoliza} · recibo ${em.cnrecibo || '—'}`);
@@ -1184,7 +1185,7 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
         cplan, emision, ncotizacion, tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
         apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: bien || c.asegurado, apartamento: pideUnidad(emision.cramo) ? Number(c.apartamento) || undefined : undefined,
-        cproductor: productorActual(), datosBien: datosBienContrato(contrato), asegurado: aseguradoDe(c),
+        cproductor: productorActual(), datosBien: datosBienContrato(contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
       }));
       setResultado(r);
       onEmitida?.();

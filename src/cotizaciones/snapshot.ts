@@ -5,6 +5,7 @@
 // y se paga la suma de las dos primas.
 import type { CotizacionState } from '../store/cotizacionStore';
 import { rifCompleto } from './solicitud';
+import { bfDeComun, type BeneficiarioFinal } from './beneficiarioFinal';
 import { aseguradoDe, nombreAsegurado, otroAseguradoDe, rifAsegurado } from './asegurado';
 import { pideUnidad, planesContenedor, type CoberturaRamo } from '../tarifas/combo';
 import { PLAN_RCG_POR_OPCION, RAMOS_RC } from '../tarifas/data/mapeo-sis2000';
@@ -62,8 +63,15 @@ export interface DatosCotizacion {
   emisiones?: Partial<Record<Opcion, unknown>>;
   /** Por qué no se puede pagar en línea (vacío = se puede). */
   sinPagoEnLinea: string[];
+  /** Beneficiario final del tomador J que va en la raíz de cada body de emisión (API Beneficiario Final). */
+  beneficiario_final?: BeneficiarioFinal;
   estado: EstadoCotizador;
 }
+
+const bfGuardado = (s: EstadoCotizador): Pick<DatosCotizacion, 'beneficiario_final'> => {
+  const bf = bfDeComun(s.comun);
+  return bf ? { beneficiario_final: bf } : {};
+};
 
 const estadoDe = (s: EstadoCotizador): EstadoCotizador => ({ producto: s.producto, comun: s.comun, contrato: s.contrato, rcg: s.rcg, rc: s.rc });
 
@@ -139,7 +147,7 @@ export function datosCotizacionRcg(
         cplan, emision, ncotizacion: 'COTIZACION', tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
         apellido: x.emision.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: [s.rcg.indole, s.rcg.actividadEspecifica].filter(Boolean).join(' · ') || c.asegurado,
-        apartamento: unidad, cproductor: x.emision.cproductor, datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c),
+        apartamento: unidad, cproductor: x.emision.cproductor, datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
       });
     }
   }
@@ -150,7 +158,7 @@ export function datosCotizacionRcg(
     opcionElegida: cot.alternativas.some((a) => a.opcion === s.rcg.opcion) ? s.rcg.opcion : cot.alternativas[0]?.opcion ?? null,
     alternativas: cot.alternativas.map(alternativaRcg), coberturas: cot.coberturas, deducible: cot.deducible,
     condiciones: cot.condiciones, notaIgtf: cot.notaIgtf, mesaTecnica: x.mesaTecnica, vigenciaDias: x.vigenciaDias,
-    ...(Object.keys(emisiones).length ? { emisiones } : {}), sinPagoEnLinea, estado: estadoDe(s),
+    ...(Object.keys(emisiones).length ? { emisiones } : {}), sinPagoEnLinea, estado: estadoDe(s), ...bfGuardado(s),
   };
 }
 
@@ -217,7 +225,7 @@ function emisionesRc(
         cplan: plan.cplan, emision, ncotizacion: 'COTIZACION', tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
         apellido: e.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: [s.rc.indole, r.riesgo?.[0]].filter(Boolean).join(' · ') || c.asegurado, cproductor: e.cproductor,
-        datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c),
+        datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
       }));
     }
     // Lo que se cobra es la prima de la opción: tiene que ser exactamente la suma de las pólizas que se emiten.
@@ -270,7 +278,7 @@ export function datosCotizacionRc(s: EstadoCotizador, cot: CotizacionRc, x: { vi
       montos: alternativas.map((a) => r.opciones?.find((o) => o.id === a.opcion)?.limites[2] ?? r.limites[2] ?? 0),
     })),
     deducible: '', condiciones: [], notaIgtf: cot.simbolo !== 'Bs', mesaTecnica: false, vigenciaDias: x.vigenciaDias,
-    ...(Object.keys(emisiones).length ? { emisiones } : {}), sinPagoEnLinea, estado: estadoDe(s),
+    ...(Object.keys(emisiones).length ? { emisiones } : {}), sinPagoEnLinea, estado: estadoDe(s), ...bfGuardado(s),
   };
 }
 

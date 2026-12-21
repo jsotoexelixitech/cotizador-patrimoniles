@@ -69,6 +69,16 @@ describe('cotización RCG guardada', () => {
     expect(d.emisiones!.I).not.toHaveProperty('datos_bien');
   });
 
+  it('empresa J con beneficiario final: lo lleva cada opción en la raíz de su body y la cotización lo guarda', () => {
+    const bf = { tipo_cedula: 'V', rif: '12345678', nombre: 'ANA', apellido: 'GOMEZ' };
+    const dbf = datosCotizacionRcg({ ...estado, comun: { ...comun, beneficiarioFinal: bf } } as unknown as EstadoCotizador, cot, opciones);
+    expect(dbf.beneficiario_final).toEqual(bf);
+    for (const a of dbf.alternativas) expect(dbf.emisiones![a.opcion]).toMatchObject({ beneficiario_final: bf, tomador: { tipo_cedula: 'J' } });
+    // Sin BF capturado, la emisión queda igual que antes.
+    expect(d.beneficiario_final).toBeUndefined();
+    expect(d.emisiones!.I).not.toHaveProperty('beneficiario_final');
+  });
+
   it('vista cliente: que falte quién elabora la cotización no impide el pago', () => {
     const cliente = cotizarRcg({ ...solicitud, sucursal: '', usuario: '' });
     expect(Object.keys(cliente.errores)).toEqual(['sucursal', 'usuario']);
@@ -182,6 +192,24 @@ describe('cotización RCP / RCE guardada', () => {
         { etiqueta: 'Vigencia del contrato', valor: 'Anual' },
       ]);
     }
+  });
+
+  it('empresa J con beneficiario final: va en la raíz de cada body (RCP + RCE) y en la cotización; tomador natural, no', () => {
+    const c = cotizarRc(base);
+    const bf = { tipo_cedula: 'V', rif: '12345678', nombre: 'ANA', apellido: 'GOMEZ' };
+    const conBf = { ...s, comun: { ...comun, beneficiarioFinal: bf, bfDecision: '' } } as unknown as EstadoCotizador;
+    const d = datosCotizacionRc(conBf, c, { vigenciaDias: 15, emision: sis2000 });
+    expect(d.beneficiario_final).toEqual(bf);
+    for (const a of d.alternativas) {
+      expect((d.emisiones![a.opcion] as Body[]).map((b) => (b as unknown as { beneficiario_final: unknown }).beneficiario_final)).toEqual([bf, bf]);
+    }
+    expect(estadoParaReabrir(JSON.parse(JSON.stringify(d)))?.comun).toMatchObject({ beneficiarioFinal: bf });
+    const natural = datosCotizacionRc({ ...conBf, comun: { ...conBf.comun, tipoDoc: 'V' } } as unknown as EstadoCotizador, c, { vigenciaDias: 15, emision: sis2000 });
+    expect(natural.beneficiario_final).toBeUndefined();
+    expect(JSON.stringify(natural.emisiones)).not.toContain('beneficiario_final');
+    // La empresa ya lo tiene y se confirmó que es el mismo: no se envía bloque.
+    const mismo = datosCotizacionRc({ ...conBf, comun: { ...conBf.comun, bfDecision: 'mismo' } } as unknown as EstadoCotizador, c, { vigenciaDias: 15, emision: sis2000 });
+    expect(JSON.stringify(mismo.emisiones)).not.toContain('beneficiario_final');
   });
 
   it('solo RCP o solo RCE: una póliza por opción (un body, como RCG)', () => {

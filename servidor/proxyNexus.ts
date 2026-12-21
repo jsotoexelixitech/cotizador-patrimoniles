@@ -16,6 +16,8 @@ import { aplicarSesionACotizacion, productorDe } from '../src/sso/actor';
 import { errorSumaMaxima, umbralesRevision, type UmbralesRevision } from '../src/cotizaciones/revision';
 import type { Parametros } from '../src/tarifas/parametrosCompartidos';
 import { contactoDeDatos, faltantesContacto } from '../src/cotizaciones/contacto';
+import { errorBfAntesDePagar, bfDeDatos } from '../src/cotizaciones/beneficiarioFinal';
+import { consultarBfEnNest } from './consultaBf';
 import { actorDeSesion, exigePrimaOficial, puedeResolverRevision, responderSesionInvalida, sesionResuelta, type ConfigSso } from './sesionSso';
 
 export const CABECERA_FIRMA = 'x-cotizador-firma';
@@ -64,6 +66,10 @@ export interface OpcionesProxyNexus {
   parametros?: () => Parametros;
   /** Producción: aprobar o rechazar una revisión técnica exige sesión de Sys2000 del área Técnica (sin token no se permite). */
   exigirSesionTecnica?: boolean;
+  /** nest-api (NEST_API_URL / NEST_API_KEY) para consultar el beneficiario final de la empresa J antes de pagar. Sin ellos, una cotización J sin BF completo no se paga. */
+  nest?: string;
+  nestApiKey?: string;
+  fetchNest?: typeof fetch;
   /** Tope de suma asegurada que se cotiza (COTIZADOR_SUMA_MAXIMA, 4.000.000). Nexus lo vuelve a comprobar. */
   umbrales?: UmbralesRevision;
 }
@@ -172,7 +178,24 @@ async function exigirContacto(o: OpcionesProxyNexus, res: ServerResponse, codigo
   const tomador = d && esObjeto(d.tomador) ? d.tomador : {};
   const faltan = faltantesContacto(contactoDeDatos({ tomador, ...(d && esObjeto(d.asegurado) ? { asegurado: d.asegurado } : {}) }));
   if (faltan.length) return responder(res, 400, `Antes de pagar o emitir, completa los datos de contacto. ${faltan.join(' ')}`);
+  const errorBf = await errorBeneficiarioFinal(o, d);
+  if (errorBf) return responder(res, 400, errorBf);
   next();
+}
+/**
+ * Empresa J: el beneficiario final (BF) se comprueba aquí contra Sis2000 (consulta de nest-api con la key del servidor), no
+ * solo en la pantalla: sin BF completo, o con uno distinto del registrado sin confirmar el cambio, 400 y el checkout no se
+ * crea (nadie paga para quedarse sin póliza). Con la exigencia apagada en nest-api (activo: false) no se pide nada.
+ */
+async function errorBeneficiarioFinal(o: OpcionesProxyNexus, d: Record<string, unknown> | null): Promise<string | null> {
+  const tomador = d && esObjeto(d.tomador) ? d.tomador : {};
+  const tipoDoc = String(tomador.tipoDoc ?? '');
+  if (!/^\s*J/i.test(tipoDoc)) return null;
+  const documento = String(tomador.documento ?? '').replace(/\D/g, '');
+  const emisiones = d && esObjeto(d.emisiones) ? Object.values(d.emisiones).flatMap((v) => (Array.isArray(v) ? v : [v])) : [];
+  if (!emisiones.length) return null;
+  const consulta = await consultarBfEnNest({ nest: o.nest ?? '', nestApiKey: o.nestApiKey, fetch: o.fetchNest }, 'J', documento);
+  return errorBfAntesDePagar({ tipoDoc, documento, bodies: emisiones, bfDatos: bfDeDatos(d), consulta });
 }
 const esObjeto = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
