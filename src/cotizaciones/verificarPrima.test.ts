@@ -300,3 +300,31 @@ describe('cotización guardada sin contacto: se completa y se vuelve a guardar s
     }
   });
 });
+
+describe('beneficiario final en la verificación del servidor (API Beneficiario Final)', () => {
+  const bf = { tipo_cedula: 'V', rif: '12345678', nombre: 'ANA', apellido: 'GOMEZ' };
+  const conBf = (): EstadoCotizador => ({ ...estadoRcg, comun: { ...comun, beneficiarioFinal: bf } } as EstadoCotizador);
+
+  it('la cotización legítima con BF pasa (RCG y RCP + RCE)', () => {
+    expect(verificarCotizacionCliente(viaJson(datosRcg(conBf())), cfg)).toBeNull();
+    expect(verificarCotizacionCliente(viaJson(datosRc({ ...estadoRc, comun: { ...comun, beneficiarioFinal: bf } } as EstadoCotizador)), cfg)).toBeNull();
+  });
+
+  it('rechaza un body con otro BF que el del estado, agregado o quitado', () => {
+    const d = viaJson(datosRcg(conBf()));
+    d.emisiones.I.beneficiario_final = { ...bf, rif: '99999999' };
+    expect(verificarCotizacionCliente(d, cfg)).toContain('beneficiario final');
+    const sin = viaJson(datosRcg(conBf()));
+    delete sin.emisiones.II.beneficiario_final;
+    expect(verificarCotizacionCliente(sin, cfg)).toContain('beneficiario final');
+    const colado = viaJson(datosRcg());
+    colado.emisiones.I.beneficiario_final = bf;
+    expect(verificarCotizacionCliente(colado, cfg)).toContain('beneficiario final');
+  });
+
+  it('rechaza un datos.beneficiario_final distinto del estado', () => {
+    const d = viaJson(datosRcg(conBf()));
+    d.beneficiario_final = { ...bf, nombre: 'OTRO' };
+    expect(verificarCotizacionCliente(d, cfg)).toContain('beneficiario final');
+  });
+});
