@@ -4,6 +4,8 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Field, Input, Select, Textarea } from '../components/ui/FormField';
 import { Casilla } from '../components/ui/Casilla';
 import { OTRO_ASEGURADO_VACIO, erroresAsegurado, otroAseguradoDe, type OtroAsegurado } from '../cotizaciones/asegurado';
+import { ERROR_TELEFONO, MAX_DIRECCION_PERSONA, telefonoValido } from '../cotizaciones/contacto';
+import { useAutocompletarCliente } from './useAutocompletarCliente';
 import { IdentityInput } from '../components/ui/IdentityInput';
 import { Eleccion, Elecciones, entra } from '../components/ui/Eleccion';
 import { StepActions } from '../components/ui/StepActions';
@@ -17,6 +19,9 @@ import { avanzarTrasElegir, irAPantalla, useFlujo } from '../flujo/useFlujo';
 import type { IdPantalla } from '../flujo/pantallas';
 
 type Errores = Partial<Record<string, string>>;
+
+/** Vista cliente (paga en línea) y planes (emite): teléfono y dirección se piden ya en este paso. */
+const contactoObligatorio = (s: CotizacionState): boolean => MODO_CLIENTE || s.producto === 'planes';
 
 /** Mismas reglas que los motores (rcg.ts / rcp-rce.ts) para los datos de este paso. */
 function validar(s: CotizacionState): Errores {
@@ -47,11 +52,16 @@ function validar(s: CotizacionState): Errores {
     const digitos = c.documento.replace(/\D/g, '');
     if (!digitos || digitos.length > 9) e.documento = 'Indica el RIF o la cédula (hasta 9 dígitos).';
     if (esPersonaNatural(c.tipoDoc) && !c.apellido.trim()) e.apellido = 'Indica el apellido.';
-    if (!/^\d{10,15}$/.test(c.telefono.replace(/\D/g, ''))) e.telefono = 'Indica un teléfono válido (ej. 0412 1234567).';
     if (!c.ubicacion.trim()) e.ubicacion = 'Indica la dirección del riesgo.';
   }
+  // Teléfono y dirección del tomador (legitimación de capitales): obligatorios donde esta pantalla ya prepara el pago o la
+  // emisión (vista cliente y planes); en el resto son opcionales al cotizar y se exigen antes de pagar o emitir.
+  if (contactoObligatorio(s)) {
+    if (!telefonoValido(c.telefono)) e.telefono = ERROR_TELEFONO;
+    if (!(c.direccion ?? '').trim()) e.direccion = 'Indica la dirección del asegurado.';
+  } else if (c.telefono.trim() && !telefonoValido(c.telefono)) e.telefono = ERROR_TELEFONO;
   // Asegurado distinto del tomador (iTop R-101155): mismas reglas de documento que el tomador.
-  Object.assign(e, erroresAsegurado(c, c));
+  Object.assign(e, erroresAsegurado(c, c, contactoObligatorio(s)));
   if (k.esContrato) {
     if (!k.numero.trim()) e.numero = 'Indica el número de contrato.';
     if (!k.objeto.trim()) e.objeto = 'Indica el objeto de la obra.';
@@ -64,8 +74,8 @@ export const esPersonaNatural = (tipoDoc: string) => tipoDoc === 'V' || tipoDoc 
 
 /** Qué campos (claves de `validar`) pide cada pantalla del paso: la regla es la misma, solo se reparte. */
 const CAMPOS: Partial<Record<IdPantalla, string[]>> = {
-  identidad: ['asegurado', 'apellido', 'documento', 'asegNombre', 'asegApellido', 'asegDocumento'],
-  contacto: ['correo', 'telefono', 'ubicacion'],
+  identidad: ['asegurado', 'apellido', 'documento', 'asegNombre', 'asegApellido', 'asegDocumento', 'asegTelefono', 'asegDireccion'],
+  contacto: ['correo', 'telefono', 'direccion', 'ubicacion'],
   elabora: ['sucursal', 'emisor', 'correoEmisor'],
   fianza: ['numero', 'coasegurado', 'objeto'],
 };
@@ -73,13 +83,15 @@ const ORDEN: IdPantalla[] = ['identidad', 'contacto', 'elabora', 'fianza'];
 
 const aparece = { initial: { opacity: 0, height: 0 }, animate: { opacity: 1, height: 'auto' }, exit: { opacity: 0, height: 0 }, transition: { duration: 0.3 } } as const;
 
-/** Paso «Tomador» en cuatro pantallas: identidad, contacto, quién elabora (solo vista técnica) y fianza. */
+/** Paso «Tomador» en cuatro pantallas: identidad, contacto, quién elabora (solo vista técnica) y contrato adjudicado. */
 export function TomadorStep({ pantalla }: { pantalla: IdPantalla }) {
   const s = useCotizacionStore();
   const { comun: c, contrato: k, setComun, setContrato } = s;
   const { pantallas } = useFlujo();
   const rcg = s.producto !== 'rc';
   const planes = s.producto === 'planes';
+  const obligatorio = contactoObligatorio(s);
+  const aviso = obligatorio ? undefined : 'Opcional para cotizar; se pedirá antes de pagar o emitir.';
   const [intento, setIntento] = useState(false);
   const errores = intento ? validar(s) : {};
   // Solo visual: un campo con valor y sin error (mismas reglas de validar) muestra un check junto a su etiqueta.
@@ -87,6 +99,9 @@ export function TomadorStep({ pantalla }: { pantalla: IdPantalla }) {
   const ok = (campo: string, valor: string) => valor.trim() !== '' && !reglas[campo];
   const otro = otroAseguradoDe(c);
   const setOtro = (v: Partial<OtroAsegurado>) => setComun({ otroAsegurado: { ...otro, ...v } });
+  // Con la sesión de Sys2000: trae los datos del cliente ya registrado al escribir su RIF o cédula (solo llena lo vacío).
+  useAutocompletarCliente('tomador', c.tipoDoc, c.documento, pantalla === 'identidad');
+  useAutocompletarCliente('asegurado', otro.tipoDoc, otro.documento, pantalla === 'identidad' && otro.activo);
 
   /**
    * Valida los campos de esta pantalla. La última del paso (fianza) repasa además todo el paso, como antes: si algo
@@ -163,6 +178,13 @@ export function TomadorStep({ pantalla }: { pantalla: IdPantalla }) {
                       placeholder="Ej. 12345678"
                     />
                   </Field>
+                  <Field label={`Teléfono del asegurado${obligatorio ? '' : ' (opcional)'}`} error={errores.asegTelefono} hint={aviso}>
+                    <Input type="tel" value={otro.telefono} maxLength={20} onChange={(e) => setOtro({ telefono: e.target.value })} placeholder="0412 1234567" autoComplete="off" />
+                  </Field>
+                  <Field label={`Dirección del asegurado${obligatorio ? '' : ' (opcional)'}`} error={errores.asegDireccion} full
+                    hint={`No es la ubicación del riesgo. ${aviso ?? ''} Sis2000 guarda los primeros ${MAX_DIRECCION_PERSONA} caracteres.`.replace('  ', ' ')}>
+                    <Textarea rows={2} value={otro.direccion} maxLength={150} onChange={(e) => setOtro({ direccion: e.target.value })} placeholder="Estado, ciudad, urbanización, calle…" autoComplete="off" />
+                  </Field>
                 </div>
               </motion.div>
             )}
@@ -186,16 +208,18 @@ export function TomadorStep({ pantalla }: { pantalla: IdPantalla }) {
             full={!planes && MODO_CLIENTE}>
             <Input type="email" value={c.correo} maxLength={150} onChange={(e) => setComun({ correo: e.target.value })} placeholder="correo@empresa.com" autoComplete="email" />
           </Field>
-          {planes && (
-            <Field label="Teléfono" error={errores.telefono}>
-              <Input type="tel" value={c.telefono} maxLength={20} onChange={(e) => setComun({ telefono: e.target.value })} placeholder="0412 1234567" />
-            </Field>
-          )}
+          <Field label={`${otro.activo ? 'Teléfono del tomador' : 'Teléfono'}${obligatorio ? '' : ' (opcional)'}`} error={errores.telefono} ok={ok('telefono', c.telefono)} hint={aviso}>
+            <Input type="tel" value={c.telefono} maxLength={20} onChange={(e) => setComun({ telefono: e.target.value })} placeholder="0412 1234567" autoComplete="tel" />
+          </Field>
           {!MODO_CLIENTE && (
             <Field label="Intermediario (opcional)">
               <Input value={c.intermediario} onChange={(e) => setComun({ intermediario: e.target.value })} placeholder="Nombre o código" />
             </Field>
           )}
+          <Field label={`${otro.activo ? 'Dirección del tomador' : 'Dirección del asegurado'}${obligatorio ? '' : ' (opcional)'}`} error={errores.direccion} ok={ok('direccion', c.direccion ?? '')} full
+            hint={`No es la ubicación del riesgo. ${aviso ?? ''} Sis2000 guarda los primeros ${MAX_DIRECCION_PERSONA} caracteres.`.replace('  ', ' ')}>
+            <Textarea rows={2} value={c.direccion ?? ''} maxLength={150} onChange={(e) => setComun({ direccion: e.target.value })} placeholder="Estado, ciudad, urbanización, calle…" autoComplete="street-address" />
+          </Field>
           <Field label={rcg && !planes && !MODO_CLIENTE ? 'Ubicación del riesgo (opcional)' : 'Ubicación del riesgo'} error={errores.ubicacion} ok={ok('ubicacion', c.ubicacion)} full>
             <Textarea rows={2} value={c.ubicacion} onChange={(e) => setComun({ ubicacion: e.target.value })} placeholder="Estado, ciudad, urbanización, calle…" />
           </Field>
@@ -221,11 +245,11 @@ export function TomadorStep({ pantalla }: { pantalla: IdPantalla }) {
 
       {pantalla === 'fianza' && (
         <>
-          <Elecciones etiqueta="¿La cotización está asociada a una fianza?" columnas={2}>
-            <Eleccion i={0} Icon={FileX2} titulo="No, sin fianza" detalle="Cotización sin contrato asociado." activa={!k.esContrato}
+          <Elecciones etiqueta="¿La cotización está asociada a un contrato adjudicado?" columnas={2}>
+            <Eleccion i={0} Icon={FileX2} titulo="No asociado a contrato adjudicado" detalle="Cotización sin contrato adjudicado." activa={!k.esContrato}
               onElegir={() => { setContrato({ esContrato: false, numero: '', objeto: '', coasegurado: '' }); avanzarTrasElegir('fianza'); }} />
-            <Eleccion i={1} Icon={FileCheck2} titulo="Sí, está asociada a una fianza" activa={k.esContrato}
-              detalle={rcg ? 'Con contrato cambian las coberturas (7) y se habilitan condiciones especiales.' : 'Indica número, vigencia y objeto de la obra.'}
+            <Eleccion i={1} Icon={FileCheck2} titulo="Asociado a contrato adjudicado" activa={k.esContrato}
+              detalle={rcg ? 'Con contrato adjudicado todas las coberturas van al 100 % del límite y se habilitan condiciones especiales.' : 'Indica número, vigencia y objeto de la obra.'}
               onElegir={() => setContrato({ esContrato: true })} />
           </Elecciones>
           <AnimatePresence initial={false}>

@@ -35,6 +35,8 @@ export interface CotizacionState {
     sucursal: string; emisor: string; correoEmisor: string;
     /** Solo para emitir planes en Sis2000 (apartamento: ramo 38, clave cédula + plan + unidad). */
     apellido: string; telefono: string; apartamento: string;
+    /** Dirección del tomador (iTop R-102267), distinta de la ubicación del riesgo; vacía = se usa la ubicación del riesgo. */
+    direccion: string;
     /** Representante legal del tomador J/G: se pide al emitir (no al cotizar) y va a la Solicitud de Seguro. */
     representanteNombre: string; representanteCedula: string;
     /** Asegurado distinto del tomador (iTop R-101155); desmarcado = el tomador es el asegurado. */
@@ -83,7 +85,7 @@ const productoInicial = (k: K): ProductoForm => ({
 
 const inicial = () => ({
   producto: null,
-  comun: { asegurado: '', tipoDoc: 'J', documento: '', correo: '', intermediario: '', ubicacion: '', sucursal: '', emisor: '', correoEmisor: '', apellido: '', telefono: '', apartamento: '', representanteNombre: '', representanteCedula: '', otroAsegurado: { ...OTRO_ASEGURADO_VACIO } },
+  comun: { asegurado: '', tipoDoc: 'J', documento: '', correo: '', intermediario: '', ubicacion: '', sucursal: '', emisor: '', correoEmisor: '', apellido: '', telefono: '', apartamento: '', direccion: '', representanteNombre: '', representanteCedula: '', otroAsegurado: { ...OTRO_ASEGURADO_VACIO } },
   contrato: { esContrato: false, numero: '', objeto: '', coasegurado: '', vigencia: 'Anual' },
   rcg: { moneda: 'USD' as MonedaRcg, clase: 0, indole: '', actividadEspecifica: '', limite: '', tasa: useParametrosStore.getState().rcg.clases[0] ? String(tasaPromedio(useParametrosStore.getState().rcg.clases[0])) : '', condiciones: [], opcion: 'I' as const },
   ramoSel: null as number | null,

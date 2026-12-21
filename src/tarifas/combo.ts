@@ -4,6 +4,7 @@
 // Se emite con POST v1/riesgos-generales/emision en modo combo: un plan vigente del ramo hace de contenedor
 // (moneda, cplan y regla de duplicados) y la póliza lleva las coberturas y sumas elegidas; nest-api recalcula la prima.
 import { redondear } from './comun';
+import { faltantesContacto, type ContactoEmision } from '../cotizaciones/contacto';
 import { armarEmisionCoberturas, type CoberturaTarifa, type CotizacionCoberturas, type DatosEmisionCoberturas } from './coberturas';
 import { errorDeRespuesta, type RamoCatalogo } from './planes-rcg';
 
@@ -209,6 +210,8 @@ export function faltantesEmisionCombo(x: {
   primaTotal?: number;
   /** Ubicación del riesgo (direccion_riesgo): obligatoria en la emisión. Sin el campo no se valida (compatibilidad). */
   direccion?: string;
+  /** Teléfono y dirección del tomador y del asegurado distinto (R-102267): obligatorios para emitir. Sin el campo no se valida (compatibilidad). */
+  contacto?: ContactoEmision;
   /** Coberturas en otra moneda que la básica (no se emiten juntas). */
   otraMoneda?: string[];
 }): string[] {
@@ -223,6 +226,7 @@ export function faltantesEmisionCombo(x: {
   const rif = x.documento.replace(/\D/g, '');
   if (!rif || rif.length > 9) f.push('Indica el RIF o la cédula del tomador (hasta 9 dígitos) en el paso del tomador.');
   if (x.direccion !== undefined && !x.direccion.trim()) f.push(FALTA_DIRECCION);
+  if (x.contacto) f.push(...faltantesContacto(x.contacto));
   if (x.otraMoneda?.length) {
     const n = x.otraMoneda;
     const lista = n.length > 5 ? `${n.slice(0, 5).join(', ')} y ${n.length - 5} más` : n.join(', ');

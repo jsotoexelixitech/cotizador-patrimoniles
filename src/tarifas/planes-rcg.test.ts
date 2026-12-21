@@ -82,3 +82,24 @@ describe('planes con asegurado distinto (iTop R-101155)', () => {
       .toEqual([123456789, 'V', 12345678, 'JORGE', 'MARIÑA', 'a@b.com']);
   });
 });
+
+describe('teléfono y dirección de cada persona en planes (iTop R-102267)', () => {
+  const plan = parsearCotizacionPlan(28, 'PLANII', 'Plan II', { data: [{ xcobertura: 'BASICA', msumaasegext: 50000, mprimaext: 9.74 }] });
+  const base = {
+    plan, tipoDoc: 'J', documento: '12345678-9', nombre: 'Inversiones Caracas, C.A.', apellido: '', correo: 'a@b.com', telefono: '0412-1234567',
+    direccion: 'Local 3, Chacao', bien: ['x', 'Local 3, Chacao', '', ''] as [string, string, string, string], pep: false, cproductor: 80080, fecha: new Date(2026, 9, 27),
+  };
+
+  it('tomador con su dirección; el asegurado distinto con la suya', () => {
+    const p = armarEmisionPlan({ ...base, direccionPersona: 'Av. Libertador, torre B', asegurado: { tipoDoc: 'V', documento: '12345678', nombre: 'José', apellido: 'Mariña', telefono: '0414 7654321', direccion: 'Calle 5, casa 2' } });
+    expect([p.tomador.direccion_tomador, p.tomador.telefono_tomador]).toEqual(['Av. Libertador, torre B', '04121234567']);
+    expect([p.asegurado.direccion_asegurado, p.asegurado.telefono_asegurado]).toEqual(['Calle 5, casa 2', '04147654321']);
+    expect(p.bien_asegurado.xdescrip2).toBe('Local 3, Chacao');
+  });
+
+  it('sin los campos nuevos (cotización vieja) todo queda como antes: la ubicación y el teléfono del tomador', () => {
+    const p = armarEmisionPlan({ ...base, asegurado: { tipoDoc: 'V', documento: '12345678', nombre: 'José', apellido: 'Mariña' } });
+    expect([p.tomador.direccion_tomador, p.asegurado.direccion_asegurado]).toEqual(['Local 3, Chacao', 'Local 3, Chacao']);
+    expect(p.asegurado.telefono_asegurado).toBe('04121234567');
+  });
+});

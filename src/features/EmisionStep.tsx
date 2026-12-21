@@ -45,7 +45,8 @@ import { adjuntosQueCaben, correoValido, errorTamanoPdf, tamanoLegible, type Adj
 import { EMISOR_CLIENTE, MODO_CLIENTE } from '../config/modoCliente';
 import { esCodigoOficial, registrarEmisionPendiente } from '../api/cotizaciones';
 import { datosCotizacionRc, datosCotizacionRcg, huellaCotizacion } from '../cotizaciones/snapshot';
-import { aseguradoDe, nombreAsegurado, rifAsegurado } from '../cotizaciones/asegurado';
+import { aseguradoDe, contactoEmisionDe, nombreAsegurado, rifAsegurado } from '../cotizaciones/asegurado';
+import { faltantesContacto } from '../cotizaciones/contacto';
 import { MENSAJE_EN_REVISION } from '../cotizaciones/revision';
 import { useCotizacionGuardadaStore } from '../store/cotizacionGuardadaStore';
 import { productorActual } from '../store/sesionStore';
@@ -492,7 +493,10 @@ export function EmisionStep() {
               <Dato label="Fecha">{new Date().toLocaleDateString('es-VE')}</Dato>
               {!MODO_CLIENTE && <Dato label="Sucursal">{c.sucursal}</Dato>}
               {!MODO_CLIENTE && <Dato label="Elaborada por">{c.emisor}</Dato>}
-              {planes && <Dato label="Teléfono">{c.telefono}</Dato>}
+              {(planes || c.telefono.trim()) && <Dato label="Teléfono">{c.telefono}</Dato>}
+              {(c.direccion ?? '').trim() && <Dato label={aseguradoPdf ? 'Dirección del tomador' : 'Dirección del asegurado'}>{c.direccion}</Dato>}
+              {otroAseg?.telefono && <Dato label="Teléfono del asegurado">{otroAseg.telefono}</Dato>}
+              {otroAseg?.direccion && <Dato label="Dirección del asegurado">{otroAseg.direccion}</Dato>}
               {k.esContrato && <Dato label="Contrato">{[k.numero, s.producto !== 'rc' ? k.coasegurado : k.vigencia, k.objeto].filter(Boolean).join(' · ')}</Dato>}
             </div>
           </Tabs.Content>
@@ -502,7 +506,7 @@ export function EmisionStep() {
       {/* Siguiente paso (barra fija): con el código guardado, ir a elegir opción y pagar; si no, descargar el PDF. */}
       <StepActions continueLabel=""
         principal={puedePagar
-          ? { etiqueta: MODO_CLIENTE ? 'Elegir opción y pagar' : 'Mandar a pagar', avanza: true, ejecutar: () => { if (codigo) { abrirConsulta(codigo); window.scrollTo({ top: 0 }); } } }
+          ? { etiqueta: MODO_CLIENTE ? 'Elegir opción y pagar' : 'Ir a pagar', avanza: true, ejecutar: () => { if (codigo) { abrirConsulta(codigo); window.scrollTo({ top: 0 }); } } }
           : conPdf
           ? { etiqueta: generando ? 'Generando PDF…' : 'Descargar cotización PDF', ocupada: generando, exito: descargada, ejecutar: descargar }
           : { etiqueta: 'Imprimir / guardar PDF', ejecutar: () => window.print() }} />
@@ -557,7 +561,11 @@ function EmitirPlan({ docs }: { docs: DocumentoRcg[] }) {
   const plan = planes.find((p) => p.cplan === s.planSel);
   const cobCot = useCotizacionCoberturas();
   const { comun: c, contrato: k, rcg } = s;
-  const faltaRepresentante = faltantesRepresentante(c.tipoDoc, { nombre: c.representanteNombre, cedula: c.representanteCedula });
+  const faltaRepresentante = [
+    ...faltantesRepresentante(c.tipoDoc, { nombre: c.representanteNombre, cedula: c.representanteCedula }),
+    // Teléfono y dirección del tomador y del asegurado distinto: obligatorios para emitir (R-102267).
+    ...faltantesContacto(contactoEmisionDe(c)),
+  ];
 
   const emitirAhora = async () => {
     if (!plan) return;
@@ -570,7 +578,7 @@ function EmitirPlan({ docs }: { docs: DocumentoRcg[] }) {
       if (!cobCot.valida) { toast.error("Revisa las coberturas", "Vuelve al paso de cotización: hay sumas fuera de rango o sin tasa."); return; }
       const r = await emitir(armarEmisionCoberturas({
         cramo: plan.cramo, cplan: plan.cplan, cot: cobCot.cot, tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
-        apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
+        apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: rcg.actividadEspecifica, apartamento: Number(c.apartamento) || undefined, cproductor,
         datosBien: datosBienContrato(k), asegurado: aseguradoDe(c),
       }), 'coberturas');
@@ -580,7 +588,7 @@ function EmitirPlan({ docs }: { docs: DocumentoRcg[] }) {
     const clase = prm.clases[rcg.clase];
     const r = await emitir(armarEmisionPlan({
       plan, tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
-      apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
+      apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
       bien: [
         c.asegurado,
         c.ubicacion,
@@ -863,7 +871,7 @@ function EmitirCombo({ numero, docs }: { numero: string; docs: DocumentoRcg[] })
     cramo, cplan, apartamento: c.apartamento, valida: !!r?.valida, documento: c.documento,
     sinTarifa: r ? coberturasSinTarifa(r.catalogo, r.cot) : [],
     primaTotal: r?.cot.prima_total,
-    direccion: c.ubicacion,
+    direccion: c.ubicacion, contacto: contactoEmisionDe(c),
     otraMoneda: r ? coberturasOtraMoneda(r.catalogo, r.cot) : [],
   })];
 
@@ -887,7 +895,7 @@ function EmitirCombo({ numero, docs }: { numero: string; docs: DocumentoRcg[] })
     if (!window.confirm(aviso)) return;
     const datos = {
       cramo: r.cramo, cplan, cot: r.cot, catalogo: r.catalogo, tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
-      apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
+      apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
       bien: rcg.actividadEspecifica || c.asegurado, apartamento: pideUnidad(r.cramo) ? Number(c.apartamento) || undefined : undefined,
       cproductor: productorActual(), datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c),
     };
@@ -1157,7 +1165,7 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
     ...(catalogo?.error ? [`No se pudieron verificar las coberturas del ramo en Sis2000: ${catalogo.error}`] : []),
     ...(!catalogo?.coberturas && !catalogo?.error ? ['Verificando las coberturas del ramo en Sis2000…'] : []),
     ...faltantesRepresentante(c.tipoDoc, { nombre: c.representanteNombre, cedula: c.representanteCedula }),
-    ...faltantesEmisionRc({ emision, valida, documento: c.documento, cplan, apartamento: c.apartamento, direccion: c.ubicacion, asegurado: aseguradoDe(c) }),
+    ...faltantesEmisionRc({ emision, valida, documento: c.documento, cplan, apartamento: c.apartamento, direccion: c.ubicacion, contacto: contactoEmisionDe(c), asegurado: aseguradoDe(c) }),
   ];
   const m = (n: number) => `${moneda} ${importe(n)}`;
   const nombreSis = (ccober: string) => catalogo?.coberturas?.find((x) => x.ccober === ccober)?.nombre;
@@ -1174,7 +1182,7 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
     try {
       const r = await emitirCoberturas(armarEmisionInformada({
         cplan, emision, ncotizacion, tipoDoc: c.tipoDoc, documento: c.documento, nombre: c.asegurado,
-        apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion,
+        apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: bien || c.asegurado, apartamento: pideUnidad(emision.cramo) ? Number(c.apartamento) || undefined : undefined,
         cproductor: productorActual(), datosBien: datosBienContrato(contrato), asegurado: aseguradoDe(c),
       }));

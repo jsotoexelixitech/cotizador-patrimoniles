@@ -8,6 +8,7 @@ import { RAMOS_RC } from '../tarifas/data/mapeo-sis2000';
 import { opcionalesDe } from '../tarifas/rcp-rce';
 import type { RepresentanteLegal } from './representante';
 import { aseguradoDe, nombreAsegurado } from '../cotizaciones/asegurado';
+import { direccionTomadorDe } from '../cotizaciones/contacto';
 import { esRamoSolicitud, type DatosSolicitud, type RamoSolicitud } from './solicitudes';
 
 /** Nombres de las coberturas adicionales del cotizador RCP / RCE (mismo orden que `adicionales` del estado). */
@@ -67,7 +68,7 @@ export function solicitudesDeCotizacion(x: {
       cramo, fecha: x.fecha,
       tomador: {
         nombre: datos.tomador.nombre, tipoDoc: datos.tomador.tipoDoc, documento: datos.tomador.documento,
-        correo: datos.tomador.correo, telefono: datos.tomador.telefono, direccion: datos.tomador.ubicacion,
+        correo: datos.tomador.correo, telefono: datos.tomador.telefono, direccion: datos.tomador.direccion?.trim() || datos.tomador.ubicacion,
       },
       ...(representante ? { representante } : {}),
       ...(datos.asegurado ? { asegurado: { nombre: datos.asegurado.nombre, tipoDoc: datos.asegurado.tipoDoc, documento: datos.asegurado.documento } } : {}),
@@ -104,7 +105,7 @@ export function solicitudDeAsistente(s: EstadoCotizador, x: {
   const actividad = x.actividad ?? (rc ? s.rc.indole : [s.rcg.indole, s.rcg.actividadEspecifica].filter(Boolean).join(' · '));
   return {
     cramo: x.cramo, fecha: x.fecha,
-    tomador: { nombre: c.asegurado, tipoDoc: c.tipoDoc, documento: c.documento, correo: c.correo, telefono: c.telefono, direccion: c.ubicacion },
+    tomador: { nombre: c.asegurado, tipoDoc: c.tipoDoc, documento: c.documento, correo: c.correo, telefono: c.telefono, direccion: direccionTomadorDe(c) },
     ...(c.representanteNombre?.trim() ? { representante: { nombre: c.representanteNombre, cedula: c.representanteCedula ?? '' } } : {}),
     ...(otro ? { asegurado: { nombre: nombreAsegurado(otro), tipoDoc: otro.tipoDoc, documento: otro.documento } } : {}),
     actividad, ubicacion: c.ubicacion, moneda: x.moneda, referencia: x.referencia, cnpoliza: x.cnpoliza,
