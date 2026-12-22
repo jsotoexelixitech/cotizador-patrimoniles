@@ -63,6 +63,8 @@ export function errorSumaMaxima(datos: unknown, u: UmbralesRevision = umbralesRe
 /** Lo que Nexus devuelve de la revisión (sin quién la resolvió más que el nombre). */
 export interface RevisionPublica {
   requerida: boolean;
+  /** Por qué se pidió la revisión: suma sobre el umbral o actividad restringida (mesa técnica). Sin dato = suma. */
+  motivo?: 'suma' | 'actividad' | null;
   suma: number;
   sumaUsd?: number | null;
   desde: number;
@@ -75,7 +77,13 @@ export interface RevisionPublica {
  * Por qué una opción no se puede pagar o emitir (null = se puede). Sin revisión guardada (cotización anterior a la
  * regla) no se bloquea. Usa los umbrales que Nexus guardó con la cotización.
  */
-export function motivoOpcionBloqueada(revision: RevisionPublica | null | undefined, moneda: unknown, limite: number): string | null {
+export function motivoOpcionBloqueada(
+  revision: RevisionPublica | null | undefined, moneda: unknown, limite: number, mesaTecnica = false,
+): string | null {
+  // Actividad restringida (también las guardadas antes de la regla): no se paga hasta que Técnica apruebe.
+  if ((mesaTecnica || revision?.motivo === 'actividad') && revision?.resolucion?.estado !== 'aprobada') {
+    return 'La actividad es restringida: necesita la aprobación de la mesa técnica de La Mundial.';
+  }
   if (!revision) return null;
   let ref: number | null = limite;
   if (esMonedaBs(moneda)) ref = revision.sumaUsd != null && revision.suma > 0 ? limite * (revision.sumaUsd / revision.suma) : null;

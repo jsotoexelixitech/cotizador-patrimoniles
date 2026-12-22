@@ -122,9 +122,12 @@ export function datosCotizacionRcg(
   const valida = !Object.keys(cot.errores).some((k) => !['sucursal', 'usuario', 'correoUsuario'].includes(k));
   const sinPagoEnLinea: string[] = [];
   const emisiones: Partial<Record<Opcion, unknown>> = {};
+  // Actividad restringida: las emisiones se arman igual para poder pagar cuando Técnica apruebe; mientras tanto el
+  // pago lo bloquea la revisión (Nexus hace nacer la cotización en_revision y motivoOpcionBloqueada la respeta).
   if (x.mesaTecnica) sinPagoEnLinea.push('La actividad está sujeta a aprobación de la mesa técnica.');
-  else if (!x.emision.catalogo) sinPagoEnLinea.push('No se pudieron verificar las coberturas del ramo en Sis2000.');
-  else {
+  if (!x.emision.catalogo) {
+    if (!x.mesaTecnica) sinPagoEnLinea.push('No se pudieron verificar las coberturas del ramo en Sis2000.');
+  } else {
     const unidad = pideUnidad(RAMOS_RC.rcg) ? Number(c.apartamento) || 1 : undefined;
     for (const a of cot.alternativas) {
       const emision = coberturasRcg(cot, a.opcion, s.rcg.moneda, x.emision.catalogo);
