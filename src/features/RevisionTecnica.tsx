@@ -23,6 +23,8 @@ export function PanelRevision({ cot, onResuelta }: { cot: Pick<CotizacionGuardad
   const [error, setError] = useState<string | null>(null);
   const rev = cot.revision;
   const r = rev?.resolucion ?? null;
+  // En revisión por actividad restringida (mesa técnica); las guardadas antes de la regla no traen revisión requerida.
+  const porActividad = rev?.motivo === 'actividad' || !rev?.requerida;
 
   const resolver = async (accion: 'aprobar' | 'rechazar') => {
     if (accion === 'rechazar' && !motivo.trim()) { setError('Escribe el motivo del rechazo.'); return; }
@@ -47,7 +49,9 @@ export function PanelRevision({ cot, onResuelta }: { cot: Pick<CotizacionGuardad
         <Aviso>
           {MODO_CLIENTE
             ? <>{MENSAJE_EN_REVISION}</>
-            : <><strong>En revisión técnica.</strong> La suma asegurada{rev ? ` (${cot.moneda ?? ''} ${miles(rev.suma)})` : ''} supera {rev ? miles(rev.desde) : 'el umbral'}: no se puede pagar ni emitir hasta que el área Técnica la apruebe. {MENSAJE_EN_REVISION}</>}
+            : porActividad
+              ? <><strong>En revisión técnica.</strong> La actividad es restringida: no se puede pagar ni emitir hasta que la mesa técnica la apruebe. {MENSAJE_EN_REVISION}</>
+              : <><strong>En revisión técnica.</strong> La suma asegurada{rev ? ` (${cot.moneda ?? ''} ${miles(rev.suma)})` : ''} supera {rev ? miles(rev.desde) : 'el umbral'}: no se puede pagar ni emitir hasta que el área Técnica la apruebe. {MENSAJE_EN_REVISION}</>}
         </Aviso>
         {esTecnica && (
           <div className="lm-panel p-4 space-y-3">
