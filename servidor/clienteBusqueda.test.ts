@@ -99,6 +99,7 @@ describe('servidor real: ruta /clientes/buscar y bloqueo en el proxy /nest', () 
 
   beforeAll(async () => {
     nest = crearHttp((req, res) => {
+      if (/sis2000/.test(req.url ?? '')) { res.statusCode = 404; res.end('{}'); return; }
       pedidos.push(`${req.method} ${req.url} key=${req.headers.apikey === 'KEY-DE-PRUEBA' ? 'ok' : 'falta'}`);
       res.setHeader('content-type', 'application/json');
       res.end(JSON.stringify(/^\/api\/v1\/client\/search\/\d+$/.test(req.url ?? '') ? respuestaNest(cid) : { status: true, data: [] }));
