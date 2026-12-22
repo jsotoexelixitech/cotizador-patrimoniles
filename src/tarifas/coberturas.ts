@@ -4,6 +4,7 @@
 // /cotizacion y /emision (no acepta primas del cliente).
 import { redondear } from './comun';
 import { campoProductorElegido } from '../sso/elegido';
+import { exigeBf, normalizarBf, type BeneficiarioFinal } from '../cotizaciones/beneficiarioFinal';
 
 export const RAMOS_COBERTURAS = [16, 38];
 
@@ -101,6 +102,8 @@ export interface DatosEmisionCoberturas {
   /** Ramo 38: número de apartamento o unidad. */
   apartamento?: number;
   cproductor: number;
+  /** Beneficiario final del tomador J (va en la raíz del body). Sin él (o si el tomador no es J) no se envía. */
+  beneficiarioFinal?: BeneficiarioFinal | null;
   /** Datos libres para la descripción de la póliza (nest-api `datos_bien` → xdescrip3 y xdescrip4). */
   datosBien?: DatoBien[];
   /**
@@ -152,6 +155,7 @@ export function armarEmisionCoberturas(x: DatosEmisionCoberturas) {
     correo: x.correo.trim(),
   });
   const persona = personaDe({ ...x, direccion: x.direccionPersona });
+  const bf = normalizarBf(x.beneficiarioFinal);
   return {
     cramo: x.cramo,
     cplan: x.cplan,
@@ -165,5 +169,6 @@ export function armarEmisionCoberturas(x: DatosEmisionCoberturas) {
     // Solo un técnico elige intermediario: el servidor lo valida y, si no es técnico, lo descarta.
     ...campoProductorElegido(),
     ...(datosBien.length ? { datos_bien: datosBien } : {}),
+    ...(exigeBf(x.tipoDoc) && bf ? { beneficiario_final: bf } : {}),
   };
 }

@@ -16,6 +16,7 @@ import { cotizarRc, opcionalesDe, PARAMETROS_RC, tasaMedia } from '../tarifas/rc
 import { alternativasRc, estadoParaReabrir, type AlternativaGuardada, type EstadoCotizador } from './snapshot';
 import { claseRc, EMISOR_CLIENTE, solicitudRc, solicitudRcg } from './solicitud';
 import { aseguradoDe, nombreAsegurado, rifAsegurado, type AseguradoDistinto } from './asegurado';
+import { bfDeComun, normalizarBf, type BeneficiarioFinal } from './beneficiarioFinal';
 
 export interface ConfigVerificacion {
   /**
@@ -142,6 +143,12 @@ function esperadoDe(producto: unknown, estado: EstadoCotizador, cfg: ConfigVerif
   };
 }
 
+/** El beneficiario final del body de emisión es el del estado del cotizador (y solo ese): nada distinto entra por el body. */
+function errorBfBody(b: unknown, esperado: BeneficiarioFinal | undefined): string | null {
+  const del = esObj(b) ? normalizarBf(b.beneficiario_final) : undefined;
+  return JSON.stringify(del ?? null) === JSON.stringify(esperado ?? null) ? null : 'el beneficiario final de la emisión no coincide con la cotización.';
+}
+
 function verificar(datos: unknown, cfg: ConfigVerificacion): string | null {
   if (!esObj(datos)) return 'Falta la cotización.';
   const estado = estadoParaReabrir(datos);
@@ -152,6 +159,8 @@ function verificar(datos: unknown, cfg: ConfigVerificacion): string | null {
   if (datos.moneda !== esp.moneda) return 'La moneda no coincide con la cotización.';
   const errorAseg = errorAseguradoGuardado(datos.asegurado, aseguradoDe(estado.comun));
   if (errorAseg) return errorAseg;
+
+  if (JSON.stringify(normalizarBf(datos.beneficiario_final) ?? null) !== JSON.stringify(bfDeComun(estado.comun) ?? null)) return 'El beneficiario final de la cotización no coincide con el estado del cotizador.';
 
   const alts = datos.alternativas;
   if (!Array.isArray(alts) || alts.length !== esp.alternativas.length) return 'Las opciones no coinciden con la tarifa oficial.';
@@ -179,7 +188,7 @@ function verificar(datos: unknown, cfg: ConfigVerificacion): string | null {
     if (bodies.length !== esp.ramos.length) return `Opción ${opcion}: la emisión no trae una póliza por ramo cotizado.`;
     let total = 0;
     for (const [j, b] of bodies.entries()) {
-      const error = errorBody(b, esp.ramos[j], esp.moneda, x.limite, cfg, aseguradoDe(estado.comun));
+      const error = errorBody(b, esp.ramos[j], esp.moneda, x.limite, cfg, aseguradoDe(estado.comun)) ?? errorBfBody(b, bfDeComun(estado.comun));
       if (error) return `Opción ${opcion}: ${error}`;
       total += (b as { prima_total: number }).prima_total;
     }

@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { cabecerasFirmaRuta, CABECERA_FIRMA, CABECERA_TS, proxyNexusFirmado } from './servidor/proxyNexus';
 import { correoCliente } from './servidor/correoCliente';
 import { clienteBusqueda } from './servidor/clienteBusqueda';
+import { consultaBf } from './servidor/consultaBf';
 import { rutaNestBloqueada } from './servidor/rutasNest';
 import { crearServicioIntermediarios } from './servidor/intermediarios';
 import { configSso, crearResolverUsuarios, escribirCuerpoReescrito, sesionDe, sesionSso } from './servidor/sesionSso';
@@ -143,6 +144,10 @@ export default defineConfig(({ mode }) => {
       ...(target
         ? [clienteBusqueda({ nest: target, nestApiKey: env.NEST_API_KEY, sso, habilitado: !publico, sinBase })]
         : []),
+      // Beneficiario final de la empresa J (consulta de solo lectura a nest-api; la key necesita el permiso de consulta).
+      ...(target
+        ? [consultaBf({ nest: target, nestApiKey: env.NEST_API_KEY, sso, habilitado: !publico, sinBase })]
+        : []),
       // Vista cliente: el correo de la cotización sale solo de aquí (plantilla fija, al tomador guardado, con límite).
       ...(target && nexus
         ? [correoCliente({ nest: target, nestApiKey: env.NEST_API_KEY, nexus, nexusApiKey: env.NEXUS_API_KEY, habilitado: !publico, sinBase, esCliente: (req) => esClienteReq(req) })]
@@ -154,7 +159,7 @@ export default defineConfig(({ mode }) => {
             // El productor exigido en los bodies de emisión es el de la sesión (token o web): lo pone proxyNexus.
             verificacion: { cproductor: sso.productorWeb }, sso, parametros: tarifa.leer,
             // Revisión técnica: en producción solo con sesión de Sys2000 del área Técnica; tope de suma (COTIZADOR_SUMA_MAXIMA).
-            exigirSesionTecnica: produccion,
+            exigirSesionTecnica: produccion, nest: target, nestApiKey: env.NEST_API_KEY,
             umbrales: umbralesRevision({ COTIZADOR_REVISION_DESDE: vars('COTIZADOR_REVISION_DESDE'), COTIZADOR_SUMA_MAXIMA: vars('COTIZADOR_SUMA_MAXIMA') }),
           })]
         : []),

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FileCheck2, FileX2, Scale } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { Field, Input, Select, Textarea } from '../components/ui/FormField';
@@ -6,6 +6,9 @@ import { Casilla } from '../components/ui/Casilla';
 import { OTRO_ASEGURADO_VACIO, erroresAsegurado, otroAseguradoDe, type OtroAsegurado } from '../cotizaciones/asegurado';
 import { ERROR_TELEFONO, MAX_DIRECCION_PERSONA, telefonoValido } from '../cotizaciones/contacto';
 import { useAutocompletarCliente } from './useAutocompletarCliente';
+import { useConsultaBf } from './useConsultaBf';
+import { BeneficiarioFinalBloque } from './BeneficiarioFinalBloque';
+import { estadoBf } from '../cotizaciones/beneficiarioFinal';
 import { IdentityInput } from '../components/ui/IdentityInput';
 import { Eleccion, Elecciones, entra } from '../components/ui/Eleccion';
 import { StepActions } from '../components/ui/StepActions';
@@ -107,8 +110,24 @@ export function TomadorStep({ pantalla }: { pantalla: IdPantalla }) {
    * Valida los campos de esta pantalla. La última del paso (fianza) repasa además todo el paso, como antes: si algo
    * de una pantalla anterior quedó sin llenar, lleva a ella.
    */
+  // Beneficiario final del tomador J (API Beneficiario Final): se consulta si la empresa ya lo tiene y, si no, se pide aquí.
+  // Opcional para cotizar; obligatorio donde el contacto ya lo es (vista cliente y planes). Antes de pagar lo exige la cotización guardada.
+  const bfC = useConsultaBf(c.tipoDoc, c.documento, pantalla === 'contacto');
+  // Otro documento = otra empresa: el beneficiario final y la respuesta «¿sigue siendo el mismo?» ya no valen.
+  const docBf = useRef(`${c.tipoDoc}${c.documento.replace(/\D/g, '')}`);
+  useEffect(() => {
+    const ahora = `${c.tipoDoc}${c.documento.replace(/\D/g, '')}`;
+    if (docBf.current === ahora) return;
+    docBf.current = ahora;
+    if (c.beneficiarioFinal || c.bfDecision) setComun({ beneficiarioFinal: null, bfDecision: '' });
+  }, [c.tipoDoc, c.documento]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bfEstado = estadoBf({ tipoDoc: c.tipoDoc, documento: c.documento, bf: c.beneficiarioFinal, decision: c.bfDecision, consulta: bfC.consulta });
   const continuar = (): boolean => {
     setIntento(true);
+    if (pantalla === 'contacto' && obligatorio && bfC.aplica) {
+      if (bfC.consultando) { toast.error('Un momento', 'Estamos consultando el beneficiario final de la empresa.'); return false; }
+      if (bfEstado.faltan.length) { toast.error('Beneficiario final', bfEstado.faltan[0]); return false; }
+    }
     const e = validar(useCotizacionStore.getState());
     const propio = (CAMPOS[pantalla] ?? []).find((campo) => e[campo]);
     if (propio) { toast.error('Revisa los datos', e[propio]); return false; }
@@ -223,6 +242,13 @@ export function TomadorStep({ pantalla }: { pantalla: IdPantalla }) {
           <Field label={rcg && !planes && !MODO_CLIENTE ? 'Ubicación del riesgo (opcional)' : 'Ubicación del riesgo'} error={errores.ubicacion} ok={ok('ubicacion', c.ubicacion)} full>
             <Textarea rows={2} value={c.ubicacion} onChange={(e) => setComun({ ubicacion: e.target.value })} placeholder="Estado, ciudad, urbanización, calle…" />
           </Field>
+          {bfC.aplica && (
+            <div className="sm:col-span-2">
+              <BeneficiarioFinalBloque valor={c.beneficiarioFinal} decision={c.bfDecision} consulta={bfC.consulta} consultando={bfC.consultando} fallo={bfC.fallo}
+                onReintentar={bfC.reintentar} errores={intento && obligatorio} textoGuardar={obligatorio ? undefined : 'Opcional para cotizar; se pedirá antes de pagar o emitir.'}
+                onChange={(v) => setComun({ beneficiarioFinal: v })} onDecision={(d) => setComun({ bfDecision: d })} />
+            </div>
+          )}
         </div>
       )}
 
