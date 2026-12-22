@@ -214,7 +214,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
   // Revisión técnica: una opción sobre el umbral no se paga hasta que Técnica apruebe (Nexus lo exige igual).
   const bloqueoRevision = (o: Opcion | null) => {
     const a = d.alternativas.find((x) => x.opcion === o);
-    return a ? motivoOpcionBloqueada(cot.revision, d.moneda, a.limite) : null;
+    return a ? motivoOpcionBloqueada(cot.revision, d.moneda, a.limite, !!d.mesaTecnica) : null;
   };
   const pagable = (o: Opcion | null) => !!o && !!d.emisiones?.[o] && !bloqueoRevision(o);
   const indice = elegida ? d.alternativas.indexOf(elegida) : 0;
@@ -388,7 +388,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
 
       {cot.vencida && <Aviso>Esta cotización venció el {fecha(cot.expiraEn)}: ya no se puede pagar. {admin ? 'Puedes reabrirla para cotizar de nuevo.' : 'Haz una cotización nueva.'}</Aviso>}
       <PanelRevision cot={cot} onResuelta={() => void cargar(true)} />
-      {d.mesaTecnica && <Aviso><strong>Sujeta a aprobación de la mesa técnica.</strong> Tu asesor de seguros te confirmará la cotización.</Aviso>}
+      {d.mesaTecnica && cot.revision?.resolucion?.estado !== 'aprobada' && <Aviso><strong>Sujeta a aprobación de la mesa técnica.</strong> Tu asesor de seguros te confirmará la cotización.</Aviso>}
 
       {emitidaLista ? (
         <>

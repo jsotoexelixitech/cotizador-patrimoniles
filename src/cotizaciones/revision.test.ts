@@ -47,4 +47,13 @@ describe('revisión técnica · reglas de suma', () => {
     expect(motivoOpcionBloqueada(r, 'Bs.', 150_000_000)).toMatch(/Técnica/);
     expect(motivoOpcionBloqueada(rev({ suma: 1000, sumaUsd: null }), 'Bs.', 1)).toMatch(/Técnica/);
   });
+  it('actividad restringida: bloquea hasta que la mesa técnica apruebe (también la guardada sin revisión o sin motivo)', () => {
+    expect(motivoOpcionBloqueada(null, 'USD', 50_000, true)).toMatch(/mesa técnica/);
+    expect(motivoOpcionBloqueada(rev({ requerida: false }), 'USD', 50_000, true)).toMatch(/mesa técnica/);
+    expect(motivoOpcionBloqueada(rev({ motivo: 'actividad' }), 'USD', 50_000)).toMatch(/mesa técnica/);
+    const aprobada = rev({ motivo: 'actividad', resolucion: { estado: 'aprobada', por: 'Ana', en: '2026-12-02T00:00:00Z', motivo: null } });
+    expect(motivoOpcionBloqueada(aprobada, 'USD', 50_000, true)).toBeNull();
+    const rechazada = rev({ motivo: 'actividad', resolucion: { estado: 'rechazada', por: 'Ana', en: '2026-12-02T00:00:00Z', motivo: 'no' } });
+    expect(motivoOpcionBloqueada(rechazada, 'USD', 50_000, true)).toMatch(/mesa técnica/);
+  });
 });

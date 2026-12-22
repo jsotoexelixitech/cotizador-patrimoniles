@@ -82,7 +82,8 @@ describe('cotización RCG guardada', () => {
     expect(sinRif.alternativas.length).toBe(3);
     expect(datosCotizacionRcg(estado, cot, { ...opciones, emision: { ...emision, catalogo: null } }).emisiones).toBeUndefined();
     const mesa = datosCotizacionRcg(estado, cot, { ...opciones, mesaTecnica: true });
-    expect(mesa.emisiones).toBeUndefined();
+    expect(mesa.mesaTecnica).toBe(true);
+    expect(Object.keys(mesa.emisiones ?? {})).toEqual(['I', 'II', 'III']);
     expect(mesa.sinPagoEnLinea[0]).toContain('mesa técnica');
   });
 
