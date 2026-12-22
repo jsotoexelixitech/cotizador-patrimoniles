@@ -69,6 +69,7 @@ describe('servidor real: GET /bf/consulta y guarda antes de pagar', () => {
       let b = '';
       req.on('data', (c) => { b += c; });
       req.on('end', () => {
+        if (/sis2000/.test(req.url ?? '')) { res.statusCode = 404; res.end('{}'); return; }
         consultas.push({ url: req.url, apikey: req.headers.apikey, body: b ? JSON.parse(b) : null });
         res.statusCode = respuestaNest.status;
         res.setHeader('content-type', 'application/json');

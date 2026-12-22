@@ -43,7 +43,7 @@ export function configSso(env: Record<string, string | undefined>, productorWeb:
 }
 
 /** Login y nombre de Sys2000 de un usuario; null si no se pudo resolver. */
-export type ResolverUsuario = (cusuario: string) => Promise<{ login: string | null; nombre: string | null } | null>;
+export type ResolverUsuario = (cusuario: string) => Promise<{ login: string | null; nombre: string | null; crol?: string | null } | null>;
 
 export interface OpcionesResolverUsuarios {
   /** NEST_API_URL (sin barra final) y NEST_API_KEY: la key necesita el scope sis2000:usuarios:read. */
@@ -68,12 +68,12 @@ export function crearResolverUsuarios(o: OpcionesResolverUsuarios): ResolverUsua
   const timeout = o.timeoutMs ?? 2000;
   const f = o.fetchFn ?? fetch;
   const ahora = o.ahora ?? Date.now;
-  const cache = new Map<string, { hasta: number; valor: { login: string | null; nombre: string | null } | null }>();
+  const cache = new Map<string, { hasta: number; valor: { login: string | null; nombre: string | null; crol: string | null } | null }>();
   return async (cusuario) => {
     if (!/^\d{1,10}$/.test(cusuario)) return null;
     const hit = cache.get(cusuario);
     if (hit && hit.hasta > ahora()) return hit.valor;
-    let valor: { login: string | null; nombre: string | null } | null = null;
+    let valor: { login: string | null; nombre: string | null; crol: string | null } | null = null;
     try {
       const r = await f(`${base}/api/v1/sis2000/usuarios/${cusuario}`, { headers: { apikey: o.apiKey! }, signal: AbortSignal.timeout(timeout) });
       if (r.ok) {
@@ -84,8 +84,9 @@ export function crearResolverUsuarios(o: OpcionesResolverUsuarios): ResolverUsua
         const partes = [t(d.xnombre), t(d.xapellido)].filter((x): x is string => !!x);
         // Sin repetir (p. ej. root / root).
         const nombre = partes.filter((x, i) => partes.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i).join(' ') || null;
-        valor = { login: t(d.xlogin), nombre };
-        if (!valor.login && !valor.nombre) valor = null;
+        const crol = typeof d.crol === 'number' && Number.isSafeInteger(d.crol) ? String(d.crol) : t(d.crol);
+        valor = { login: t(d.xlogin), nombre, crol };
+        if (!valor.login && !valor.nombre && !valor.crol) valor = null;
       }
     } catch {
       valor = null;
@@ -165,10 +166,10 @@ export async function sesionResuelta(req: Pick<IncomingMessage, 'headers'>, cfg:
   const s = sesionDe(req, cfg);
   if (s.modo !== 'intermediario' || !cfg.resolverUsuario) return s;
   const a = s.actor;
-  if (a.login || a.nombre || !a.cusuario) return s;
+  if ((a.login && a.nombre && a.crol) || !a.cusuario) return s;
   try {
     const u = await cfg.resolverUsuario(a.cusuario);
-    if (u) return { modo: 'intermediario', actor: { ...a, login: u.login, nombre: u.nombre } };
+    if (u) return { modo: 'intermediario', actor: { ...a, login: a.login ?? u.login, nombre: a.nombre ?? u.nombre, crol: a.crol ?? u.crol ?? null } };
   } catch {
     // Sigue con el número de usuario.
   }

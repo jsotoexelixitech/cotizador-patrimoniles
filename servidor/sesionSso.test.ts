@@ -236,7 +236,7 @@ describe('SSO de Nexus · guardado de la cotización en Nexus (proxy firmado)', 
 describe('SSO de Nexus · login y nombre por cusuario (nest-api)', () => {
   const sinNombre = () => token({ type: 'tenant_access', empresaId: 7, submoduloId: 40, metadata: { cusuario: '1422', cproductor: '80080' }, iat: ahora });
   const req = (t: string) => ({ headers: { 'x-nexus-token': t } });
-  const respuestaUsuario = () => new Response(JSON.stringify({ status: true, data: { cusuario: 1422, xlogin: 'root', xnombre: 'Root', xapellido: 'root', istatus: 'V' } }), { status: 200 });
+  const respuestaUsuario = (crol: number | null = null) => new Response(JSON.stringify({ status: true, data: { cusuario: 1422, xlogin: 'root', xnombre: 'Root', xapellido: 'root', istatus: 'V', crol } }), { status: 200 });
 
   it('resuelve y muestra login/nombre cuando el token solo trae cusuario', async () => {
     const fetchFn = vi.fn(async () => respuestaUsuario());
@@ -269,11 +269,19 @@ describe('SSO de Nexus · login y nombre por cusuario (nest-api)', () => {
     expect(crearResolverUsuarios({ url: 'https://nest.test' })).toBeUndefined();
   });
 
-  it('no consulta si el token ya trae login o nombre', async () => {
+  it('no consulta si el token ya trae login, nombre y rol', async () => {
     const fetchFn = vi.fn(async () => respuestaUsuario());
     const resolver = crearResolverUsuarios({ url: 'https://nest.test', apiKey: 'k', fetchFn: fetchFn as never });
     await sesionResuelta(req(valido()), cfg({ resolverUsuario: resolver }));
     expect(fetchFn).not.toHaveBeenCalled();
+  });
+
+  it('token con login y nombre pero sin rol: completa crol y conserva login/nombre del token', async () => {
+    const fetchFn = vi.fn(async () => respuestaUsuario(21));
+    const resolver = crearResolverUsuarios({ url: 'https://nest.test', apiKey: 'k', fetchFn: fetchFn as never });
+    const t = token({ type: 'tenant_access', empresaId: 7, submoduloId: 40, metadata: { cusuario: '1422', xlogin: 'mgomez', xusuario: 'Maria' }, iat: ahora });
+    const s = await sesionResuelta(req(t), cfg({ resolverUsuario: resolver }));
+    expect(s).toMatchObject({ actor: { login: 'mgomez', nombre: 'Maria', crol: '21' } });
   });
 
   it('Técnica por el login resuelto (COTIZADOR_TECNICA_LOGINS=root)', async () => {
@@ -284,6 +292,23 @@ describe('SSO de Nexus · login y nombre por cusuario (nest-api)', () => {
     const sin = await sesionResuelta(req(sinNombre()), cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'root' }) }));
     expect(exigePrimaOficial(sin, false, cfg({ tecnica: configTecnica({ COTIZADOR_TECNICA_LOGINS: 'root' }) }))).toBe(true);
   });
+});
+
+describe('SSO de Nexus · Técnica por rol resuelto (COTIZADOR_TECNICA_ROLES=21)', () => {
+  const sinNombre = () => token({ type: 'tenant_access', empresaId: 7, submoduloId: 40, metadata: { cusuario: '1422', cproductor: '80080' }, iat: ahora });
+  const req = (t: string) => ({ headers: { 'x-nexus-token': t } });
+  const resp = (crol: number | null) => (async () => new Response(JSON.stringify({ status: true, data: { cusuario: 1422, xlogin: 'x', xnombre: 'X', crol } }), { status: 200 })) as never;
+  const tecnica = configTecnica({ COTIZADOR_TECNICA_ROLES: '21' });
+  const exige = async (fetchFn: never) => {
+    const resolver = crearResolverUsuarios({ url: 'https://nest.test', apiKey: 'k', fetchFn });
+    const c = cfg({ resolverUsuario: resolver, tecnica });
+    return exigePrimaOficial(await sesionResuelta(req(sinNombre()), c), false, c);
+  };
+
+  it('rol 21 es técnico (no exige prima oficial)', async () => expect(await exige(resp(21))).toBe(false));
+  it('otro rol no es técnico', async () => expect(await exige(resp(5))).toBe(true));
+  it('sin rol no es técnico', async () => expect(await exige(resp(null))).toBe(true));
+  it('resolver caído: no es técnico (falla cerrado)', async () => expect(await exige((async () => { throw new Error('caído'); }) as never)).toBe(true));
 });
 
 describe('Revisión técnica · aprobar / rechazar solo Técnica (proxy firmado)', () => {
