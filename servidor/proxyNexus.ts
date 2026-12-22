@@ -18,7 +18,7 @@ import { esActorTecnico } from '../src/sso/tecnica';
 import { errorSumaMaxima, umbralesRevision, type UmbralesRevision } from '../src/cotizaciones/revision';
 import type { Parametros } from '../src/tarifas/parametrosCompartidos';
 import { contactoDeDatos, faltantesContacto } from '../src/cotizaciones/contacto';
-import { actorDeSesion, exigePrimaOficial, puedeResolverRevision, responderSesionInvalida, sesionResuelta, type ConfigSso } from './sesionSso';
+import { actorDeSesion, exigePrimaOficial, falloProductor, puedeResolverRevision, responderSesionInvalida, sesionResuelta, type ConfigSso } from './sesionSso';
 
 export const CABECERA_FIRMA = 'x-cotizador-firma';
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -107,6 +107,9 @@ async function crearCotizacion(o: OpcionesProxyNexus, req: IncomingMessage, res:
   // Intermediario elegido (solo técnico, validado aquí contra nest-api): sin válido, 400 y no se guarda.
   const v = await validarElegidos(productoresElegidosEnCotizacion(json), actor, esActorTecnico(actor, o.sso.tecnica), o.sso.productorWeb, o.sso.intermediarios);
   if (!v.ok) return responder(res, v.status, v.message);
+  // Usuario del SSO sin productor en el token y sin elegir uno: no se guarda con el de La Mundial directo (80080).
+  const falta = falloProductor(actor, v.elegidos.size > 0);
+  if (falta) return responder(res, 400, falta);
   json = aplicarSesionACotizacion(json, actor, o.sso.productorWeb, v.elegidos);
   const cuerpo = Buffer.from(JSON.stringify(json));
   const cliente = o.esCliente(req);

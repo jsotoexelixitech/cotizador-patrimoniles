@@ -47,7 +47,17 @@ export interface SesionCotizador {
   actor: ActorSso | null;
   /** Solo el área Técnica ve y usa Parámetros; lo decide el servidor (src/sso/tecnica.ts). Sin token: false. */
   puedeParametros: boolean;
+  /** Puede elegir el intermediario de la emisión: Técnica, o un usuario del SSO sin productor en el token. Lo decide el servidor. */
+  puedeElegirProductor: boolean;
+  /** Usuario del SSO sin productor: no se guarda ni se emite con el de La Mundial directo hasta que elija uno. */
+  requiereProductor: boolean;
 }
+
+/**
+ * ¿Puede este usuario del SSO elegir el intermediario de la emisión? Técnica siempre; el resto solo si su token no trae
+ * productor (no tiene uno propio con que emitir). Un intermediario con productor propio emite siempre con el suyo.
+ */
+export const puedeElegirProductor = (actor: Pick<ActorSso, 'cproductor'> | null, esTecnico: boolean): boolean => !!actor && (esTecnico || actor.cproductor === null);
 
 /** Creador que se guarda con la cotización en Nexus (cotizaciones-rc). La cotización web no lleva creador. */
 export interface CreadorCotizacion {
@@ -86,7 +96,8 @@ export function actorDeMetadata(meta: unknown, empresaId: number, submoduloId: n
   const m = esObj(meta) ? meta : {};
   return {
     cusuario: texto(m.cusuario, 40),
-    cproductor: enteroPositivo(m.cproductor),
+    // Sin cproductor propio, el productor del token es el canal «P» (citem) que manda el SSO de SysIP.
+    cproductor: enteroPositivo(m.cproductor) ?? (texto(m.centidad, 5)?.toUpperCase() === 'P' ? enteroPositivo(m.citem) : null),
     crol: texto(m.crol, 40),
     email: texto(m.email, 150),
     nombre: texto(m.xusuario, 150),
@@ -101,7 +112,10 @@ export function actorDeMetadata(meta: unknown, empresaId: number, submoduloId: n
 export const productorDe = (actor: ActorSso | null, productorWeb: number): number => actor?.cproductor ?? productorWeb;
 
 export function sesionDeActor(actor: ActorSso | null, productorWeb: number, puedeParametros = false): SesionCotizador {
-  return { modo: actor ? 'intermediario' : 'web', productor: productorDe(actor, productorWeb), actor, puedeParametros: !!actor && puedeParametros };
+  return {
+    modo: actor ? 'intermediario' : 'web', productor: productorDe(actor, productorWeb), actor, puedeParametros: !!actor && puedeParametros,
+    puedeElegirProductor: puedeElegirProductor(actor, puedeParametros), requiereProductor: !!actor && actor.cproductor === null,
+  };
 }
 
 export function creadorDe(actor: ActorSso | null, elegido?: IntermediarioElegido | null): CreadorCotizacion | null {
