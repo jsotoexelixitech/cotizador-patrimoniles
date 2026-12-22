@@ -390,7 +390,7 @@ export function EmisionStep() {
   const conPdf = rcg || planes || combo || esRc;
   // Revisión técnica: con la suma sobre el umbral, Nexus la guardó en_revision y aún no se puede pagar.
   const enRevision = !!codigo && guardada.estado === 'en_revision';
-  const puedePagar = !hayPoliza && !!codigo && !guardando && (rcg || esRc) && !enRevision;
+  const puedePagar = !hayPoliza && !!codigo && !guardando && (rcg || esRc) && !enRevision && !mesaTecnica;
   const descargar = () => { void (rcg ? descargarRcg : combo ? descargarCombo : esRc ? descargarRc : descargarPlan)(); };
   // Emisión directa de prueba (Sis2000 QA): solo vista técnica y con su variable activa; en producción no se muestra.
   // Vista cliente: solo cotiza; la emisión la hace el canal (nunca se emite sin pago).
