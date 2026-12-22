@@ -12,7 +12,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Plugin } from 'vite';
-import { actorDeMetadata, aplicarSesionAEmision, CAMPO_PRODUCTOR_ELEGIDO, productorElegidoDe, sesionDeActor, type ActorSso } from '../src/sso/actor';
+import { actorDeMetadata, aplicarSesionAEmision, puedeElegirProductor, CAMPO_PRODUCTOR_ELEGIDO, productorElegidoDe, sesionDeActor, type ActorSso } from '../src/sso/actor';
 import { validarElegidos, type ServicioIntermediarios } from './intermediarios';
 import { configTecnica, esActorTecnico, tecnicaSinConfigurar, type ConfigTecnica } from '../src/sso/tecnica';
 
@@ -281,17 +281,24 @@ async function reescribirEmision(cfg: ConfigSso, clave: 'productor' | 'cproducto
   const pedido = productorElegidoDe(json);
   const v = await validarElegidos(pedido !== null ? [pedido] : [], actor, esActorTecnico(actor, cfg.tecnica), cfg.productorWeb, cfg.intermediarios);
   if (!v.ok) return responder(res, v.status, { success: false, message: v.message });
+  // Usuario del SSO sin productor en el token y sin elegir uno: no se emite con el de La Mundial directo (80080).
+  const falta = falloProductor(actor, v.elegidos.size > 0);
+  if (falta) return responder(res, 400, { success: false, message: falta });
   const nuevo = aplicarSesionAEmision(json, actor, cfg.productorWeb, clave, pedido !== null ? v.elegidos.get(pedido) : null);
   (req as IncomingMessage & ConCuerpo).cuerpoCotizador = nuevo ? Buffer.from(JSON.stringify(nuevo)) : cuerpo;
   next();
 }
 
-/** GET {base}/sso/intermediarios?q=: solo una sesión SSO válida y técnica (403 si no); la key de nest-api no sale del servidor. */
+/** Mensaje si un usuario del SSO sin productor intenta guardar o emitir sin haber elegido uno (null = en orden). */
+export const falloProductor = (actor: ActorSso | null, hayElegido: boolean): string | null =>
+  actor && actor.cproductor === null && !hayElegido ? 'Elige el productor con el que se emitirá la póliza antes de continuar.' : null;
+
+/** GET {base}/sso/intermediarios?q=: solo una sesión SSO válida que puede elegir (Técnica o sin productor, 403 si no); la key de nest-api no sale del servidor. */
 async function buscarIntermediarios(cfg: ConfigSso, req: IncomingMessage, res: ServerResponse, ruta: string) {
   const sesion = await sesionResuelta(req, cfg);
   if (sesion.modo === 'invalida') return responderSesionInvalida(res, sesion);
-  if (sesion.modo !== 'intermediario' || !esActorTecnico(sesion.actor, cfg.tecnica)) {
-    return responder(res, 403, { success: false, message: 'Solo el área Técnica de La Mundial puede elegir el intermediario.' });
+  if (sesion.modo !== 'intermediario' || !puedeElegirProductor(sesion.actor, esActorTecnico(sesion.actor, cfg.tecnica))) {
+    return responder(res, 403, { success: false, message: 'Tu usuario no puede elegir el intermediario de la emisión.' });
   }
   if (!cfg.intermediarios) return responder(res, 503, { success: false, message: 'La búsqueda de intermediarios no está configurada en el servidor del cotizador.' });
   const q = (new URL(ruta, 'http://x').searchParams.get('q') ?? '').trim().slice(0, 80);

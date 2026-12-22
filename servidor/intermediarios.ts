@@ -2,7 +2,7 @@
 //  - GET {base}/sso/intermediarios?q=  → búsqueda para el selector del usuario técnico (solo técnico, ver sesionSso.ts).
 //  - la validación de `productor_elegido` al emitir y al guardar la cotización: el intermediario debe existir y estar
 //    activo (GET /api/v1/intermediarios/:cproductor/resumen). La key necesita el scope `intermediarios:read`.
-import { productorDe, type ActorSso, type IntermediarioElegido } from '../src/sso/actor';
+import { puedeElegirProductor, type ActorSso, type IntermediarioElegido } from '../src/sso/actor';
 
 export interface IntermediarioResumen { cproductor: number; nombre: string; estatus: string; activo: boolean }
 
@@ -78,14 +78,15 @@ export function crearServicioIntermediarios(o: OpcionesServicioIntermediarios): 
 export type ResultadoElegidos = { ok: true; elegidos: Map<number, IntermediarioElegido> } | { ok: false; status: number; message: string };
 
 /**
- * Valida en el servidor los `productor_elegido` pedidos por el navegador. Solo un actor TÉCNICO puede elegir: si no lo es
- * (o no hay sesión), se ignoran (mapa vacío, como hoy). El código igual al productor de la sesión no necesita validarse.
+ * Valida en el servidor los `productor_elegido` pedidos por el navegador. Solo puede elegir un actor TÉCNICO o un usuario del
+ * SSO sin productor en el token: si no (o no hay sesión), se ignoran (mapa vacío, como hoy). El código igual al productor
+ * del token no necesita validarse.
  * Cada otro código debe existir y estar activo en nest-api; si no, error 400 y no se emite ni se guarda.
  */
 export async function validarElegidos(ids: number[], actor: ActorSso | null, tecnico: boolean, productorWeb: number, servicio?: ServicioIntermediarios): Promise<ResultadoElegidos> {
   const elegidos = new Map<number, IntermediarioElegido>();
-  if (!actor || !tecnico) return { ok: true, elegidos };
-  const propio = productorDe(actor, productorWeb);
+  if (!actor || !puedeElegirProductor(actor, tecnico)) return { ok: true, elegidos };
+  const propio = actor.cproductor;
   for (const id of ids.filter((n) => n !== propio)) {
     if (!servicio) return { ok: false, status: 503, message: 'La elección de intermediario no está configurada en el servidor del cotizador (NEST_API_URL y NEST_API_KEY).' };
     const r = await servicio.resumen(id);
