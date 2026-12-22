@@ -13,8 +13,8 @@ const MIN = 2;
 const ESPERA_MS = 300;
 
 /**
- * Intermediario de la emisión, SOLO para el área Técnica (la sesión lo informa con `puedeParametros`; el servidor lo
- * vuelve a comprobar en la búsqueda, al guardar y al emitir). Por defecto es el productor de la sesión; al elegir otro,
+ * Intermediario de la emisión, para el área Técnica y para quien entra por el SSO sin productor en el token (la sesión lo
+ * informa con `puedeElegirProductor`; el servidor lo vuelve a comprobar en la búsqueda, al guardar y al emitir). Por defecto es el productor de la sesión; al elegir otro,
  * se manda como `productor_elegido` y el servidor lo valida (existe y activo). Combobox con búsqueda por código o nombre.
  */
 export function SelectorIntermediario() {
@@ -30,7 +30,9 @@ export function SelectorIntermediario() {
   const ultima = useRef(0);
   const control = useRef<AbortController | null>(null);
 
-  const tecnico = !cargando && !error && sesion.modo === 'intermediario' && sesion.puedeParametros === true;
+  const tecnico = !cargando && !error && sesion.modo === 'intermediario' && sesion.puedeElegirProductor === true;
+  // Sin productor propio no hay «mi productor» al que volver: la elección es obligatoria.
+  const obligatorio = sesion.requiereProductor === true;
 
   // Búsqueda con espera; una respuesta vieja (otra consulta posterior) se descarta.
   useEffect(() => {
@@ -70,7 +72,7 @@ export function SelectorIntermediario() {
   const cerrar = () => { setAbierto(false); setQ(''); };
   const elegir = (o: Opcion) => {
     if (!o.activo) return;
-    elegirIntermediario(o.cproductor === sesion.productor ? null : { cproductor: o.cproductor, nombre: o.nombre });
+    elegirIntermediario(!obligatorio && o.cproductor === sesion.productor ? null : { cproductor: o.cproductor, nombre: o.nombre });
     cerrar();
   };
   const alTeclear = (e: React.KeyboardEvent) => {
@@ -79,7 +81,7 @@ export function SelectorIntermediario() {
     else if (e.key === 'ArrowUp' && opciones.length) { e.preventDefault(); setActiva((i) => (i <= 0 ? opciones.length - 1 : i - 1)); }
     else if (e.key === 'Enter' && activa >= 0 && opciones[activa]) { e.preventDefault(); elegir(opciones[activa]); }
   };
-  const etiqueta = elegido ? `${elegido.cproductor} · ${elegido.nombre}` : `Productor ${sesion.productor}`;
+  const etiqueta = elegido ? `${elegido.cproductor} · ${elegido.nombre}` : obligatorio ? 'elige el productor' : `Productor ${sesion.productor}`;
 
   return (
     <div ref={raiz} className="relative">
@@ -112,7 +114,7 @@ export function SelectorIntermediario() {
               </li>
             ))}
           </ul>
-          {elegido && (
+          {elegido && !obligatorio && (
             <button type="button" className="lm-btn lm-btn--secondary lm-btn--sm mt-2" onClick={() => { elegirIntermediario(null); cerrar(); }}>
               Volver a mi productor ({sesion.productor})
             </button>

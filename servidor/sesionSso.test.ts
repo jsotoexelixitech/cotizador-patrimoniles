@@ -127,7 +127,7 @@ describe('SSO de Nexus · GET /sso/sesion y emisión directa', () => {
     const a = respuesta();
     mw(peticion('GET', '/cotizador-rc/sso/sesion', {}), a.res, () => undefined);
     await esperar();
-    expect(JSON.parse(a.r.body)).toEqual({ success: true, data: { modo: 'web', productor: 80080, actor: null, puedeParametros: false } });
+    expect(JSON.parse(a.r.body)).toEqual({ success: true, data: { modo: 'web', productor: 80080, actor: null, puedeParametros: false, puedeElegirProductor: false, requiereProductor: false } });
     const b = respuesta();
     mw(peticion('GET', '/cotizador-rc/sso/sesion', { 'x-nexus-token': valido() }), b.res, () => undefined);
     await esperar();
@@ -550,5 +550,118 @@ describe('Emisión · rutas con variantes y link público (cusuario no se puede 
     expect(leer(emit)).toEqual({ keys: { cramo: 28 } });
     expect(nextOtra).toHaveBeenCalled();
     expect(leer(otra)).toBeNull();
+  });
+});
+
+// ─── Usuario del SSO sin productor en el token: elige uno (nunca 80080 en silencio) ──────────────────────────────────
+
+describe('SSO sin productor en el token · el productor se elige, se valida y se guarda', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const sinProductor = () => valido({ metadata: { cusuario: '1422', xusuario: 'LUIS', xlogin: 'lperez' } });
+  const tecnica = configTecnica({ COTIZADOR_TECNICA_LOGINS: 'lperez' });
+  const fetchNest = (async (url: string) => {
+    const m = /intermediarios\/(\d+)\/resumen/.exec(url);
+    if (m) return Number(m[1]) === 2000 ? new Response(JSON.stringify({ status: true, data: { cproductor: 2000, nombre: 'CORREDORES UNO', estatus: 'V', activo: true } }), { status: 200 }) : new Response('{}', { status: 404 });
+    return new Response(JSON.stringify({ status: true, data: [{ cproductor: 2000, nombre: 'CORREDORES UNO', estatus: 'V', activo: true }] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const conServicio = (extra: Partial<ConfigSso> = {}) => cfg({ tecnica, intermediarios: crearServicioIntermediarios({ url: 'https://nest.test', apiKey: 'k', fetchFn: fetchNest }), ...extra });
+
+  it('la sesión indica que debe elegir (sin productor) y que puede hacerlo; con productor propio no', async () => {
+    const mw = middlewareDe(sesionSso({ cfg: conServicio(), sinBase, habilitado: true }));
+    const a = respuesta();
+    mw(peticion('GET', '/cotizador-rc/sso/sesion', { 'x-nexus-token': sinProductor() }), a.res, () => undefined);
+    const b = respuesta();
+    mw(peticion('GET', '/cotizador-rc/sso/sesion', { 'x-nexus-token': valido() }), b.res, () => undefined);
+    await esperar();
+    expect(JSON.parse(a.r.body).data).toMatchObject({ modo: 'intermediario', requiereProductor: true, puedeElegirProductor: true });
+    expect(JSON.parse(b.r.body).data).toMatchObject({ requiereProductor: false, puedeElegirProductor: false });
+  });
+
+  it('token con citem de canal «P» = productor del usuario (no cae a 80080)', () => {
+    const t = valido({ metadata: { cusuario: '1422', centidad: 'P', citem: '4321' } });
+    expect(sesionDe({ headers: { 'x-nexus-token': t } }, cfg())).toMatchObject({ modo: 'intermediario', actor: { cproductor: 4321 } });
+  });
+
+  const emitir = async (body: unknown, headers: Record<string, string>, c: ConfigSso = conServicio()) => {
+    const mw = middlewareDe(sesionSso({ cfg: c, sinBase, habilitado: true }));
+    const req = peticion('POST', '/nest/api/v1/riesgos-generales/emision', headers, body);
+    const a = respuesta();
+    const next = vi.fn();
+    mw(req, a.res, next);
+    await esperar();
+    const out: Buffer[] = [];
+    escribirCuerpoReescrito({ setHeader: () => undefined, write: (b) => out.push(b) }, req);
+    return { next, r: a.r, enviado: out[0] ? JSON.parse(out[0].toString()) : null };
+  };
+
+  it('emisión: con intermediario elegido válido se emite con él; sin elegir, 400 y no se emite; inexistente, 400', async () => {
+    const ok = await emitir({ cramo: 28, productor: 80080, productor_elegido: 2000 }, { 'x-nexus-token': sinProductor() });
+    expect(ok.enviado).toMatchObject({ cramo: 28, productor: 2000, cusuario: 1422 });
+    const sin = await emitir({ cramo: 28, productor: 80080 }, { 'x-nexus-token': sinProductor() });
+    expect(sin.r.statusCode).toBe(400);
+    expect(sin.next).not.toHaveBeenCalled();
+    expect(JSON.parse(sin.r.body).message).toContain('Elige el productor');
+    const malo = await emitir({ cramo: 28, productor_elegido: 4040 }, { 'x-nexus-token': sinProductor() });
+    expect(malo.r.statusCode).toBe(400);
+    expect(malo.next).not.toHaveBeenCalled();
+  });
+
+  it('público sin SSO: productor de La Mundial directo (80080); lo que mande el navegador se ignora', async () => {
+    const r = await emitir({ cramo: 28, productor: 1, productor_elegido: 2000 }, {});
+    expect(r.enviado).toMatchObject({ cramo: 28, productor: 80080 });
+    expect(r.enviado).not.toHaveProperty('productor_elegido');
+  });
+
+  const cuerpo = (extra: Record<string, unknown> = {}) => ({
+    producto: 'rcg', datos: { producto: 'rcg', emisiones: { I: { cramo: 28, productor: 80080, ...extra } } },
+  });
+  const guardar = async (headers: Record<string, string>, body: unknown) => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({ success: true, data: { codigo: 'RCG-2026-000001-ABCD' } }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const mw = middlewareDe(proxyNexusFirmado({
+      nexus: 'https://nexus.test', apiKey: 'k', secreto: 'firma', exigirFirma: true, habilitado: true, sinBase,
+      esCliente: () => false, verificacion: { cproductor: 80080 }, sso: conServicio(),
+    }));
+    const { res, r } = respuesta();
+    mw(peticion('POST', '/cotizador-rc/nexus/api/cotizaciones-rc', headers, body), res, () => undefined);
+    await esperar();
+    const init = fetchMock.mock.calls.length ? (fetchMock.mock.calls[0] as unknown as [string, { body: Buffer; headers: Record<string, string> }])[1] : null;
+    return { r, enviado: init ? JSON.parse(init.body.toString()) : null, init };
+  };
+
+  it('guardado: el intermediario elegido queda en el creador firmado y en el body de emisión (snapshot)', async () => {
+    const { r, enviado, init } = await guardar({ 'x-nexus-token': sinProductor() }, cuerpo({ productor_elegido: 2000 }));
+    expect(r.statusCode).toBe(201);
+    expect(enviado.creador).toMatchObject({ cusuario: '1422', cproductor: null, intermediario: { cproductor: 2000, nombre: 'CORREDORES UNO' } });
+    expect(enviado.datos.emisiones.I.productor).toBe(2000);
+    expect(init!.headers['x-cotizador-firma']).toBe(firmarCuerpo('firma', init!.body));
+  });
+
+  it('guardado: sin elegir o con un intermediario inexistente se rechaza (400) y no se manda a Nexus', async () => {
+    const sin = await guardar({ 'x-nexus-token': sinProductor() }, cuerpo());
+    expect(sin.r.statusCode).toBe(400);
+    expect(sin.r.body).toContain('Elige el productor');
+    expect(sin.init).toBeNull();
+    const malo = await guardar({ 'x-nexus-token': sinProductor() }, cuerpo({ productor_elegido: 4040 }));
+    expect(malo.r.statusCode).toBe(400);
+    expect(malo.init).toBeNull();
+  });
+
+  it('guardado público sin SSO: sin creador y con 80080, aunque el navegador pida otro productor', async () => {
+    const { r, enviado } = await guardar({}, cuerpo({ productor_elegido: 2000 }));
+    expect(r.statusCode).toBe(201);
+    expect(enviado.creador).toBeUndefined();
+    expect(enviado.datos.emisiones.I.productor).toBe(80080);
+  });
+
+  it('GET /sso/intermediarios: lo puede usar quien no trae productor; quien tiene el suyo y no es Técnica, 403', async () => {
+    const mw = middlewareDe(sesionSso({ cfg: conServicio({ tecnica: configTecnica({}) }), sinBase, habilitado: true }));
+    const a = respuesta();
+    mw(peticion('GET', '/cotizador-rc/sso/intermediarios?q=cor', { 'x-nexus-token': sinProductor() }), a.res, () => undefined);
+    const b = respuesta();
+    mw(peticion('GET', '/cotizador-rc/sso/intermediarios?q=cor', { 'x-nexus-token': valido() }), b.res, () => undefined);
+    await esperar();
+    expect(a.r.statusCode).toBe(200);
+    expect(b.r.statusCode).toBe(403);
   });
 });
