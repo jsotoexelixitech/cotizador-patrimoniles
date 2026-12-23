@@ -106,6 +106,8 @@ export interface DatosEmisionCoberturas {
   beneficiarioFinal?: BeneficiarioFinal | null;
   /** Datos libres para la descripción de la póliza (nest-api `datos_bien` → xdescrip3 y xdescrip4). */
   datosBien?: DatoBien[];
+  /** Meses de vigencia de la póliza (nest-api `meses`: fhasta = fdesde + meses). Sin él, un año. */
+  meses?: number;
   /**
    * Asegurado distinto del tomador (iTop R-101155). Sin él nest-api usa el tomador como asegurado. Con R-102267 trae su
    * propio teléfono y dirección; si faltan (cotizaciones anteriores) se usan los del tomador / la ubicación del riesgo,
@@ -169,6 +171,8 @@ export function armarEmisionCoberturas(x: DatosEmisionCoberturas) {
     // Solo un técnico elige intermediario: el servidor lo valida y, si no es técnico, lo descarta.
     ...campoProductorElegido(),
     ...(datosBien.length ? { datos_bien: datosBien } : {}),
+    // Vigencia de la cotización menor a un año: nest-api emite con fhasta = fdesde + meses.
+    ...(x.meses ? { meses: x.meses } : {}),
     ...(exigeBf(x.tipoDoc) && bf ? { beneficiario_final: bf } : {}),
   };
 }

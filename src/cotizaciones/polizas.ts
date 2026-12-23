@@ -3,6 +3,7 @@
 // todas en `poliza.polizas[]`.
 import type { PolizaDeCotizacion, PolizaGuardada } from '../api/cotizaciones';
 import type { DatosCotizacion, Opcion } from './snapshot';
+import { mesesDeBody } from '../tarifas/rcp-rce';
 
 export const NOMBRE_RAMO: Record<number, string> = {
   27: 'Responsabilidad Civil Patronal',
@@ -17,6 +18,8 @@ export function polizasDe(poliza: PolizaGuardada | null | undefined): PolizaDeCo
   return lista.filter((p) => !!p?.cnpoliza).map((p) => ({
     cnpoliza: p.cnpoliza, cnrecibo: p.cnrecibo ?? '', urlpoliza: p.urlpoliza ?? '',
     ...(p.cramo ? { cramo: p.cramo } : {}), ...(p.prima ? { prima: p.prima } : {}), ...(p.cobro ? { cobro: p.cobro } : {}),
+    // Emitida con frecuencia de pago: la 1.ª cuota es lo que se cobró al emitir.
+    ...(Number(p.cuotas) > 1 && Number(p.cuota) > 0 ? { ifrecuencia: p.ifrecuencia, cuotas: Number(p.cuotas), cuota: Number(p.cuota) } : {}),
     // Da la vigencia del Anexo de Emisión: sin ella saldría la fecha en que se abre, no la de la póliza.
     ...((p.emitidaEn ?? poliza.emitidaEn) ? { emitidaEn: p.emitidaEn ?? poliza.emitidaEn } : {}),
   }));
@@ -36,4 +39,14 @@ export function polizasDeOpcion(d: Pick<DatosCotizacion, 'emisiones'>, opcion: O
   return (Array.isArray(e) ? e : [e]).filter(esObj).map((b) => ({
     cramo: Number(b.cramo), nombre: NOMBRE_RAMO[Number(b.cramo)] ?? 'Responsabilidad Civil', prima: Number(b.prima_total) || 0,
   }));
+}
+
+/**
+ * Meses de vigencia con que se emite la opción: los que lleva el body de emisión guardado (lo mismo que recibe
+ * nest-api), del ramo indicado o, sin ramo, de la primera póliza. undefined = un año.
+ */
+export function mesesDeOpcion(d: Pick<DatosCotizacion, 'emisiones'>, opcion: Opcion | null, cramo?: number): number | undefined {
+  const e: unknown = opcion ? d.emisiones?.[opcion] : undefined;
+  const bodies = (Array.isArray(e) ? e : [e]).filter(esObj);
+  return mesesDeBody(cramo == null ? bodies[0] : bodies.find((b) => Number(b.cramo) === cramo));
 }

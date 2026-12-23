@@ -81,6 +81,49 @@ describe('PDF de cotización RCG', () => {
     expect(juridico.filter((l) => l.y > 140 && l.y < 149).map((l) => l.t)).toEqual(['Inversiones Ficticias CA', 'J-401234567']);
   });
 
+  it('frecuencia de pago: va en los datos y, con cuotas, la 1.ª cuota de cada opción bajo la prima anual', async () => {
+    const cot = cotizarRcg({
+      sucursal: 'Caracas', usuario: 'prueba', correoUsuario: '', asegurado: 'Tomador Prueba CA', rif: 'J-1837137', correoDestinatario: 'prueba@gmail.com',
+      intermediario: 'prueba', ubicacion: 'Caracas', moneda: 'USD', clase: 0, indole: 'Oficinas privadas', actividadEspecifica: 'oficina',
+      esContrato: false, numeroContrato: '', objetoObra: '', coasegurado: '', limite: 5000, tasa: 0.5, condiciones: [],
+    });
+    const base = {
+      numero: 'RCG-2026-000065', fecha: new Date(2026, 11, 23), asegurado: 'Tomador Prueba CA', rif: 'J-1837137', moneda: 'USD',
+      indole: 'Oficinas privadas', actividadEspecifica: 'oficina', correo: 'prueba@gmail.com', intermediario: 'prueba',
+      ubicacion: 'Caracas', esContrato: false, numeroContrato: '', objetoObra: '', coasegurado: '', sucursal: 'Caracas',
+      elaboradoPor: 'prueba', alternativas: cot.alternativas, coberturas: cot.coberturas, deducible: cot.deducible,
+      notaIgtf: cot.notaIgtf, condiciones: cot.condiciones,
+    };
+    /** Todo el texto dibujado, palabra a palabra, en una sola línea. */
+    const texto = async (pago?: Parameters<typeof generarPdfRcg>[0]['pago']) => {
+      const espia = vi.spyOn(PDFPage.prototype, 'drawText');
+      try {
+        const bytes = await generarPdfRcg({ ...base, ...(pago ? { pago } : {}) }, assets);
+        expect((await PDFDocument.load(bytes)).getPageCount()).toBe(5);
+        return espia.mock.calls.map(([t]) => t).join(' ').replace(/\s+/g, ' ');
+      } finally {
+        espia.mockRestore();
+      }
+    };
+    const mensual = await texto({ frecuencia: 'M', cuotas: [2.08, 4.17, 6.25] });
+    for (const t of ['Frecuencia de pago: Mensual (12 cuotas)', 'Prima anual según la opción', '1.ª cuota · pago mensual en 12 cuotas', '2,08', '4,17', '6,25',
+      'al emitir se paga la 1.ª cuota. Las otras 11 cuotas quedan como recibos pendientes de la póliza.']) expect(mensual).toContain(t);
+    expect(mensual).not.toContain('Prima a cobrar según la opción');
+
+    const referencial = await texto({ frecuencia: 'S', cuotas: [12.5, null, 37.5], referencial: true });
+    expect(referencial).toContain('1.ª cuota referencial · pago semestral en 2 cuotas');
+    expect(referencial).toContain('La otra cuota queda como recibo pendiente de la póliza.');
+
+    const anual = await texto({ frecuencia: 'A' });
+    expect(anual).toContain('Frecuencia de pago: Anual');
+    expect(anual).toContain('Prima a cobrar según la opción');
+    expect(anual).not.toContain('cuota');
+    // Planes y combos no pasan la frecuencia: el PDF es el de siempre.
+    const sin = await texto();
+    expect(sin).not.toContain('Frecuencia de pago');
+    expect(sin).toContain('Prima a cobrar según la opción');
+  });
+
   it('anexos según coberturas: condicionado + anexos mapeados + moneda extranjera solo en divisa', () => {
     const sinContrato = documentosRcg(PARAMETROS_RCG.coberturasSinContrato, 'USD');
     expect(sinContrato[0].id).toBe('condicionado-general-particular-rcg');

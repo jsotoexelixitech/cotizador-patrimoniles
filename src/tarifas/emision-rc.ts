@@ -13,6 +13,7 @@ import type { CotizacionRcg } from './rcg';
 import { COBERTURAS_BASICAS, type ResultadoProducto } from './rcp-rce';
 import { mismoNumeroQueTomador } from '../cotizaciones/asegurado';
 import { faltantesContacto, type ContactoEmision } from '../cotizaciones/contacto';
+import { cuotaRegularCentimos, frecuenciaDe, pagaEnTodasLasCuotas, type FrecuenciaPago } from '../cotizaciones/frecuencia';
 
 /** Línea de la póliza: concepto del cotizador → ccober de Sis2000, con su suma y su prima. */
 export interface LineaEmision { concepto: string; ccober: string; ctarifa?: string; suma: number; prima: number; ambigua?: string }
@@ -61,12 +62,41 @@ function armar(
 /** Prima mínima por cobertura: con prima 0 Siniestros no reconoce la cobertura en Sis2000 (pedido de La Mundial, 1-dic-2026). */
 export const PRIMA_MINIMA_COBERTURA = 0.01;
 
+const aCentimos = (v: number): number => Math.round(redondear(v) * 100);
+
+/**
+ * La misma regla con frecuencia de pago (S, T o M). Sis2000 guarda la prima de cada cobertura recibo por recibo
+ * (adpoltar y adpolcob), y una cobertura de 0,01 al año queda en 0,00 en casi todos: 0,01 / 12 paga 0,00 once veces y
+ * 0,01 la última. Cada línea que dejaría algún recibo sin su 0,01 se lleva a la prima que paga lo mismo en todas las
+ * cuotas (0,01 por cuota: 0,02 semestral, 0,04 trimestral, 0,12 mensual) y la básica cede la diferencia: la prima total
+ * no cambia. null = la básica no alcanza.
+ */
+function conPrimaMinimaPorCuota(e: CoberturasEmision, cuotas: number): CoberturasEmision | null {
+  const [basica, ...resto] = e.lineas;
+  const antes = resto.map((l) => aCentimos(l.prima));
+  const despues = antes.map((cts) => (pagaEnTodasLasCuotas(cts, cuotas) ? cts : cuotas * Math.max(1, cuotaRegularCentimos(cts, cuotas))));
+  const aporte = despues.reduce((s, cts, i) => s + cts - antes[i], 0);
+  if (aporte === 0) return e;
+  const basicaCts = aCentimos(basica.prima) - aporte;
+  if (!pagaEnTodasLasCuotas(basicaCts, cuotas)) return null;
+  const lineas = [
+    { ...basica, prima: basicaCts / 100 },
+    ...resto.map((l, i) => (despues[i] === antes[i] ? l : { ...l, prima: despues[i] / 100 })),
+  ];
+  return { ...e, lineas, primaTotal: redondear(lineas.reduce((s, l) => s + l.prima, 0)) };
+}
+
 /**
  * Ninguna cobertura sale con prima 0: cada línea con prima menor a 0,01 lleva 0,01 y esos céntimos se descuentan de la
  * cobertura básica (primera línea), así la prima total de la póliza no cambia. Si la básica no alcanza, se deja como está.
+ * `cuotas`: las de la frecuencia de pago (1 = anual). Con más de una, el mínimo es 0,01 en cada recibo de la póliza; si
+ * la básica no alcanza para eso, queda la regla anual.
  */
-export function conPrimaMinima(e: CoberturasEmision): CoberturasEmision {
+export function conPrimaMinima(e: CoberturasEmision, cuotas = 1): CoberturasEmision {
   if (e.lineas.length < 2) return e;
+  const n = Math.max(1, Math.trunc(cuotas));
+  const porCuota = n > 1 ? conPrimaMinimaPorCuota(e, n) : null;
+  if (porCuota) return porCuota;
   const [basica, ...resto] = e.lineas;
   const faltan = resto.filter((l) => l.prima < PRIMA_MINIMA_COBERTURA);
   const aporte = redondear(faltan.reduce((s, l) => s + (PRIMA_MINIMA_COBERTURA - l.prima), 0));
@@ -78,23 +108,27 @@ export function conPrimaMinima(e: CoberturasEmision): CoberturasEmision {
   return { ...e, lineas, primaTotal: redondear(lineas.reduce((s, l) => s + l.prima, 0)) };
 }
 
-/** RCG: la opción elegida. Básica = límite y toda la prima; cada cobertura incluida con su sublímite y prima mínima. */
-export function coberturasRcg(cot: CotizacionRcg, opcion: 'I' | 'II' | 'III', monedaRcg: string, catalogo?: CoberturaRamo[] | null): CoberturasEmision | null {
+/**
+ * RCG: la opción elegida. Básica = límite y toda la prima; cada cobertura incluida con su sublímite y prima mínima.
+ * `cuotas`: las de la frecuencia de pago de la cotización (prima mínima en cada recibo); sin dato, anual.
+ */
+export function coberturasRcg(cot: CotizacionRcg, opcion: 'I' | 'II' | 'III', monedaRcg: string, catalogo?: CoberturaRamo[] | null, cuotas = 1): CoberturasEmision | null {
   const i = cot.alternativas.findIndex((a) => a.opcion === opcion);
   const alt = cot.alternativas[i];
   if (!alt) return null;
   return conPrimaMinima(armar('rcg', monedaSis2000(monedaRcg), [
     { m: BASICA_RCG, concepto: BASICA_RCG.concepto, suma: alt.limite, prima: alt.prima },
     ...cot.coberturas.map((c) => ({ m: buscar(MAPEO_RCG, c.nombre), concepto: c.nombre, suma: c.montos[i] ?? 0, prima: 0 })),
-  ], catalogo));
+  ], catalogo), cuotas);
 }
 
 /**
  * RCP o RCE: básica = límite por evento / año con la prima de la opción (menos las adicionales con prima propia);
  * coberturas básicas con el límite por trabajador y prima 0; adicionales por empleado (USD/EUR) con su prima; en Bs.
  * las opcionales elegidas van con prima 0 porque la prima de Bs. no se reparte por línea.
+ * `cuotas`: las de la frecuencia de pago de la cotización (prima mínima en cada recibo); sin dato, anual.
  */
-export function coberturasRc(r: ResultadoProducto, monedaRc: string, catalogo?: CoberturaRamo[] | null): CoberturasEmision {
+export function coberturasRc(r: ResultadoProducto, monedaRc: string, catalogo?: CoberturaRamo[] | null, cuotas = 1): CoberturasEmision {
   const cotizador: CotizadorRc = r.k === 'p' ? 'rcp' : 'rce';
   const mapeo = r.k === 'p' ? MAPEO_RCP : MAPEO_RCE;
   const basica = r.k === 'p' ? BASICA_RCP : BASICA_RCE;
@@ -118,7 +152,7 @@ export function coberturasRc(r: ResultadoProducto, monedaRc: string, catalogo?: 
     { m: basica, concepto: basica.concepto, suma: porEvento, prima: r.prima - primaAdicionales },
     ...fijas.filter(conCodigo).map((nombre) => ({ m: buscar(mapeo, nombre), concepto: nombre, suma: porTrabajador, prima: 0 })),
     ...adicionalesConCodigo.map((a) => ({ m: buscar(mapeo, a.nombre), concepto: a.nombre, suma: porTrabajador, prima: a.prima })),
-  ], catalogo));
+  ], catalogo), cuotas);
 }
 
 /** Lo que falta para emitir con prima informada (vacío = listo). */
@@ -155,11 +189,14 @@ export function faltantesEmisionRc(x: {
 /**
  * Body de POST v1/riesgos-generales/emision en `modo: cotizador`: cada cobertura con su suma y su prima, la prima total
  * (= suma de las primas) y la cotización de origen. nest-api valida y no recalcula.
+ * `ifrecuencia` (S, T o M): la póliza sigue siendo anual y sale fraccionada, con un recibo por cuota. Anual no se envía:
+ * el body queda igual que antes de la frecuencia de pago.
  */
 export function armarEmisionInformada(
-  x: Omit<DatosEmisionCoberturas, 'cot' | 'cramo'> & { emision: CoberturasEmision; ncotizacion: string },
+  x: Omit<DatosEmisionCoberturas, 'cot' | 'cramo'> & { emision: CoberturasEmision; ncotizacion: string; ifrecuencia?: FrecuenciaPago },
 ) {
   const { emision: e } = x;
+  const ifrecuencia = frecuenciaDe(x.ifrecuencia);
   const cot = {
     suma_asegurada: Math.max(0, ...e.lineas.map((l) => l.suma)), prima_total: e.primaTotal,
     coberturas: e.lineas.map((l) => ({ ccober: l.ccober, nombre: l.concepto, tasa: 0, suma: l.suma, prima: l.prima })), errores: {}, generales: [],
@@ -171,5 +208,6 @@ export function armarEmisionInformada(
     ncotizacion: x.ncotizacion.trim().slice(0, 40),
     prima_total: e.primaTotal,
     coberturas: e.lineas.map((l) => ({ ccober: l.ccober, ...(l.ctarifa ? { ctarifa: l.ctarifa } : {}), suma: l.suma, prima: l.prima })),
+    ...(ifrecuencia !== 'A' ? { ifrecuencia } : {}),
   };
 }

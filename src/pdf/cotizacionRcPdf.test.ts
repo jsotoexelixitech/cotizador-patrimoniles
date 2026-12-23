@@ -88,6 +88,43 @@ describe('PDF de cotización RCP / RCE (réplica del Google Sheet)', () => {
     expect(texto.split('Atentamente,').length).toBe(2);
   });
 
+  it('frecuencia de pago con cuotas: prima anual y 1.ª cuota por opción en cada ramo; anual queda como siempre', async () => {
+    const solicitud = { ...base, modo: 'both' as Modo };
+    const cotizacion = cotizarRc(solicitud);
+    const datos = { numero: 'RC-2026-000124', fecha: new Date(2026, 11, 23), solicitud, cotizacion };
+    // 1.ª cuota de cada póliza por opción (la calcula el cotizador con los bodies de emisión).
+    const cuota = (k: 'p' | 'e', opcion: string | null) => (k === 'p' ? 11.11 : 22.22) + (opcion === 'II' ? 1 : opcion === 'III' ? 2 : 0);
+    const mensual = textoDe(await generarPdfRc({ ...datos, pago: { frecuencia: 'M', cuota } }, assets));
+    for (const t of ['Frecuencia de pago: Mensual (12 cuotas)', 'PRIMA ANUAL', '1.ª CUOTA · PAGO MENSUAL EN 12 CUOTAS',
+      'USD 11,11', 'USD 12,11', 'USD 13,11', 'USD 22,22', 'USD 23,22', 'USD 24,22']) expect(mensual).toContain(t);
+    expect(mensual).not.toContain('PRIMA A PAGAR');
+    expect(mensual.split('1.ª CUOTA · PAGO MENSUAL EN 12 CUOTAS').length).toBe(3); // una fila por ramo
+
+    const referencial = textoDe(await generarPdfRc({ ...datos, pago: { frecuencia: 'T', cuota: () => null, referencial: true } }, assets));
+    expect(referencial).toContain('Frecuencia de pago: Trimestral (4 cuotas)');
+    expect(referencial).toContain('1.ª CUOTA REFERENCIAL · PAGO TRIMESTRAL EN 4 CUOTAS');
+
+    const anual = textoDe(await generarPdfRc({ ...datos, pago: { frecuencia: 'A' } }, assets));
+    expect(anual).toContain('Frecuencia de pago: Anual');
+    expect(anual).toContain('PRIMA A PAGAR');
+    expect(anual).not.toContain('CUOTA');
+    // Sin el dato el PDF es el de siempre.
+    const sin = textoDe(await generarPdfRc(datos, assets));
+    expect(sin).not.toContain('Frecuencia de pago');
+    expect(sin).toContain('PRIMA A PAGAR');
+  });
+
+  it('frecuencia de pago en bolívares: cuadro único con la prima anual y la 1.ª cuota', async () => {
+    const solicitud = { ...base, modo: 'p' as Modo, moneda: 'VES' as const, tasaBcv: 40, monto: 480000 };
+    const cotizacion = cotizarRc(solicitud);
+    expect(cotizacion.errores).toEqual([]);
+    const texto = textoDe(await generarPdfRc({
+      numero: 'RCP-2026-000125', fecha: new Date(2026, 11, 23), solicitud, cotizacion, pago: { frecuencia: 'S', cuota: (_k, opcion) => (opcion === null ? 1234.56 : null) },
+    }, assets));
+    for (const t of ['Frecuencia de pago: Semestral (2 cuotas)', 'PRIMA ANUAL', '1.ª CUOTA · PAGO SEMESTRAL EN 2 CUOTAS', 'Bs 1.234,56']) expect(texto).toContain(t);
+    expect(texto).not.toContain('PRIMA A PAGAR');
+  });
+
   it('en bolívares: cuadro único con la tasa BCV, sin opciones ni nota de IGTF', async () => {
     const { texto } = await generar('both', { moneda: 'VES', tasaBcv: 40, monto: 480000 }, 'cotizacion-rcp-rce-bs.pdf');
     expect(texto).toContain('Tasa BCV: 1 USD = 40 Bs');

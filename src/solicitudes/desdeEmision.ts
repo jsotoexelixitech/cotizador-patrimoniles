@@ -9,6 +9,7 @@ import { opcionalesDe } from '../tarifas/rcp-rce';
 import type { RepresentanteLegal } from './representante';
 import { aseguradoDe, nombreAsegurado } from '../cotizaciones/asegurado';
 import { direccionTomadorDe } from '../cotizaciones/contacto';
+import { frecuenciaDe } from '../cotizaciones/frecuencia';
 import { esRamoSolicitud, type DatosSolicitud, type RamoSolicitud } from './solicitudes';
 
 /** Nombres de las coberturas adicionales del cotizador RCP / RCE (mismo orden que `adicionales` del estado). */
@@ -38,11 +39,11 @@ export function nominaRc(rc: EstadoCotizador['rc']): { nomina: number | null; tr
 
 const esObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
-/** Body de emisión de la opción para el ramo (productor y plan con que se emitió). */
-function bodyDe(datos: DatosCotizacion, opcion: Opcion | null, cramo: number): { productor?: unknown; cplan?: unknown } | null {
+/** Body de emisión de la opción para el ramo (productor, plan y frecuencia de pago con que se emitió). */
+function bodyDe(datos: DatosCotizacion, opcion: Opcion | null, cramo: number): { productor?: unknown; cplan?: unknown; ifrecuencia?: unknown } | null {
   const v = opcion ? datos.emisiones?.[opcion] : undefined;
   const lista = Array.isArray(v) ? v : v ? [v] : [];
-  return (lista.find((b) => esObj(b) && b.cramo === cramo) as { productor?: unknown; cplan?: unknown } | undefined) ?? null;
+  return (lista.find((b) => esObj(b) && b.cramo === cramo) as { productor?: unknown; cplan?: unknown; ifrecuencia?: unknown } | undefined) ?? null;
 }
 
 const comunDe = (s: EstadoCotizador) => s.comun ?? ({} as EstadoCotizador['comun']);
@@ -84,6 +85,8 @@ export function solicitudesDeCotizacion(x: {
       ...(rc ? nominaRc(estado.rc) : {}),
       contrato: datos.riesgo.contrato,
       coasegurado: estado.contrato?.esContrato ? estado.contrato.coasegurado : '',
+      // La frecuencia con la que salió la póliza: la del body de emisión; sin body (emisión directa), la del estado.
+      frecuencia: frecuenciaDe(body ? body.ifrecuencia : comun.frecuencia),
     }];
   });
 }
@@ -97,6 +100,8 @@ export function solicitudDeAsistente(s: EstadoCotizador, x: {
   opcion?: string | null; coberturas: string[];
   /** Índole y actividad tal como salen en la cotización (RCP/RCE: la actividad del riesgo); por defecto las del RCG. */
   actividad?: string;
+  /** Frecuencia de pago con la que se emitió (RCG, RCP y RCE); planes y combos, anual. */
+  frecuencia?: string;
 }): DatosSolicitud | null {
   if (!esRamoSolicitud(x.cramo)) return null;
   const c = s.comun;
@@ -115,5 +120,6 @@ export function solicitudDeAsistente(s: EstadoCotizador, x: {
     ...(rc ? nominaRc(s.rc) : {}),
     contrato: s.contrato.esContrato ? [s.contrato.numero, s.contrato.objeto].filter(Boolean).join(' · ') : '',
     coasegurado: s.contrato.esContrato ? s.contrato.coasegurado : '',
+    ...(x.frecuencia ? { frecuencia: x.frecuencia } : {}),
   };
 }

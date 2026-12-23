@@ -2,11 +2,13 @@
 // (tomador, riesgo, opciones I/II/III con suma y prima, coberturas), el descuento aplicado, el estado del cotizador
 // para reabrirla y, por opción, el body de emisión ya armado: con el pago confirmado Nexus emite con ese body, sin
 // pasar por el navegador del cliente. RCP + RCE («Ambas») son dos pólizas: la opción lleva un body por ramo (27 y 37)
-// y se paga la suma de las dos primas.
+// y se paga la suma de las dos primas. Con frecuencia de pago (comun.frecuencia: S, T o M) cada body lleva su
+// `ifrecuencia`: la póliza se emite fraccionada y lo que se paga es la 1.ª cuota (cotizaciones/frecuencia.ts).
 import type { CotizacionState } from '../store/cotizacionStore';
 import { rifCompleto } from './solicitud';
 import { bfDeComun, type BeneficiarioFinal } from './beneficiarioFinal';
 import { aseguradoDe, nombreAsegurado, otroAseguradoDe, rifAsegurado } from './asegurado';
+import { cuotasDe, frecuenciaConVigencia, frecuenciaDe } from './frecuencia';
 import { pideUnidad, planesContenedor, type CoberturaRamo } from '../tarifas/combo';
 import { PLAN_RCG_POR_OPCION, RAMOS_RC } from '../tarifas/data/mapeo-sis2000';
 import { redondear } from '../tarifas/comun';
@@ -14,7 +16,7 @@ import { datosBienContrato } from '../tarifas/coberturas';
 import { armarEmisionInformada, coberturasRc, coberturasRcg, faltantesEmisionRc } from '../tarifas/emision-rc';
 import type { RamoCatalogo } from '../tarifas/planes-rcg';
 import type { AlternativaRcg, CotizacionRcg } from '../tarifas/rcg';
-import { NOMBRES, type CotizacionRc, type IdOpcion, type ResultadoProducto } from '../tarifas/rcp-rce';
+import { mesesDeVigencia, NOMBRES, type CotizacionRc, type IdOpcion, type ResultadoProducto } from '../tarifas/rcp-rce';
 
 export type Opcion = 'I' | 'II' | 'III';
 export type ProductoGuardado = 'rcg' | 'rcp' | 'rce' | 'rc';
@@ -138,7 +140,7 @@ export function datosCotizacionRcg(
   } else {
     const unidad = pideUnidad(RAMOS_RC.rcg) ? Number(c.apartamento) || 1 : undefined;
     for (const a of cot.alternativas) {
-      const emision = coberturasRcg(cot, a.opcion, s.rcg.moneda, x.emision.catalogo);
+      const emision = coberturasRcg(cot, a.opcion, s.rcg.moneda, x.emision.catalogo, cuotasDe(c.frecuencia));
       const cplan = planContenedorRcg(x.emision.contenedores, a.opcion, x.emision.planConfigurado);
       const faltan = faltantesEmisionRc({ emision, valida, documento: c.documento, cplan, apartamento: String(unidad ?? ''), direccion: c.ubicacion, asegurado: aseguradoDe(c) });
       if (!emision || faltan.length) {
@@ -151,6 +153,7 @@ export function datosCotizacionRcg(
         apellido: x.emision.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: [s.rcg.indole, s.rcg.actividadEspecifica].filter(Boolean).join(' · ') || c.asegurado,
         apartamento: unidad, cproductor: x.emision.cproductor, datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
+        ifrecuencia: frecuenciaDe(c.frecuencia),
       });
     }
   }
@@ -213,6 +216,9 @@ function emisionesRc(
   ]);
   if (!ramos.length || generales.length) return { emisiones, sinPagoEnLinea: generales.length ? generales : [SIN_PAGO_RC] };
   const sinPagoEnLinea: string[] = [];
+  // Vigencia del contrato menor a un año: la póliza sale con ella y el pago es en una sola cuota.
+  const meses = mesesDeVigencia(s.contrato);
+  const frecuencia = frecuenciaConVigencia(c.frecuencia, meses);
   for (const a of alternativas) {
     const faltan: string[] = [];
     const bodies: { prima_total: number }[] = [];
@@ -220,7 +226,7 @@ function emisionesRc(
       // La emisión de la opción: los límites y la prima de esa opción (USD), o la única prima en Bs.
       const o = conOpciones ? r.opciones?.find((x) => x.id === a.opcion) : undefined;
       const delaOpcion: ResultadoProducto = o ? { ...r, opcion: o.id, prima: o.prima, limites: [...o.limites] } : r;
-      const emision = coberturasRc(delaOpcion, cot.simbolo, catalogo);
+      const emision = coberturasRc(delaOpcion, cot.simbolo, catalogo, cuotasDe(frecuencia));
       const f = faltantesEmisionRc({ emision, valida: !cot.errores.length, documento: c.documento, cplan: plan.cplan, apartamento: '', direccion: c.ubicacion, asegurado: aseguradoDe(c) });
       if (f.length) { faltan.push(`${NOMBRES[r.k]}: ${f.join(' ')}`); continue; }
       bodies.push(armarEmisionInformada({
@@ -229,6 +235,9 @@ function emisionesRc(
         apellido: e.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: [s.rc.indole, r.riesgo?.[0]].filter(Boolean).join(' · ') || c.asegurado, cproductor: e.cproductor,
         datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
+        ifrecuencia: frecuencia,
+        // La póliza sale con la vigencia fijada en la cotización (contrato adjudicado no anual); sin ella, un año.
+        meses,
       }));
     }
     // Lo que se cobra es la prima de la opción: tiene que ser exactamente la suma de las pólizas que se emiten.
@@ -294,7 +303,9 @@ const SOLO_EMISION = new Set(['apartamento', 'representanteNombre', 'representan
 
 export function huellaCotizacion(s: EstadoCotizador, parametros: unknown): string {
   // Si entraran, cada tecla en el panel de emisión guardaría una cotización nueva en Nexus.
-  const comun = Object.fromEntries(Object.entries(s.comun).filter(([k]) => !SOLO_EMISION.has(k)));
+  // La frecuencia de pago sí cuenta (cambia lo que se emite y se paga); anual es lo mismo que no tenerla, así las
+  // cotizaciones anteriores a la frecuencia conservan su código.
+  const comun = Object.fromEntries(Object.entries(s.comun).filter(([k, v]) => !SOLO_EMISION.has(k) && !(k === 'frecuencia' && frecuenciaDe(v) === 'A')));
   return JSON.stringify([s.producto, comun, s.contrato, s.producto === 'rcg' ? { ...s.rcg, opcion: '' } : s.rc, parametros]);
 }
 

@@ -19,6 +19,27 @@ export type IdOpcion = 'I' | 'II' | 'III';
 export const OPCIONES: IdOpcion[] = ['I', 'II', 'III'];
 export const VIGENCIAS_CONTRATO = ['Mensual', 'Bimensual', 'Trimestral', 'Semestral', 'Anual'];
 
+/** Meses de cada vigencia del contrato adjudicado. */
+export const MESES_VIGENCIA: Record<string, number> = { Mensual: 1, Bimensual: 2, Trimestral: 3, Semestral: 6, Anual: 12 };
+
+/**
+ * Meses de vigencia de la póliza según la cotización (RCP / RCE): los del contrato adjudicado cuando su vigencia no es
+ * anual. undefined = un año (sin contrato, «Anual» o un valor desconocido): la emisión va como siempre, sin `meses`.
+ */
+export function mesesDeVigencia(k: { esContrato: boolean; vigencia?: string }): number | undefined {
+  const m = k.esContrato ? MESES_VIGENCIA[String(k.vigencia ?? '')] : undefined;
+  return m && m < 12 ? m : undefined;
+}
+
+/** `meses` de un body de emisión guardado: solo los plazos del cotizador menores a un año; cualquier otro valor = un año. */
+export function mesesDeBody(body: unknown): number | undefined {
+  const m = body && typeof body === 'object' ? (body as { meses?: unknown }).meses : undefined;
+  return typeof m === 'number' && m < 12 && Object.values(MESES_VIGENCIA).includes(m) ? m : undefined;
+}
+
+/** «3 meses» / «1 mes». */
+export const textoMeses = (meses: number): string => `${meses} ${meses === 1 ? 'mes' : 'meses'}`;
+
 export const NOMBRES = { p: 'Responsabilidad Civil Patronal', e: 'Responsabilidad Civil Empresarial' } as const;
 export const COBERTURAS_BASICAS = ['Discapacidad temporal', 'Discapacidad parcial permanente', 'Discapacidad total permanente para el trabajo habitual', 'Discapacidad absoluta permanente para cualquier actividad', 'Gran discapacidad', 'Muerte'];
 

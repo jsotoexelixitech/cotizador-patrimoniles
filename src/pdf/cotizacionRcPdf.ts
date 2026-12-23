@@ -7,6 +7,17 @@ import {
   PARAMETROS_RC, limitesOpcionalesRestringidos, limitesPorTrabajador, opcionalesDe,
   type CotizacionRc, type IdOpcion, type OpcionRcp, type ParametrosRc, type ResultadoProducto, type SolicitudRc,
 } from '../tarifas/rcp-rce';
+import { datosFrecuencia, textoFrecuenciaPdf, type FrecuenciaPago } from '../cotizaciones/frecuencia';
+
+/**
+ * Frecuencia de pago de la cotización. Con cuotas, `cuota` da la 1.ª de cada póliza (producto y opción; Bs.: opción
+ * null) en la misma unidad que la prima de la opción; null = sin dato. `referencial`: no sale de la emisión armada.
+ */
+export interface PagoPdfRc {
+  frecuencia: FrecuenciaPago;
+  cuota?: (k: 'p' | 'e', opcion: IdOpcion | null) => number | null;
+  referencial?: boolean;
+}
 
 export interface DatosPdfRc {
   /** Código de la cotización guardada. */
@@ -20,6 +31,8 @@ export interface DatosPdfRc {
   sucursal?: string;
   /** Asegurado distinto del tomador (iTop R-101155). */
   aseguradoDistinto?: { nombre: string; rif: string };
+  /** Frecuencia de pago; sin ella el PDF queda como antes (prima a pagar anual). */
+  pago?: PagoPdfRc;
 }
 
 export interface AssetsPdfRc {
@@ -211,6 +224,7 @@ export async function generarPdfRc(d: DatosPdfRc, a: AssetsPdfRc): Promise<Uint8
     const filas: string[][] = [
       [(d.aseguradoDistinto ? 'Tomador: ' : 'Tomador / Asegurado: ') + s.asegurado, 'Moneda de cuenta: ' + denominacion],
       ['RIF: ' + s.rif, 'Vigencia: ' + (s.esContrato ? s.vigenciaContrato || 'Anual' : 'Anual')],
+      ...(d.pago ? [['Frecuencia de pago: ' + textoFrecuenciaPdf(d.pago.frecuencia)]] : []),
       ...(d.aseguradoDistinto ? [['Asegurado: ' + d.aseguradoDistinto.nombre, 'Cédula o RIF: ' + (d.aseguradoDistinto.rif || 'N/A')]] : []),
       ['Correo electrónico: ' + (s.correo || '')],
       ['Índole específica: ' + (s.indole.trim() || actividad)],
@@ -266,6 +280,11 @@ export async function generarPdfRc(d: DatosPdfRc, a: AssetsPdfRc): Promise<Uint8
     y -= 11;
   }
 
+  // Frecuencia de pago con cuotas: la prima pasa a llamarse anual y debajo va la 1.ª cuota, que es lo que se paga al emitir.
+  const frPago = d.pago ? datosFrecuencia(d.pago.frecuencia) : null;
+  const enCuotas = !!frPago && frPago.cuotas > 1;
+  const rotuloCuota = frPago ? `${d.pago?.referencial ? '1.ª CUOTA REFERENCIAL' : '1.ª CUOTA'} · PAGO ${frPago.nombre.toUpperCase()} EN ${frPago.cuotas} CUOTAS` : '';
+
   /** En contrato el original puede mostrar U.T.; aquí no se captura esa elección: siempre el monto en la moneda. */
   const limiteContrato = (valor: string) => valor;
 
@@ -302,7 +321,8 @@ export async function generarPdfRc(d: DatosPdfRc, a: AssetsPdfRc): Promise<Uint8
     filas.push(['Límite máximo de responsabilidad por año póliza', montos((o) => o.limites[2]), 'bold']);
     if (opts.some((o) => o.ajuste !== 0)) filas.push(['Ajuste comercial de prima básica', montos((o) => o.ajuste), 'normal']);
     // El ajuste para llegar a la prima mínima es interno: el cliente solo ve la prima a pagar (pedido La Mundial 26-nov).
-    filas.push(['PRIMA A PAGAR', montos((o) => o.prima), 'blue']);
+    filas.push([enCuotas ? 'PRIMA ANUAL' : 'PRIMA A PAGAR', montos((o) => o.prima), 'blue']);
+    if (enCuotas) filas.push([rotuloCuota, opts.map((o) => { const c = d.pago?.cuota?.(r.k, o.id); return c == null ? '-' : deBase(c); }), 'blue']);
 
     const preparadas = filas.map(([titulo, valores, tipo]) => {
       const font = tipo === 'normal' ? regular : bold;
@@ -366,7 +386,8 @@ export async function generarPdfRc(d: DatosPdfRc, a: AssetsPdfRc): Promise<Uint8
     filas.push(['Lesiones corporales o muerte de un trabajador', limiteContrato(monto(r.limites[0])), 'normal']);
     filas.push(['Lesiones corporales o muerte de dos o más trabajadores', limiteContrato(monto(r.limites[1])), 'normal']);
     filas.push(['Límite máximo de responsabilidad por año póliza', monto(r.limites[2]), 'bold']);
-    filas.push(['PRIMA A PAGAR', monto(r.prima), 'blue']);
+    filas.push([enCuotas ? 'PRIMA ANUAL' : 'PRIMA A PAGAR', monto(r.prima), 'blue']);
+    if (enCuotas) { const c = d.pago?.cuota?.(r.k, null); filas.push([rotuloCuota, c == null ? '-' : monto(c), 'blue']); }
     const corte = CW * 0.67, size = 8, paso = 10, pad = 5;
     const preparadas = filas.map(([izq, der, tipo]) => {
       const font = tipo === 'normal' ? regular : bold;
