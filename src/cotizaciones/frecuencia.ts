@@ -34,6 +34,34 @@ export const datosFrecuencia = (v: unknown): DatosFrecuencia => {
   return FRECUENCIAS_PAGO.find((x) => x.valor === f) ?? FRECUENCIAS_PAGO[0];
 };
 
+/** La regla que ve el usuario cuando la vigencia de la cotización no es de 12 meses. */
+export const AVISO_VIGENCIA_UN_PAGO = 'Con vigencia distinta de 12 meses el pago es en una sola cuota.';
+
+/**
+ * Frecuencia con la que se emite según la vigencia. Sis2000 fracciona siempre sobre 12 meses (un recibo cada 12 / cuotas
+ * meses): con una vigencia menor las cuotas pasarían del fin de la póliza, así que solo queda el pago único (A).
+ * `meses`: vigencia menor a un año fijada en la cotización; undefined = 12 meses, todas las frecuencias.
+ */
+export const frecuenciaConVigencia = (v: unknown, meses?: number): FrecuenciaPago => (meses ? 'A' : frecuenciaDe(v));
+
+/**
+ * «23/12/2026 – 23/06/2027»: desde y hasta de la póliza si se emite hoy, como los arma nest-api (desde = día UTC de la
+ * emisión; hasta = desde + meses respetando el fin de mes, o un año después sin `meses`).
+ */
+export function fechasVigencia(meses?: number, hoy: Date = new Date()): string {
+  const dos = (n: number) => String(n).padStart(2, '0');
+  const dma = (f: Date) => `${dos(f.getUTCDate())}/${dos(f.getUTCMonth() + 1)}/${f.getUTCFullYear()}`;
+  const y = hoy.getUTCFullYear();
+  const m = hoy.getUTCMonth();
+  const d = hoy.getUTCDate();
+  let hasta = `${dos(d)}/${dos(m + 1)}/${y + 1}`;
+  if (meses && meses > 0) {
+    const ultimoDia = new Date(Date.UTC(y, m + meses + 1, 0)).getUTCDate();
+    hasta = dma(new Date(Date.UTC(y, m + meses, Math.min(d, ultimoDia))));
+  }
+  return `${dma(hoy)} – ${hasta}`;
+}
+
 export const cuotasDe = (v: unknown): number => datosFrecuencia(v).cuotas;
 export const nombreFrecuencia = (v: unknown): string => datosFrecuencia(v).nombre;
 

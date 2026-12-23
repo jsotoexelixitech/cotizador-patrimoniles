@@ -20,7 +20,7 @@ import { cn } from '../lib/utils';
 import { importe, numeroONulo, porcentaje } from '../tarifas/comun';
 import { descripcionOpcionesRcg, errorSumaRcg, MONEDAS_RCG, type MonedaRcg } from '../tarifas/rcg';
 import {
-  COBERTURAS_BASICAS, NOMBRES, OPCIONES, opcionalesDe, sumaDeseadaMaxima, validarSumaDeseada, type IdOpcion, type ParametrosRc,
+  COBERTURAS_BASICAS, mesesDeVigencia, NOMBRES, OPCIONES, opcionalesDe, sumaDeseadaMaxima, validarSumaDeseada, type IdOpcion, type ParametrosRc,
 } from '../tarifas/rcp-rce';
 import { useParametrosStore } from '../store/parametrosStore';
 import { useCotizacionPlanesRcg, useCotizacionRc, useCotizacionRcg, useCotizacionStore, useMesaTecnica, type K } from '../store/cotizacionStore';
@@ -814,6 +814,8 @@ function CotizacionRc({ pantalla }: { pantalla: IdPantalla }) {
   const prmRc = useParametrosStore((s) => s.rc);
   const vistaTecnica = useParametrosStore((s) => s.vistaTecnica);
   const rc = useCotizacionStore((s) => s.rc);
+  // Vigencia del contrato adjudicado menor a un año: la póliza sale con ella y el pago es en una sola cuota.
+  const mesesContrato = useCotizacionStore((s) => mesesDeVigencia(s.contrato));
   const setRcProducto = useCotizacionStore((s) => s.setRcProducto);
   const cot = useCotizacionRc();
   const [intento, setIntento] = useState(false);
@@ -932,7 +934,7 @@ function CotizacionRc({ pantalla }: { pantalla: IdPantalla }) {
           )}
 
           {/* La frecuencia es de toda la cotización (una o las dos pólizas): se elige en la última pantalla del paso. */}
-          {ultima && <div {...entra(5)}><FrecuenciaPagoBloque /></div>}
+          {ultima && <div {...entra(5)}><FrecuenciaPagoBloque meses={mesesContrato} /></div>}
 
           <Hoja abierta={adicionalesAbierta} onCerrar={() => setAdicionalesAbierta(false)} titulo={`Coberturas adicionales · ${NOMBRES[r.k]}`}
             descripcion="Las básicas van siempre; marca las adicionales que quieras incluir: la prima se recalcula al instante."

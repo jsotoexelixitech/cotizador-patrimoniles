@@ -20,7 +20,7 @@ import { StepActions } from '../components/ui/StepActions';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
 import { importe, porcentaje, redondear } from '../tarifas/comun';
-import { NOMBRES } from '../tarifas/rcp-rce';
+import { mesesDeVigencia, NOMBRES, textoMeses } from '../tarifas/rcp-rce';
 import { NOTA_MESA_TECNICA } from '../tarifas/rcg';
 import { rifCompleto, solicitudRc, useCotizacionPlanesRcg, useCotizacionRc, useCotizacionRcg, useCotizacionStore, useMesaTecnica } from '../store/cotizacionStore';
 import { useWizardStore } from '../store/wizardStore';
@@ -48,7 +48,7 @@ import { datosCotizacionRc, datosCotizacionRcg, huellaCotizacion } from '../coti
 import { aseguradoDe, contactoEmisionDe, nombreAsegurado, rifAsegurado } from '../cotizaciones/asegurado';
 import { faltantesContacto } from '../cotizaciones/contacto';
 import { bfDeComun } from '../cotizaciones/beneficiarioFinal';
-import { cuotasDe, frecuenciaDe, nombreFrecuencia, pagoDeOpcion, primeraCuota, textoFrecuencia, type FrecuenciaPago } from '../cotizaciones/frecuencia';
+import { AVISO_VIGENCIA_UN_PAGO, cuotasDe, fechasVigencia, frecuenciaConVigencia, frecuenciaDe, nombreFrecuencia, pagoDeOpcion, primeraCuota, textoFrecuencia, type FrecuenciaPago } from '../cotizaciones/frecuencia';
 import { MENSAJE_EN_REVISION } from '../cotizaciones/revision';
 import { useCotizacionGuardadaStore } from '../store/cotizacionGuardadaStore';
 import { productorActual } from '../store/sesionStore';
@@ -257,7 +257,9 @@ export function EmisionStep() {
   // Frecuencia de pago (RCG, RCP y RCE): con cuotas, al emitir se paga la 1.ª. El monto sale de la cotización ya armada
   // (sus bodies de emisión son lo que cobra Nexus); mientras se arma solo se muestra la frecuencia.
   const esRcPatronal = s.producto === 'rc';
-  const frecuencia: FrecuenciaPago = rcg || esRcPatronal ? frecuenciaDe(c.frecuencia) : 'A';
+  // RCP / RCE con contrato de vigencia menor a un año: la póliza sale con ella y el pago es en una sola cuota. RCG: un año.
+  const mesesRc = esRcPatronal ? mesesDeVigencia(s.contrato) : undefined;
+  const frecuencia: FrecuenciaPago = rcg ? frecuenciaDe(c.frecuencia) : esRcPatronal ? frecuenciaConVigencia(c.frecuencia, mesesRc) : 'A';
   const datosCot = huella && guardada.huella === huella ? guardada.datos : null;
   const pagoDe = (opcion: string | null | undefined) => (datosCot && opcion ? pagoDeOpcion(datosCot, opcion) : null);
   const opcionRcg = (cotRcg.alternativas.find((a) => a.opcion === s.rcg.opcion) ?? cotRcg.alternativas[0])?.opcion;
@@ -467,9 +469,12 @@ export function EmisionStep() {
             )}
           </div>
           <div className="fin__prima">
-            <p className="rc__sobre">Prima anual</p>
+            <p className="rc__sobre">{mesesRc ? 'Prima' : 'Prima anual'}</p>
             <p className="fin__monto">{resumen.prima == null ? '—' : <Monto valor={resumen.prima} moneda={resumen.moneda} />}</p>
-            <p className="rc__det">{[resumen.opcion, c.asegurado.trim()].filter(Boolean).join(' · ') || 'Prima total anual'}</p>
+            <p className="rc__det">{[resumen.opcion, c.asegurado.trim()].filter(Boolean).join(' · ') || (mesesRc ? 'Prima total' : 'Prima total anual')}</p>
+            {(rcg || esRcPatronal) && (
+              <p className="rc__det">Vigencia {mesesRc ? textoMeses(mesesRc) : 'un año'}: {fechasVigencia(mesesRc)} si se emite hoy{mesesRc ? `. ${AVISO_VIGENCIA_UN_PAGO}` : ''}</p>
+            )}
             {/* Frecuencia de pago con cuotas: lo que se paga al emitir es la 1.ª cuota; la prima de arriba es la anual. */}
             {frecuencia !== 'A' && (
               <p className="fin__sig">
@@ -1146,7 +1151,7 @@ function EmitirRcpRce({ numero, onEmitida }: { numero: string; onEmitida?: () =>
   const cot = useCotizacionRc();
   const rc = useCotizacionStore((x) => x.rc);
   const catalogos = usePlanesStore((p) => p.catalogos);
-  const cuotas = useCotizacionStore((x) => cuotasDe(x.comun.frecuencia));
+  const cuotas = useCotizacionStore((x) => cuotasDe(frecuenciaConVigencia(x.comun.frecuencia, mesesDeVigencia(x.contrato))));
   return (
     <>
       {cot.resultados.map((r) => {
@@ -1196,7 +1201,9 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
   const planesRamo = planesContenedor(contenedores ?? [], cramo);
   const xramo = useNombreRamo(cramo);
   // Frecuencia de pago de la cotización: la póliza se emite con ella (un recibo por cuota).
-  const frecuencia = frecuenciaDe(c.frecuencia);
+  // RCP / RCE: la vigencia del contrato adjudicado; con ella el pago es en una sola cuota. RCG: un año.
+  const meses = !emision || emision.cramo === RAMOS_RC.rcg ? undefined : mesesDeVigencia(contrato);
+  const frecuencia = frecuenciaConVigencia(c.frecuencia, meses);
   const cuotas = cuotasDe(frecuencia);
 
   useEffect(() => { void cargarContenedores(); }, [cargarContenedores]);
@@ -1244,6 +1251,8 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
         bien: bien || c.asegurado, apartamento: pideUnidad(emision.cramo) ? Number(c.apartamento) || undefined : undefined,
         cproductor: productorActual(), datosBien: datosBienContrato(contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
         ifrecuencia: frecuencia,
+        // RCP / RCE: la vigencia del contrato adjudicado, igual que la emisión de la cotización guardada.
+        meses,
       }));
       setResultado(r);
       onEmitida?.();

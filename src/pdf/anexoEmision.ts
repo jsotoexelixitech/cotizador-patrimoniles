@@ -15,6 +15,8 @@ export interface DatosAnexoEmision {
   cnpoliza?: string;
   /** Fecha de emisión (vigencia desde = ese día, hasta = un año después, igual que nest-api). */
   emitidaEn?: Date;
+  /** Meses de vigencia de la póliza cuando la cotización fijó menos de un año (hasta = desde + meses). */
+  meses?: number;
   asegurado: string;
   indole: string;
   direccion: string;
@@ -79,14 +81,23 @@ const importe = (n: number) => Number(n || 0).toLocaleString('es-VE', { minimumF
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const dos = (n: number) => String(n).padStart(2, '0');
 
-/** Vigencia como la arma nest-api al emitir: desde = fecha UTC de la emisión, hasta = un año después. */
-export function vigenciaDeEmision(emitidaEn: Date): { desde: string; hasta: string; fecha: string } {
+/**
+ * Vigencia como la arma nest-api al emitir: desde = fecha UTC de la emisión, hasta = un año después. Con `meses` (la
+ * vigencia que fijó la cotización), hasta = desde + meses, respetando el fin de mes igual que nest-api (sumarMeses).
+ */
+export function vigenciaDeEmision(emitidaEn: Date, meses?: number): { desde: string; hasta: string; fecha: string } {
   const y = emitidaEn.getUTCFullYear();
   const m = emitidaEn.getUTCMonth();
   const d = emitidaEn.getUTCDate();
+  let hasta = `${dos(d)}/${dos(m + 1)}/${y + 1}`;
+  if (meses && meses > 0) {
+    const ultimoDia = new Date(Date.UTC(y, m + meses + 1, 0)).getUTCDate();
+    const f = new Date(Date.UTC(y, m + meses, Math.min(d, ultimoDia)));
+    hasta = `${dos(f.getUTCDate())}/${dos(f.getUTCMonth() + 1)}/${f.getUTCFullYear()}`;
+  }
   return {
     desde: `${dos(d)}/${dos(m + 1)}/${y}`,
-    hasta: `${dos(d)}/${dos(m + 1)}/${y + 1}`,
+    hasta,
     fecha: `${d} de ${MESES[m]} de ${y}.`,
   };
 }
@@ -160,7 +171,7 @@ interface Ctx {
 function paginasAnexo(ctx: Ctx, d: DatosAnexoEmision) {
   const { doc, regular, bold, img } = ctx;
   const cramo = CRAMO_ANEXO[d.ramo];
-  const vig = d.cnpoliza && d.emitidaEn ? vigenciaDeEmision(d.emitidaEn) : null;
+  const vig = d.cnpoliza && d.emitidaEn ? vigenciaDeEmision(d.emitidaEn, d.meses) : null;
   const mon = limpiar(d.moneda) || 'USD';
   let page: PDFPage = null as unknown as PDFPage;
   let y = 0;
@@ -332,7 +343,8 @@ function paginasAnexo(ctx: Ctx, d: DatosAnexoEmision) {
     }
   }
 
-  parrafo([{ t: 'Prima Anual: ', b: true }, { t: `${mon} ${importe(d.prima)}`, b: true }], { antes: 8, size: 10.5, color: C.navy });
+  // Con vigencia menor a un año la prima es la de ese plazo: no se rotula como anual.
+  parrafo([{ t: d.meses ? 'Prima: ' : 'Prima Anual: ', b: true }, { t: `${mon} ${importe(d.prima)}`, b: true }], { antes: 8, size: 10.5, color: C.navy });
   if (d.notaIgtf) {
     parrafo([{ t: 'No incluye 3 % del Impuesto a las Grandes Transacciones Financieras (IGTF), tomar en cuenta al momento de pagar la prima.' }], { size: 8.5, color: C.gris });
   }

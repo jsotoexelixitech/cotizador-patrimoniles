@@ -3,6 +3,7 @@
 // todas en `poliza.polizas[]`.
 import type { PolizaDeCotizacion, PolizaGuardada } from '../api/cotizaciones';
 import type { DatosCotizacion, Opcion } from './snapshot';
+import { mesesDeBody } from '../tarifas/rcp-rce';
 
 export const NOMBRE_RAMO: Record<number, string> = {
   27: 'Responsabilidad Civil Patronal',
@@ -38,4 +39,14 @@ export function polizasDeOpcion(d: Pick<DatosCotizacion, 'emisiones'>, opcion: O
   return (Array.isArray(e) ? e : [e]).filter(esObj).map((b) => ({
     cramo: Number(b.cramo), nombre: NOMBRE_RAMO[Number(b.cramo)] ?? 'Responsabilidad Civil', prima: Number(b.prima_total) || 0,
   }));
+}
+
+/**
+ * Meses de vigencia con que se emite la opción: los que lleva el body de emisión guardado (lo mismo que recibe
+ * nest-api), del ramo indicado o, sin ramo, de la primera póliza. undefined = un año.
+ */
+export function mesesDeOpcion(d: Pick<DatosCotizacion, 'emisiones'>, opcion: Opcion | null, cramo?: number): number | undefined {
+  const e: unknown = opcion ? d.emisiones?.[opcion] : undefined;
+  const bodies = (Array.isArray(e) ? e : [e]).filter(esObj);
+  return mesesDeBody(cramo == null ? bodies[0] : bodies.find((b) => Number(b.cramo) === cramo));
 }

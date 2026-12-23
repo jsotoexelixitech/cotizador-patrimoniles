@@ -8,7 +8,7 @@ import type { CotizacionState } from '../store/cotizacionStore';
 import { rifCompleto } from './solicitud';
 import { bfDeComun, type BeneficiarioFinal } from './beneficiarioFinal';
 import { aseguradoDe, nombreAsegurado, otroAseguradoDe, rifAsegurado } from './asegurado';
-import { cuotasDe, frecuenciaDe } from './frecuencia';
+import { cuotasDe, frecuenciaConVigencia, frecuenciaDe } from './frecuencia';
 import { pideUnidad, planesContenedor, type CoberturaRamo } from '../tarifas/combo';
 import { PLAN_RCG_POR_OPCION, RAMOS_RC } from '../tarifas/data/mapeo-sis2000';
 import { redondear } from '../tarifas/comun';
@@ -16,7 +16,7 @@ import { datosBienContrato } from '../tarifas/coberturas';
 import { armarEmisionInformada, coberturasRc, coberturasRcg, faltantesEmisionRc } from '../tarifas/emision-rc';
 import type { RamoCatalogo } from '../tarifas/planes-rcg';
 import type { AlternativaRcg, CotizacionRcg } from '../tarifas/rcg';
-import { NOMBRES, type CotizacionRc, type IdOpcion, type ResultadoProducto } from '../tarifas/rcp-rce';
+import { mesesDeVigencia, NOMBRES, type CotizacionRc, type IdOpcion, type ResultadoProducto } from '../tarifas/rcp-rce';
 
 export type Opcion = 'I' | 'II' | 'III';
 export type ProductoGuardado = 'rcg' | 'rcp' | 'rce' | 'rc';
@@ -216,6 +216,9 @@ function emisionesRc(
   ]);
   if (!ramos.length || generales.length) return { emisiones, sinPagoEnLinea: generales.length ? generales : [SIN_PAGO_RC] };
   const sinPagoEnLinea: string[] = [];
+  // Vigencia del contrato menor a un año: la póliza sale con ella y el pago es en una sola cuota.
+  const meses = mesesDeVigencia(s.contrato);
+  const frecuencia = frecuenciaConVigencia(c.frecuencia, meses);
   for (const a of alternativas) {
     const faltan: string[] = [];
     const bodies: { prima_total: number }[] = [];
@@ -223,7 +226,7 @@ function emisionesRc(
       // La emisión de la opción: los límites y la prima de esa opción (USD), o la única prima en Bs.
       const o = conOpciones ? r.opciones?.find((x) => x.id === a.opcion) : undefined;
       const delaOpcion: ResultadoProducto = o ? { ...r, opcion: o.id, prima: o.prima, limites: [...o.limites] } : r;
-      const emision = coberturasRc(delaOpcion, cot.simbolo, catalogo, cuotasDe(c.frecuencia));
+      const emision = coberturasRc(delaOpcion, cot.simbolo, catalogo, cuotasDe(frecuencia));
       const f = faltantesEmisionRc({ emision, valida: !cot.errores.length, documento: c.documento, cplan: plan.cplan, apartamento: '', direccion: c.ubicacion, asegurado: aseguradoDe(c) });
       if (f.length) { faltan.push(`${NOMBRES[r.k]}: ${f.join(' ')}`); continue; }
       bodies.push(armarEmisionInformada({
@@ -232,7 +235,9 @@ function emisionesRc(
         apellido: e.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: [s.rc.indole, r.riesgo?.[0]].filter(Boolean).join(' · ') || c.asegurado, cproductor: e.cproductor,
         datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
-        ifrecuencia: frecuenciaDe(c.frecuencia),
+        ifrecuencia: frecuencia,
+        // La póliza sale con la vigencia fijada en la cotización (contrato adjudicado no anual); sin ella, un año.
+        meses,
       }));
     }
     // Lo que se cobra es la prima de la opción: tiene que ser exactamente la suma de las pólizas que se emiten.

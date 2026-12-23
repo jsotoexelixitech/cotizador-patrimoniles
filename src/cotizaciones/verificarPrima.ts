@@ -12,12 +12,12 @@ import {
 import { monedaSis2000 } from '../tarifas/emision-rc';
 import type { Parametros } from '../tarifas/parametrosCompartidos';
 import { cotizarRcg, PARAMETROS_RCG, tasaPromedio } from '../tarifas/rcg';
-import { cotizarRc, opcionalesDe, PARAMETROS_RC, tasaMedia } from '../tarifas/rcp-rce';
+import { cotizarRc, mesesDeVigencia, opcionalesDe, PARAMETROS_RC, tasaMedia } from '../tarifas/rcp-rce';
 import { alternativasRc, estadoParaReabrir, type AlternativaGuardada, type EstadoCotizador } from './snapshot';
 import { claseRc, EMISOR_CLIENTE, solicitudRc, solicitudRcg } from './solicitud';
 import { aseguradoDe, nombreAsegurado, rifAsegurado, type AseguradoDistinto } from './asegurado';
 import { bfDeComun, normalizarBf, type BeneficiarioFinal } from './beneficiarioFinal';
-import { frecuenciaDe, type FrecuenciaPago } from './frecuencia';
+import { frecuenciaConVigencia, type FrecuenciaPago } from './frecuencia';
 
 export interface ConfigVerificacion {
   /**
@@ -159,6 +159,15 @@ function errorFrecuenciaBody(b: unknown, esperada: FrecuenciaPago): string | nul
   return (v === undefined ? 'A' : v) === esperada ? null : 'la frecuencia de pago de la emisión no coincide con la cotización.';
 }
 
+/**
+ * La vigencia del body de emisión (`meses`) es la del contrato del estado del cotizador; el RCG siempre va a un año. Sin
+ * `meses` vale (un año): así se guardaron siempre y así llegan las páginas abiertas antes del cambio.
+ */
+function errorVigenciaBody(b: unknown, esperado: number | undefined): string | null {
+  const meses = esObj(b) ? b.meses : undefined;
+  return meses === undefined || meses === esperado ? null : 'la vigencia de la emisión no coincide con la cotización.';
+}
+
 function verificar(datos: unknown, cfg: ConfigVerificacion): string | null {
   if (!esObj(datos)) return 'Falta la cotización.';
   const estado = estadoParaReabrir(datos);
@@ -190,6 +199,7 @@ function verificar(datos: unknown, cfg: ConfigVerificacion): string | null {
 
   const emisiones = datos.emisiones;
   if (emisiones === undefined) return null;
+  const mesesEsperados = datos.producto === 'rcg' ? undefined : mesesDeVigencia(estado.contrato);
   if (!esObj(emisiones)) return 'Las emisiones no tienen un formato válido.';
   for (const [opcion, v] of Object.entries(emisiones)) {
     const x = esp.alternativas.find((a) => a.opcion === opcion);
@@ -199,7 +209,7 @@ function verificar(datos: unknown, cfg: ConfigVerificacion): string | null {
     let total = 0;
     for (const [j, b] of bodies.entries()) {
       const error = errorBody(b, esp.ramos[j], esp.moneda, x.limite, cfg, aseguradoDe(estado.comun)) ?? errorBfBody(b, bfDeComun(estado.comun))
-        ?? errorFrecuenciaBody(b, frecuenciaDe(estado.comun.frecuencia));
+        ?? errorFrecuenciaBody(b, frecuenciaConVigencia(estado.comun.frecuencia, mesesEsperados)) ?? errorVigenciaBody(b, mesesEsperados);
       if (error) return `Opción ${opcion}: ${error}`;
       total += (b as { prima_total: number }).prima_total;
     }

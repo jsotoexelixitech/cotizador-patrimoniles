@@ -56,6 +56,10 @@ describe('Anexo de Emisión', () => {
     expect(vigenciaDeEmision(new Date('2026-12-11T15:00:00Z'))).toEqual({ desde: '11/12/2026', hasta: '11/12/2027', fecha: '11 de diciembre de 2026.' });
     // 9 p. m. en Caracas ya es el día siguiente en UTC: igual que fdesde de nest-api.
     expect(vigenciaDeEmision(new Date('2026-12-12T01:30:00Z')).desde).toBe('12/12/2026');
+    // Vigencia fijada en la cotización (meses): hasta = desde + meses, con el fin de mes de nest-api (sumarMeses).
+    expect(vigenciaDeEmision(new Date('2026-12-11T15:00:00Z'), 3)).toEqual({ desde: '11/12/2026', hasta: '11/03/2027', fecha: '11 de diciembre de 2026.' });
+    expect(vigenciaDeEmision(new Date('2026-12-11T15:00:00Z'), 1).hasta).toBe('11/01/2027');
+    expect(vigenciaDeEmision(new Date('2026-08-31T15:00:00Z'), 6).hasta).toBe('28/02/2027');
   });
 
   it('RCG: datos de la opción elegida, coberturas con monto y código del productor', () => {
