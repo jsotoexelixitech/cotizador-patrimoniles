@@ -38,14 +38,26 @@ export const cuotasDe = (v: unknown): number => datosFrecuencia(v).cuotas;
 export const nombreFrecuencia = (v: unknown): string => datosFrecuencia(v).nombre;
 
 /**
- * 1.ª cuota de una póliza con la regla de sp_emision_condominio_nexus: cada cobertura paga ROUND(prima / cuotas, 2) y la
- * última cuota absorbe el ajuste. En céntimos enteros y con la mitad hacia arriba, como SQL Server.
+ * Regla de sp_emision_condominio_nexus para una cobertura, en céntimos enteros: las primeras cuotas pagan
+ * ROUND(prima / cuotas, 2) (la mitad hacia arriba, como SQL Server) y la última absorbe el ajuste del redondeo.
  */
+export const cuotaRegularCentimos = (centimos: number, cuotas: number): number => Math.floor((2 * centimos + cuotas) / (2 * cuotas));
+
+/**
+ * ¿La cobertura lleva al menos 0,01 en todos los recibos de la póliza? Con primas de céntimos no siempre: 0,01 en 12
+ * cuotas paga 0,00 once veces y 0,01 la última; 0,01 en 2 cuotas paga 0,01 y 0,00.
+ */
+export const pagaEnTodasLasCuotas = (centimos: number, cuotas: number): boolean => {
+  const regular = cuotaRegularCentimos(centimos, cuotas);
+  return regular >= 1 && centimos - (cuotas - 1) * regular >= 1;
+};
+
+/** 1.ª cuota de una póliza: la suma de la cuota de cada cobertura (regla del SP de emisión). */
 export function primeraCuota(primas: number[], cuotas: number): number {
   const n = Math.max(1, Math.trunc(cuotas));
   const centimos = primas.reduce((t, p) => {
     const cts = Number.isFinite(p) && p > 0 ? Math.round(redondear(p) * 100) : 0;
-    return t + Math.floor((2 * cts + n) / (2 * n));
+    return t + cuotaRegularCentimos(cts, n);
   }, 0);
   return centimos / 100;
 }

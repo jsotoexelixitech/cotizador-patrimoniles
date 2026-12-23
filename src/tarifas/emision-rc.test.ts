@@ -191,6 +191,98 @@ describe('prima mínima por cobertura (1-dic-2026: ninguna cobertura en 0 para S
   });
 });
 
+describe('prima mínima por cobertura con frecuencia de pago: ningún recibo lleva una cobertura en 0', () => {
+  const base = { cotizador: 'rcg' as const, cramo: 28, moneda: 'USD' as const, sinMapeo: [] };
+  const linea = (ccober: string, prima: number) => ({ concepto: ccober, ccober, suma: 1000, prima });
+  /** Céntimos de la cobertura en cada recibo con la regla del SP: ROUND(prima / n, 2) y la última absorbe el ajuste. */
+  const recibos = (prima: number, n: number): number[] => {
+    const cts = Math.round(prima * 100);
+    const regular = Math.floor((2 * cts + n) / (2 * n));
+    return [...Array<number>(n - 1).fill(regular), cts - (n - 1) * regular];
+  };
+
+  it('sin el mínimo por recibo, 0,01 al año deja la cobertura en 0 en casi todos los recibos', () => {
+    expect(recibos(0.01, 12)).toEqual([...Array<number>(11).fill(0), 1]);
+    expect(recibos(0.01, 4)).toEqual([0, 0, 0, 1]);
+    expect(recibos(0.01, 2)).toEqual([1, 0]);
+  });
+
+  it.each([[2, 0.02, 99.96], [4, 0.04, 99.92], [12, 0.12, 99.76]])(
+    '%i cuotas: cada cobertura en 0 queda con 0,01 por recibo (%f al año) y la básica cede la diferencia', (n, minima, basica) => {
+      const e = conPrimaMinima({ ...base, lineas: [linea('1', 100), linea('2', 0), linea('3', 0), linea('4', 25)], primaTotal: 125 }, n);
+      expect(e.lineas.map((l) => l.prima)).toEqual([basica, minima, minima, 25]);
+      expect(e.primaTotal).toBe(125);
+      for (const l of e.lineas) expect(Math.min(...recibos(l.prima, n))).toBeGreaterThanOrEqual(1);
+      expect(recibos(minima, n)).toEqual(Array<number>(n).fill(1));
+    });
+
+  it('anual (1 cuota, 0 o sin dato): la regla de siempre, 0,01 por cobertura', () => {
+    const x = { ...base, lineas: [linea('1', 100), linea('2', 0), linea('3', 0), linea('4', 25)], primaTotal: 125 };
+    for (const e of [conPrimaMinima(x), conPrimaMinima(x, 1), conPrimaMinima(x, 0)]) expect(e.lineas.map((l) => l.prima)).toEqual([99.98, 0.01, 0.01, 25]);
+  });
+
+  it('una prima propia de céntimos que dejaría un recibo en 0 o negativo pasa a cuotas iguales', () => {
+    // 0,18 en 12 cuotas: ROUND(0,015; 2) = 0,02 once veces son 0,22, y la última quedaría en -0,04.
+    expect(recibos(0.18, 12).at(-1)).toBe(-4);
+    const e = conPrimaMinima({ ...base, lineas: [linea('1', 100), linea('2', 0.18), linea('3', 30)], primaTotal: 130.18 }, 12);
+    expect(e.lineas.map((l) => l.prima)).toEqual([99.94, 0.24, 30]);
+    expect(e.primaTotal).toBe(130.18);
+  });
+
+  it('si la básica no alcanza para el mínimo por recibo, queda la regla anual', () => {
+    const e = conPrimaMinima({ ...base, lineas: [linea('1', 0.2), linea('2', 0), linea('3', 0)], primaTotal: 0.2 }, 12);
+    expect(e.lineas.map((l) => l.prima)).toEqual([0.18, 0.01, 0.01]);
+  });
+
+  it('las líneas que ya pagan en todos los recibos no se tocan', () => {
+    const x = { ...base, lineas: [linea('1', 100), linea('2', 25), linea('3', 0.13)], primaTotal: 125.13 };
+    expect(conPrimaMinima(x, 12)).toBe(x);
+  });
+
+  it('cualquier prima de céntimos queda con 0,01 o más en cada recibo, nunca baja y la prima total no cambia', () => {
+    for (const n of [2, 4, 12]) {
+      for (let cts = 0; cts <= 300; cts += 1) {
+        const total = (100000 + cts) / 100;
+        const e = conPrimaMinima({ ...base, lineas: [linea('1', 1000), linea('2', cts / 100)], primaTotal: total }, n);
+        expect(Math.round(e.lineas[1].prima * 100)).toBeGreaterThanOrEqual(cts);
+        expect(Math.min(...recibos(e.lineas[1].prima, n), ...recibos(e.lineas[0].prima, n))).toBeGreaterThanOrEqual(1);
+        expect(e.primaTotal).toBe(total);
+      }
+    }
+  });
+
+  it.each([2, 4, 12])('RCG, RCP y RCE en %i cuotas: todas las coberturas pagan en todos los recibos y la prima es la misma', (n) => {
+    const cotRcg = cotizarRcg(rcg);
+    for (const opcion of ['I', 'II', 'III'] as const) {
+      const anual = coberturasRcg(cotRcg, opcion, 'USD')!;
+      const e = coberturasRcg(cotRcg, opcion, 'USD', null, n)!;
+      expect(e.primaTotal).toBe(anual.primaTotal);
+      expect(e.lineas.map((l) => l.ccober)).toEqual(anual.lineas.map((l) => l.ccober));
+      expect(anual.lineas.some((l) => l.prima === 0.01)).toBe(true);
+      for (const l of e.lineas) expect(Math.min(...recibos(l.prima, n))).toBeGreaterThanOrEqual(1);
+    }
+    const clase = 1;
+    const actividad = actividadesDeClase(clase)[0];
+    const producto = { ajuste: 0, opcion: 'II' as const, adicionales: [true, false, true], opcionalesVes: [] };
+    const rc: SolicitudRc = {
+      modo: 'both', moneda: 'USD', tasaBcv: null, base: 'employee', monto: 12000, empleados: 10, clase, otraClase: false, actividad,
+      indole: 'Oficina', asegurado: 'Empresa C.A.', rif: 'J-1', correo: '', direccion: 'Caracas', sucursal: 'Caracas',
+      emisor: 'Ana', correoEmisor: 'a@b.com', intermediario: '', esContrato: false, numeroContrato: '', vigenciaContrato: 'Anual', objetoContrato: '',
+      p: { ...producto, tasa: TARIFA.p.risks[clase][1] },
+      e: { ...producto, tasa: TARIFA.e.risks[actividad][1] },
+    };
+    const resultados = cotizarRc(rc).resultados;
+    expect(resultados.map((r) => r.k)).toEqual(['p', 'e']);
+    for (const r of resultados) {
+      const anual = coberturasRc(r, 'USD');
+      expect(anual.lineas.some((l) => l.prima === 0.01)).toBe(true);
+      const e = coberturasRc(r, 'USD', null, n);
+      expect(e.primaTotal).toBe(anual.primaTotal);
+      for (const l of e.lineas) expect(Math.min(...recibos(l.prima, n))).toBeGreaterThanOrEqual(1);
+    }
+  });
+});
+
 describe('asegurado distinto en la emisión con prima informada (iTop R-101155)', () => {
   const e = coberturasRcg(cotizarRcg(rcg), 'II', 'USD')!;
 

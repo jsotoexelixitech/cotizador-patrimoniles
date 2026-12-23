@@ -1128,8 +1128,9 @@ function EmitirRcg({ numero, onEmitida }: { numero: string; onEmitida?: () => vo
   const rcg = useCotizacionStore((x) => x.rcg);
   const cot = useCotizacionRcg();
   const catalogo = usePlanesStore((p) => p.catalogos[RAMOS_RC.rcg]?.coberturas ?? null);
+  const cuotas = useCotizacionStore((x) => cuotasDe(x.comun.frecuencia));
   const opcion = (cot.alternativas.find((a) => a.opcion === rcg.opcion) ?? cot.alternativas[0])?.opcion;
-  const emision = opcion ? coberturasRcg(cot, opcion, rcg.moneda, catalogo) : null;
+  const emision = opcion ? coberturasRcg(cot, opcion, rcg.moneda, catalogo, cuotas) : null;
   return (
     <EmitirInformada titulo={`Emitir RCG en Sis2000 QA${opcion ? ` · opción ${opcion}` : ''}`} emision={emision}
       valida={!Object.keys(cot.errores).length && !!emision} ncotizacion={numero} moneda={rcg.moneda}
@@ -1145,11 +1146,12 @@ function EmitirRcpRce({ numero, onEmitida }: { numero: string; onEmitida?: () =>
   const cot = useCotizacionRc();
   const rc = useCotizacionStore((x) => x.rc);
   const catalogos = usePlanesStore((p) => p.catalogos);
+  const cuotas = useCotizacionStore((x) => cuotasDe(x.comun.frecuencia));
   return (
     <>
       {cot.resultados.map((r) => {
         const cotizador = r.k === 'p' ? 'rcp' : 'rce';
-        const emision = coberturasRc(r, rc.moneda, catalogos[RAMOS_RC[cotizador]]?.coberturas ?? null);
+        const emision = coberturasRc(r, rc.moneda, catalogos[RAMOS_RC[cotizador]]?.coberturas ?? null, cuotas);
         return (
           <EmitirInformada key={r.k} titulo={`Emitir ${NOMBRES[r.k]} en Sis2000 QA${r.opcion ? ` · opción ${r.opcion}` : ''}`}
             emision={emision} valida={!cot.errores.length} ncotizacion={numero.replace(/^RCG/, cotizador.toUpperCase())}
