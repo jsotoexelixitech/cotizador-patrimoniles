@@ -8,6 +8,8 @@ import {
   datosCotizacionRc, datosCotizacionRcg, estadoParaReabrir, huellaCotizacion, planContenedorRc, planContenedorRcg,
   type ContextoEmision, type ContextoEmisionRc, type EstadoCotizador,
 } from './snapshot';
+import { anexosDeCotizacion } from './anexoEmision';
+import { mesesDeOpcion } from './polizas';
 
 const comun = {
   asegurado: 'Empresa C.A.', tipoDoc: 'J', documento: '123456789', correo: 'a@b.com', intermediario: '', ubicacion: 'Caracas, Chacao',
@@ -67,6 +69,13 @@ describe('cotización RCG guardada', () => {
     }
     // Sin contrato la emisión no lleva datos_bien (igual que antes).
     expect(d.emisiones!.I).not.toHaveProperty('datos_bien');
+  });
+
+  it('el RCG no tiene vigencia propia: aunque el estado traiga una de un contrato RCP / RCE, se emite a un año (sin meses)', () => {
+    const k = { esContrato: true, numero: 'CT-1', objeto: 'Obra', coasegurado: 'Constructora XYZ, C.A.', vigencia: 'Trimestral' };
+    const conContrato = datosCotizacionRcg({ ...estado, contrato: k } as EstadoCotizador, cot, opciones);
+    for (const a of conContrato.alternativas) expect(conContrato.emisiones![a.opcion]).not.toHaveProperty('meses');
+    expect(mesesDeOpcion(conContrato, 'II')).toBeUndefined();
   });
 
   it('empresa J con beneficiario final: lo lleva cada opción en la raíz de su body y la cotización lo guarda', () => {
@@ -192,6 +201,32 @@ describe('cotización RCP / RCE guardada', () => {
         { etiqueta: 'N.º de contrato', valor: 'C-77' }, { etiqueta: 'Objeto de la obra', valor: 'Mantenimiento de planta' },
         { etiqueta: 'Vigencia del contrato', valor: 'Anual' },
       ]);
+    }
+  });
+
+  it('la vigencia fijada en la cotización (contrato adjudicado) llega a la emisión: meses en cada body; anual o sin contrato, un año', () => {
+    const c = cotizarRc(base);
+    const con = (contratoDe: Record<string, unknown>) => datosCotizacionRc({ ...s, contrato: contratoDe } as unknown as EstadoCotizador, c, { vigenciaDias: 15, emision: sis2000 });
+    const k = { esContrato: true, numero: 'C-77', objeto: 'Mantenimiento de planta', coasegurado: '' };
+    const bodies = (d: ReturnType<typeof con>, o: 'I' | 'II' | 'III') => d.emisiones![o] as { cramo: number; meses?: number }[];
+    for (const [vigencia, meses] of [['Mensual', 1], ['Bimensual', 2], ['Trimestral', 3], ['Semestral', 6]] as const) {
+      const d = con({ ...k, vigencia });
+      expect(d.sinPagoEnLinea).toEqual([]);
+      // Las dos pólizas (RCP 27 y RCE 37) de cada opción salen con la misma vigencia: nest-api emite fhasta = fdesde + meses.
+      for (const o of ['I', 'II', 'III'] as const) expect(bodies(d, o).map((b) => [b.cramo, b.meses])).toEqual([[27, meses], [37, meses]]);
+      // Lo que se muestra antes de pagar y lo que imprime el Anexo de Emisión salen de ese mismo body.
+      expect(mesesDeOpcion(d, 'II')).toBe(meses);
+      expect(mesesDeOpcion(d, 'II', 37)).toBe(meses);
+      expect(anexosDeCotizacion(d, 'II').map((a) => a.meses)).toEqual([meses, meses]);
+      // La prima no cambia con la vigencia: es la cotizada.
+      expect(d.alternativas.map((a) => a.prima)).toEqual(datosCotizacionRc(s, c, { vigenciaDias: 15, emision: sis2000 }).alternativas.map((a) => a.prima));
+    }
+    // Anual, sin contrato o con un valor desconocido: sin `meses` (nest-api emite a un año, como siempre).
+    for (const contratoDe of [{ ...k, vigencia: 'Anual' }, { ...k, esContrato: false, vigencia: 'Trimestral' }, { ...k, vigencia: 'Quincenal' }]) {
+      const d = con(contratoDe);
+      for (const b of bodies(d, 'II')) expect(b).not.toHaveProperty('meses');
+      expect(mesesDeOpcion(d, 'II')).toBeUndefined();
+      expect(anexosDeCotizacion(d, 'II').every((a) => a.meses === undefined)).toBe(true);
     }
   });
 

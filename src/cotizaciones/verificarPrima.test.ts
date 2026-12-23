@@ -328,3 +328,31 @@ describe('beneficiario final en la verificación del servidor (API Beneficiario 
     expect(verificarCotizacionCliente(d, cfg)).toContain('beneficiario final');
   });
 });
+
+describe('vigencia de la cotización en la emisión (contrato adjudicado en RCP / RCE)', () => {
+  const trimestral = { ...estadoRc, contrato: { esContrato: true, numero: 'C-1', objeto: 'Obra', coasegurado: '', vigencia: 'Trimestral' } } as EstadoCotizador;
+
+  it('con contrato trimestral cada body lleva meses: 3 y la cotización pasa la verificación', () => {
+    const d = viaJson(datosRc(trimestral)) as DatosCotizacion;
+    for (const b of d.emisiones!.II as { meses?: number }[]) expect(b.meses).toBe(3);
+    expect(verificarCotizacionCliente(d, cfg)).toBeNull();
+  });
+
+  it('rechaza un body con otra vigencia que la del contrato, con vigencia sin contrato o con vigencia en un RCG', () => {
+    const d = viaJson(datosRc(trimestral));
+    d.emisiones.II[0].meses = 6;
+    expect(verificarCotizacionCliente(d, cfg)).toContain('vigencia');
+    const anual = viaJson(datosRc());
+    anual.emisiones.I[1].meses = 1;
+    expect(verificarCotizacionCliente(anual, cfg)).toContain('vigencia');
+    const g = viaJson(datosRcg());
+    g.emisiones.I.meses = 3;
+    expect(verificarCotizacionCliente(g, cfg)).toContain('vigencia');
+  });
+
+  it('un body sin meses (guardado antes del cambio o desde una página abierta antes) sigue pasando: se emite a un año', () => {
+    const d = viaJson(datosRc(trimestral));
+    for (const b of d.emisiones.II) delete b.meses;
+    expect(verificarCotizacionCliente(d, cfg)).toBeNull();
+  });
+});

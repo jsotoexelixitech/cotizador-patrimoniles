@@ -30,8 +30,9 @@ import { EnviarPolizaCorreo } from './EmisionStep';
 import { PanelRevision } from './RevisionTecnica';
 import { motivoOpcionBloqueada } from '../cotizaciones/revision';
 import { anexosDeCotizacion, CRAMO_ANEXO } from '../cotizaciones/anexoEmision';
-import { nombrePoliza, polizasDe, polizasDeOpcion, todasCobradas } from '../cotizaciones/polizas';
-import { errorEcoCheckout, frecuenciaDeDatos, nombreFrecuencia, pagoDeOpcion, textoFrecuencia, textoRestantes } from '../cotizaciones/frecuencia';
+import { mesesDeOpcion, nombrePoliza, polizasDe, polizasDeOpcion, todasCobradas } from '../cotizaciones/polizas';
+import { textoMeses } from '../tarifas/rcp-rce';
+import { AVISO_VIGENCIA_UN_PAGO, errorEcoCheckout, fechasVigencia, frecuenciaDeDatos, nombreFrecuencia, pagoDeOpcion, textoFrecuencia, textoRestantes } from '../cotizaciones/frecuencia';
 import { estadoParaReabrir, huellaCotizacion, type DatosCotizacion, type Opcion } from '../cotizaciones/snapshot';
 import { MAX_ADJUNTO_BYTES, aBase64 } from '../correo/correoCotizacion';
 import { documentosRcg, type DocumentoRcg } from '../pdf/condicionadosRcg';
@@ -376,6 +377,11 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const formaDePago = (p: Pick<PolizaDeCotizacion, 'ifrecuencia' | 'cuotas' | 'cuota'>) =>
     (p.cuotas && p.cuota ? `${nombreFrecuencia(p.ifrecuencia)} · ${p.cuotas} cuotas · 1.ª cuota ${m(p.cuota)}` : '');
   const conCuotas = polizasDe(cot.poliza).some((p) => (p.cuotas ?? 0) > 1);
+  // Vigencia con que se emite la opción (la fijada en la cotización): undefined = un año.
+  const mesesVigencia = mesesDeOpcion(d, elegida?.opcion ?? null);
+  const vigenciaTexto = mesesVigencia ? textoMeses(mesesVigencia) : 'un año';
+  // Desde – hasta si se emite hoy (nest-api: desde = día de la emisión; hasta = desde + vigencia).
+  const vigenciaFechas = fechasVigencia(mesesVigencia);
   const verPoliza = (p: PolizaDeCotizacion) => (p.urlpoliza
     ? <a className="lm-enlace" href={p.urlpoliza} target="_blank" rel="noreferrer">Ver póliza <ExternalLink size={14} /></a> : '—');
   const cobroDe = (p: PolizaDeCotizacion) => (
@@ -595,9 +601,10 @@ function Cotizacion({ codigo }: { codigo: string }) {
           <aside className="cg__lado" aria-label={pagoAbierto ? (admin ? 'Ir a pagar' : 'Pagar y emitir la póliza') : 'Resumen'} {...entra(2)}>
             <div className="rc">
               <div className="rc__cab">
-                <p className="rc__sobre">{pagoAbierto ? (enCuotas ? (admin ? 'Ir a pagar · 1.ª cuota' : '1.ª cuota a pagar') : admin ? 'Ir a pagar' : 'Total a pagar') : 'Prima anual'}</p>
+                <p className="rc__sobre">{pagoAbierto ? (enCuotas ? (admin ? 'Ir a pagar · 1.ª cuota' : '1.ª cuota a pagar') : admin ? 'Ir a pagar' : 'Total a pagar') : mesesVigencia ? 'Prima' : 'Prima anual'}</p>
                 <p className="rc__prima">{elegida ? <Monto valor={pagoAbierto ? aCobrar : elegida.prima} moneda={d.moneda} /> : '—'}</p>
                 <p className="rc__det">{elegida ? `Opción ${elegida.opcion} · suma ${m(elegida.limite)}` : 'Elige una opción'}</p>
+                {elegida && visible !== 'emitida' && <p className="rc__det">Vigencia {vigenciaTexto}: {vigenciaFechas} si se emite hoy</p>}
                 {enCuotas && pago && <p className="rc__det">{textoFrecuencia(pago)} · {pagoAbierto ? `prima anual ${m(pago.primaAnual)}` : `1.ª cuota ${m(pago.cuota)}`}</p>}
               </div>
               <div className="rc__corte" aria-hidden="true" />
@@ -633,7 +640,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
 
       {/* Pago: requisitos y acciones (lo que antes ocupaba el panel lateral completo). */}
       <Hoja abierta={hoja === 'pago' && pagoAbierto && puedePagar} onCerrar={() => setHoja(null)} titulo={admin ? 'Ir a pagar o emitir' : 'Pagar y emitir la póliza'}
-        descripcion={elegida ? `Opción ${elegida.opcion} · ${enCuotas && pago ? `1.ª cuota ${m(pago.cuota)} de ${pago.cuotas} · prima anual ${m(elegida.prima)}` : m(elegida.prima)} · suma ${m(elegida.limite)}` : undefined}>
+        descripcion={elegida ? `Opción ${elegida.opcion} · ${enCuotas && pago ? `1.ª cuota ${m(pago.cuota)} de ${pago.cuotas} · prima anual ${m(elegida.prima)}` : m(elegida.prima)} · suma ${m(elegida.limite)} · vigencia ${vigenciaTexto} (${vigenciaFechas})` : undefined}>
         <div className="space-y-4">
           <p className="text-[0.9rem] text-slate-500">
             {admin
@@ -758,7 +765,8 @@ function Cotizacion({ codigo }: { codigo: string }) {
               <Dato label="Ubicación del riesgo">{d.tomador.ubicacion}</Dato>
               <Dato label={cot.vencida ? 'Venció el' : 'Válida hasta'}>{fecha(cot.expiraEn)}</Dato>
               {d.riesgo.contrato && <Dato label="Contrato">{d.riesgo.contrato}</Dato>}
-              <Dato label="Frecuencia de pago">{nombreFrecuencia(frecuenciaDeDatos(d))}</Dato>
+              <Dato label="Frecuencia de pago">{mesesVigencia ? `Una sola cuota. ${AVISO_VIGENCIA_UN_PAGO}` : nombreFrecuencia(frecuenciaDeDatos(d))}</Dato>
+              <Dato label="Vigencia de la póliza">{visible === 'emitida' ? `${vigenciaTexto.charAt(0).toUpperCase()}${vigenciaTexto.slice(1)} desde la emisión` : `${vigenciaTexto.charAt(0).toUpperCase()}${vigenciaTexto.slice(1)} desde la emisión · ${vigenciaFechas} si se emite hoy`}</Dato>
               {admin && <Dato label="Creada">{fecha(cot.creadaEn)} · {cot.origen === 'cliente' ? 'por el cliente' : 'por el canal'}</Dato>}
               {admin && textoEmitidaPor(cot.emitidaPor) && <Dato label={visible === 'emitida' ? 'Emitida por' : 'Cotizada por'}>{textoEmitidaPor(cot.emitidaPor)}</Dato>}
             </div>
