@@ -31,6 +31,7 @@ import { PanelRevision } from './RevisionTecnica';
 import { motivoOpcionBloqueada } from '../cotizaciones/revision';
 import { anexosDeCotizacion, CRAMO_ANEXO } from '../cotizaciones/anexoEmision';
 import { nombrePoliza, polizasDe, polizasDeOpcion, todasCobradas } from '../cotizaciones/polizas';
+import { errorEcoCheckout, frecuenciaDeDatos, nombreFrecuencia, pagoDeOpcion, textoFrecuencia, textoRestantes } from '../cotizaciones/frecuencia';
 import { estadoParaReabrir, huellaCotizacion, type DatosCotizacion, type Opcion } from '../cotizaciones/snapshot';
 import { MAX_ADJUNTO_BYTES, aBase64 } from '../correo/correoCotizacion';
 import { documentosRcg, type DocumentoRcg } from '../pdf/condicionadosRcg';
@@ -279,6 +280,12 @@ function Cotizacion({ codigo }: { codigo: string }) {
     try {
       const anexos = await anexosParaCheckout(cot.codigo, d, elegida.opcion, docs);
       const c = await crearCheckout(cot.codigo, elegida.opcion, urlDeRetorno(), anexos, pideRepresentante ? representante : null);
+      // Con cuotas, Nexus confirma que el enlace cobra la 1.ª cuota y no la prima anual: sin esa confirmación no se abre el pago.
+      const eco = pago ? errorEcoCheckout(pago, c) : null;
+      if (eco) {
+        setErrorPago(`${eco} ${admin ? 'No se entrega el enlace de pago: nexus-api y nest-api deben tener la frecuencia de pago desplegada.' : 'Contacta a tu asesor de seguros.'}`);
+        return;
+      }
       if (MODO_CLIENTE) { window.location.assign(c.checkoutUrl); return; }
       setCheckout(c);
       consultas.current = 0;
@@ -297,7 +304,8 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const emitirPendiente = async () => {
     if (!admin || !elegida || faltaRepresentante.length || faltaBf.length || pideGuardar) return;
     const cuantas = aPagar.length > 1 ? `las ${aPagar.length} pólizas` : 'la póliza';
-    if (!window.confirm(`Se emitirá sin pago ${cuantas} de la opción ${elegida.opcion} (${m(elegida.prima)}); el recibo queda pendiente de cobro. ¿Emitir como pendiente?`)) return;
+    const forma = enCuotas && pago ? `, ${textoFrecuencia(pago).toLowerCase()}` : '';
+    if (!window.confirm(`Se emitirá sin pago ${cuantas} de la opción ${elegida.opcion} (${m(elegida.prima)}${forma}); ${enCuotas ? 'los recibos quedan pendientes' : 'el recibo queda pendiente'} de cobro. ¿Emitir como pendiente?`)) return;
     setOcupado(true);
     setEmitiendo(true);
     setErrorPago(null);
@@ -308,6 +316,10 @@ function Cotizacion({ codigo }: { codigo: string }) {
       consultas.current = 0;
       setCot(c);
       toast.success(aPagar.length > 1 ? 'Pólizas emitidas como pendientes' : 'Póliza emitida como pendiente', cot.codigo);
+      // Un Nexus sin la frecuencia de pago no la confirma en la póliza: hay que mirar en Sis2000 cómo salió.
+      if (enCuotas && pago && polizasDe(c.poliza).some((p) => p.ifrecuencia !== pago.frecuencia)) {
+        toast.error('Revisa la frecuencia de la póliza', `Nexus no confirmó el ${textoFrecuencia(pago).toLowerCase()}: verifica en Sis2000 la frecuencia y los recibos.`);
+      }
     } catch (e) {
       setErrorPago(e instanceof Error ? e.message : String(e));
       // Si la emisión quedó a medias (RCP + RCE) o siguió en Nexus, la cotización lo dice.
@@ -341,8 +353,8 @@ function Cotizacion({ codigo }: { codigo: string }) {
     usePlanesStore.getState().reset();
     const prm = useParametrosStore.getState();
     useCotizacionGuardadaStore.setState(abierta
-      ? { huella: huellaCotizacion(estado, { rcg: prm.rcg, rc: prm.rc }), codigo: cot.codigo, expiraEn: cot.expiraEn, guardando: false, error: null }
-      : { huella: null, codigo: null, expiraEn: null, guardando: false, error: null });
+      ? { huella: huellaCotizacion(estado, { rcg: prm.rcg, rc: prm.rc }), codigo: cot.codigo, expiraEn: cot.expiraEn, guardando: false, error: null, datos: d }
+      : { huella: null, codigo: null, expiraEn: null, guardando: false, error: null, datos: null });
     abrirEnPaso(4);
     window.scrollTo({ top: 0 });
   };
@@ -357,12 +369,20 @@ function Cotizacion({ codigo }: { codigo: string }) {
   const cobrado = todasCobradas(polizas);
   const correoEnviado = !!cot.correoPoliza?.enviadoEn;
   const aPagar = polizasDeOpcion(d, elegida?.opcion ?? null);
+  // Frecuencia de pago de la cotización: con cuotas (S, T o M) al emitir se paga la 1.ª y la póliza sale con esa frecuencia.
+  const pago = pagoDeOpcion(d, elegida?.opcion ?? null);
+  const enCuotas = !!pago && pago.cuotas > 1;
+  const aCobrar = enCuotas && pago ? pago.cuota : elegida?.prima ?? 0;
+  const formaDePago = (p: Pick<PolizaDeCotizacion, 'ifrecuencia' | 'cuotas' | 'cuota'>) =>
+    (p.cuotas && p.cuota ? `${nombreFrecuencia(p.ifrecuencia)} · ${p.cuotas} cuotas · 1.ª cuota ${m(p.cuota)}` : '');
+  const conCuotas = polizasDe(cot.poliza).some((p) => (p.cuotas ?? 0) > 1);
   const verPoliza = (p: PolizaDeCotizacion) => (p.urlpoliza
     ? <a className="lm-enlace" href={p.urlpoliza} target="_blank" rel="noreferrer">Ver póliza <ExternalLink size={14} /></a> : '—');
   const cobroDe = (p: PolizaDeCotizacion) => (
     <>
       {p.cobro?.ok
-        ? `Pago registrado${cot.pago?.referencia ? ` con la referencia ${cot.pago.referencia}` : ''}: el recibo quedó cobrado.`
+        ? `Pago registrado${cot.pago?.referencia ? ` con la referencia ${cot.pago.referencia}` : ''}: ${p.cuotas ? `el recibo de la 1.ª cuota quedó cobrado. ${textoRestantes(p.cuotas)} de la póliza.` : 'el recibo quedó cobrado.'}`
+        : p.cobro?.revisar ? (admin ? `El pago no se aplicó al recibo: ${p.cobro.error ?? 'la póliza no salió con la frecuencia cobrada'}` : 'Tu pago está recibido; estamos terminando de registrar el recibo.')
         : p.cobro?.pendiente ? (admin ? 'Emitida por el canal: recibo pendiente de cobro en Sis2000.' : 'Emitida por tu asesor de seguros: recibo pendiente de cobro.')
           : admin ? `La póliza se emitió pero el cobro del recibo falló: ${p.cobro?.error ?? 'sin detalle'}.` : 'Tu pago está recibido; estamos terminando de registrar el recibo.'}
       {admin && p.cobro?.ingresoCaja && <> <a className="text-[#2E6DBF] font-semibold" href={p.cobro.ingresoCaja} target="_blank" rel="noreferrer">Ingreso de caja</a></>}
@@ -403,13 +423,21 @@ function Cotizacion({ codigo }: { codigo: string }) {
       </tbody>
     </table>
   );
+  /** Con cuotas, cada opción muestra lo que se paga al emitir además de su prima anual. */
+  const cuotaDe = (o: Opcion) => {
+    const x = pagoDeOpcion(d, o);
+    return x && x.cuotas > 1 ? <p>1.ª cuota de {x.cuotas} <strong className="block tabular-nums">{m(x.cuota)}</strong></p> : null;
+  };
   const opciones = (
     <Comparador pesos={d.alternativas.map((a) => elegida?.opcion === a.opcion)}>
       {d.alternativas.map((a) => (
         <TarjetaOpcion key={a.opcion} titulo={`Opción ${a.opcion}`} activa={elegida?.opcion === a.opcion} disabled={!abierta}
           onClick={() => { setOpcion(a.opcion); setCheckout(null); }}
           prima={m(a.prima)} valor={a.prima} moneda={d.moneda} etiqueta="Prima anual"
-          resumen={<p>Suma asegurada <strong className="block tabular-nums">{m(a.limite)}</strong></p>}>
+          resumen={<>
+            <p>Suma asegurada <strong className="block tabular-nums">{m(a.limite)}</strong></p>
+            {cuotaDe(a.opcion)}
+          </>}>
           {a.detalle && a.detalle.length > 1 && a.detalle.map((x) => <p key={x.nombre}>{x.nombre}: <strong>{m(x.prima)}</strong></p>)}
           {/* Tasas y descuento: solo perfiles técnicos; el cliente ve la prima final. */}
           {admin && vistaTecnica && a.descuentoPct != null && a.tasaInicial != null && a.tasaAplicada != null && (
@@ -420,6 +448,9 @@ function Cotizacion({ codigo }: { codigo: string }) {
     </Comparador>
   );
   const emitidaLista = emitida && polizas.length > 0;
+  /** «Prima total» del correo manual de la póliza: la anual y, con cuotas, la forma de pago. */
+  const primaCorreo = (prima: number | undefined, p: PolizaDeCotizacion) =>
+    (prima ? [m(prima), formaDePago(p)].filter(Boolean).join(' · ') : undefined);
 
   return (
     <div className="cg" data-emitida={emitidaLista || undefined}>
@@ -484,7 +515,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
             {polizas.map((p, n) => (
               <EnviarPolizaCorreo key={p.cnpoliza} i={4 + n} etiqueta={varias ? `Enviar ${nombrePoliza(p, 'póliza')}` : undefined}
                 emision={{ cnpoliza: p.cnpoliza, cnrecibo: p.cnrecibo, urlpoliza: p.urlpoliza }}
-                prima={varias ? (p.prima ? m(p.prima) : undefined) : elegida ? m(elegida.prima) : undefined} docs={docs}
+                prima={primaCorreo(varias ? p.prima : elegida?.prima, p)} docs={docs}
                 anexo={anexosEmitidos.filter((a, k) => (p.cramo != null ? CRAMO_ANEXO[a.ramo] === p.cramo : k === n))}
                 producto={varias ? nombrePoliza(p, d.nombreProducto) : d.nombreProducto}
                 tomador={{ correo: d.tomador.correo, nombre: d.tomador.nombre, rif: d.tomador.rif }} asegurado={d.asegurado}
@@ -564,9 +595,10 @@ function Cotizacion({ codigo }: { codigo: string }) {
           <aside className="cg__lado" aria-label={pagoAbierto ? (admin ? 'Ir a pagar' : 'Pagar y emitir la póliza') : 'Resumen'} {...entra(2)}>
             <div className="rc">
               <div className="rc__cab">
-                <p className="rc__sobre">{pagoAbierto ? (admin ? 'Ir a pagar' : 'Total a pagar') : 'Prima anual'}</p>
-                <p className="rc__prima">{elegida ? <Monto valor={elegida.prima} moneda={d.moneda} /> : '—'}</p>
+                <p className="rc__sobre">{pagoAbierto ? (enCuotas ? (admin ? 'Ir a pagar · 1.ª cuota' : '1.ª cuota a pagar') : admin ? 'Ir a pagar' : 'Total a pagar') : 'Prima anual'}</p>
+                <p className="rc__prima">{elegida ? <Monto valor={pagoAbierto ? aCobrar : elegida.prima} moneda={d.moneda} /> : '—'}</p>
                 <p className="rc__det">{elegida ? `Opción ${elegida.opcion} · suma ${m(elegida.limite)}` : 'Elige una opción'}</p>
+                {enCuotas && pago && <p className="rc__det">{textoFrecuencia(pago)} · {pagoAbierto ? `prima anual ${m(pago.primaAnual)}` : `1.ª cuota ${m(pago.cuota)}`}</p>}
               </div>
               <div className="rc__corte" aria-hidden="true" />
               <div className="rc__cuerpo space-y-3">
@@ -584,7 +616,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
                 ) : (
                   <>
                     <Button variant="primary" size="lg" className="lm-btn--bloque" onClick={() => setHoja('pago')}>
-                      <CreditCard size={16} /> {admin ? 'Ir a pagar o emitir' : `Pagar ${m(elegida!.prima)}`} <ArrowRight size={16} />
+                      <CreditCard size={16} /> {admin ? 'Ir a pagar o emitir' : `Pagar ${m(aCobrar)}`} <ArrowRight size={16} />
                     </Button>
                     <p className="text-[0.84rem] text-slate-500">
                       {admin ? 'Con el pago confirmado la póliza se emite sola, como pagada.' : 'Con el pago confirmado, tu póliza se emite de inmediato.'}
@@ -601,7 +633,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
 
       {/* Pago: requisitos y acciones (lo que antes ocupaba el panel lateral completo). */}
       <Hoja abierta={hoja === 'pago' && pagoAbierto && puedePagar} onCerrar={() => setHoja(null)} titulo={admin ? 'Ir a pagar o emitir' : 'Pagar y emitir la póliza'}
-        descripcion={elegida ? `Opción ${elegida.opcion} · ${m(elegida.prima)} · suma ${m(elegida.limite)}` : undefined}>
+        descripcion={elegida ? `Opción ${elegida.opcion} · ${enCuotas && pago ? `1.ª cuota ${m(pago.cuota)} de ${pago.cuotas} · prima anual ${m(elegida.prima)}` : m(elegida.prima)} · suma ${m(elegida.limite)}` : undefined}>
         <div className="space-y-4">
           <p className="text-[0.9rem] text-slate-500">
             {admin
@@ -609,14 +641,28 @@ function Cotizacion({ codigo }: { codigo: string }) {
               : 'Pagas en línea y, con el pago confirmado, tu póliza se emite de inmediato.'}
             {d.notaIgtf && ' El pago es en bolívares a la tasa oficial del BCV del día.'}
           </p>
+          {/* Frecuencia de pago con cuotas: qué se paga ahora y qué queda en la póliza. */}
+          {enCuotas && pago && elegida && (
+            <div className="rounded-xl border border-[#E3E6F0] bg-[#F1F3FA] p-3.5 text-[0.9rem] text-[#3A3F58]">
+              <p className="font-semibold text-[#0B1235]">{textoFrecuencia(pago)}</p>
+              <ul className="mt-1.5 space-y-0.5">
+                <li className="flex justify-between gap-4"><span>Prima anual</span><span className="tabular-nums">{m(pago.primaAnual)}</span></li>
+                <li className="flex justify-between gap-4 border-t border-[#CDD2E4] pt-1 font-bold"><span>1.ª cuota: se paga ahora</span><span className="tabular-nums">{m(pago.cuota)}</span></li>
+              </ul>
+              <p className="lm-ayuda mt-1.5">
+                La póliza se emite por un año con pago {nombreFrecuencia(pago.frecuencia).toLowerCase()}. {textoRestantes(pago.cuotas)} de la póliza
+                {admin ? ' en Sis2000.' : '. Para pagar el resto, consulta a tu asesor de seguros.'}
+              </p>
+            </div>
+          )}
           {aPagar.length > 1 && elegida && (
             <div className="rounded-xl border border-[#E3E6F0] bg-[#F1F3FA] p-3.5 text-[0.9rem] text-[#3A3F58]">
               <p className="font-semibold text-[#0B1235]">Son {aPagar.length} pólizas con un solo pago</p>
               <ul className="mt-1.5 space-y-0.5">
-                {aPagar.map((p) => (
-                  <li key={p.cramo} className="flex justify-between gap-4"><span>{p.nombre}</span><span className="tabular-nums">{m(p.prima)}</span></li>
+                {aPagar.map((p, n) => (
+                  <li key={p.cramo} className="flex justify-between gap-4"><span>{p.nombre}{enCuotas ? ' · 1.ª cuota' : ''}</span><span className="tabular-nums">{m(enCuotas && pago ? pago.porPoliza[n] ?? p.prima : p.prima)}</span></li>
                 ))}
-                <li className="flex justify-between gap-4 border-t border-[#CDD2E4] pt-1 font-bold"><span>Total a pagar</span><span className="tabular-nums">{m(elegida.prima)}</span></li>
+                <li className="flex justify-between gap-4 border-t border-[#CDD2E4] pt-1 font-bold"><span>Total a pagar</span><span className="tabular-nums">{m(aCobrar)}</span></li>
               </ul>
               <p className="lm-ayuda mt-1.5">Con el pago confirmado se emiten las {aPagar.length} pólizas y te llegan juntas en un solo correo.</p>
             </div>
@@ -651,7 +697,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
               <Button variant="primary" size="lg" className="lm-btn--bloque" disabled={!acepta || ocupado || faltaRepresentante.length > 0 || faltaBf.length > 0} onClick={() => void pagar()}
                 title={[...faltaRepresentante, ...faltaBf].join(' ') || undefined}>
                 {ocupado && !emitiendo ? <Loader2 size={16} className="animate-spin" /> : <CreditCard size={16} />}
-                {ocupado && !emitiendo ? 'Abriendo el pago…' : admin ? 'Generar enlace de pago' : `Pagar ${elegida ? m(elegida.prima) : ''}`}
+                {ocupado && !emitiendo ? 'Abriendo el pago…' : admin ? 'Generar enlace de pago' : `Pagar ${elegida ? m(aCobrar) : ''}`}
               </Button>
             )}
             {/* Solo el canal: el cliente siempre paga (ni el proxy ni Nexus aceptan esta emisión desde su vista). */}
@@ -668,7 +714,10 @@ function Cotizacion({ codigo }: { codigo: string }) {
           )}
           {admin && checkout && urlPago && (
             <motion.div className="rounded-xl border border-[#CBD6F5] bg-[#F5F7FE] p-3.5 space-y-2" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}>
-              <p className="text-[0.88rem] text-[#3A3F58]">Enlace de pago · {`Bs ${importe(checkout.totalVes)}`}{checkout.tasa !== 1 ? ` (tasa BCV ${importe(checkout.tasa)})` : ''}. Vence en unas 2 horas.</p>
+              <p className="text-[0.88rem] text-[#3A3F58]">
+                Enlace de pago · {`Bs ${importe(checkout.totalVes)}`}{checkout.tasa !== 1 ? ` (tasa BCV ${importe(checkout.tasa)})` : ''}
+                {checkout.cuotas && checkout.cuota ? ` · 1.ª cuota de ${checkout.cuotas} (${m(checkout.cuota)}, pago ${nombreFrecuencia(checkout.ifrecuencia).toLowerCase()})` : ''}. Vence en unas 2 horas.
+              </p>
               <p className="text-[0.8rem] text-slate-500 break-all">{urlPago}</p>
               <div className="flex flex-wrap items-center gap-3">
                 <Button variant="secondary" size="sm" onClick={() => { void navigator.clipboard.writeText(urlPago).then(() => toast.success('Enlace copiado', cot.codigo)); }}><Copy size={13} /> Copiar enlace</Button>
@@ -709,6 +758,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
               <Dato label="Ubicación del riesgo">{d.tomador.ubicacion}</Dato>
               <Dato label={cot.vencida ? 'Venció el' : 'Válida hasta'}>{fecha(cot.expiraEn)}</Dato>
               {d.riesgo.contrato && <Dato label="Contrato">{d.riesgo.contrato}</Dato>}
+              <Dato label="Frecuencia de pago">{nombreFrecuencia(frecuenciaDeDatos(d))}</Dato>
               {admin && <Dato label="Creada">{fecha(cot.creadaEn)} · {cot.origen === 'cliente' ? 'por el cliente' : 'por el canal'}</Dato>}
               {admin && textoEmitidaPor(cot.emitidaPor) && <Dato label={visible === 'emitida' ? 'Emitida por' : 'Cotizada por'}>{textoEmitidaPor(cot.emitidaPor)}</Dato>}
             </div>
@@ -717,7 +767,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
       </Hoja>
 
       {/* Detalle de la(s) póliza(s) emitida(s): número, recibo, documento y cobro. */}
-      <Hoja abierta={hoja === 'poliza' && emitidaLista} onCerrar={() => setHoja(null)} titulo={varias ? 'Pólizas emitidas' : 'Póliza emitida'} descripcion={cobrado ? 'Pagada' : 'Recibo pendiente'}>
+      <Hoja abierta={hoja === 'poliza' && emitidaLista} onCerrar={() => setHoja(null)} titulo={varias ? 'Pólizas emitidas' : 'Póliza emitida'} descripcion={cobrado ? (conCuotas ? '1.ª cuota pagada' : 'Pagada') : 'Recibo pendiente'}>
         {emitidaLista && (varias ? (
           <div className="space-y-3">
             {polizas.map((p) => (
@@ -727,6 +777,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
                   <Dato label="Prima">{p.prima ? m(p.prima) : ''}</Dato>
                   <Dato label="N.º de recibo">{p.cnrecibo}</Dato>
                   <Dato label="Documento">{verPoliza(p)}</Dato>
+                  {formaDePago(p) && <Dato label="Forma de pago">{formaDePago(p)}</Dato>}
                 </div>
                 <p className="lm-ayuda mt-2">{cobroDe(p)}</p>
               </div>
@@ -740,6 +791,7 @@ function Cotizacion({ codigo }: { codigo: string }) {
               <Dato label="Opción">{elegida ? `${elegida.opcion} · ${m(elegida.prima)}` : cot.opcion}</Dato>
               <Dato label="N.º de recibo">{polizas[0].cnrecibo}</Dato>
               <Dato label="Documento">{verPoliza(polizas[0])}</Dato>
+              {formaDePago(polizas[0]) && <Dato label="Forma de pago">{formaDePago(polizas[0])}</Dato>}
             </div>
             <p className="lm-ayuda mt-3">{cobroDe(polizas[0])}</p>
           </>

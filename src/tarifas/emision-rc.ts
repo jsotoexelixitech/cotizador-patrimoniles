@@ -13,6 +13,7 @@ import type { CotizacionRcg } from './rcg';
 import { COBERTURAS_BASICAS, type ResultadoProducto } from './rcp-rce';
 import { mismoNumeroQueTomador } from '../cotizaciones/asegurado';
 import { faltantesContacto, type ContactoEmision } from '../cotizaciones/contacto';
+import { frecuenciaDe, type FrecuenciaPago } from '../cotizaciones/frecuencia';
 
 /** Línea de la póliza: concepto del cotizador → ccober de Sis2000, con su suma y su prima. */
 export interface LineaEmision { concepto: string; ccober: string; ctarifa?: string; suma: number; prima: number; ambigua?: string }
@@ -155,11 +156,14 @@ export function faltantesEmisionRc(x: {
 /**
  * Body de POST v1/riesgos-generales/emision en `modo: cotizador`: cada cobertura con su suma y su prima, la prima total
  * (= suma de las primas) y la cotización de origen. nest-api valida y no recalcula.
+ * `ifrecuencia` (S, T o M): la póliza sigue siendo anual y sale fraccionada, con un recibo por cuota. Anual no se envía:
+ * el body queda igual que antes de la frecuencia de pago.
  */
 export function armarEmisionInformada(
-  x: Omit<DatosEmisionCoberturas, 'cot' | 'cramo'> & { emision: CoberturasEmision; ncotizacion: string },
+  x: Omit<DatosEmisionCoberturas, 'cot' | 'cramo'> & { emision: CoberturasEmision; ncotizacion: string; ifrecuencia?: FrecuenciaPago },
 ) {
   const { emision: e } = x;
+  const ifrecuencia = frecuenciaDe(x.ifrecuencia);
   const cot = {
     suma_asegurada: Math.max(0, ...e.lineas.map((l) => l.suma)), prima_total: e.primaTotal,
     coberturas: e.lineas.map((l) => ({ ccober: l.ccober, nombre: l.concepto, tasa: 0, suma: l.suma, prima: l.prima })), errores: {}, generales: [],
@@ -171,5 +175,6 @@ export function armarEmisionInformada(
     ncotizacion: x.ncotizacion.trim().slice(0, 40),
     prima_total: e.primaTotal,
     coberturas: e.lineas.map((l) => ({ ccober: l.ccober, ...(l.ctarifa ? { ctarifa: l.ctarifa } : {}), suma: l.suma, prima: l.prima })),
+    ...(ifrecuencia !== 'A' ? { ifrecuencia } : {}),
   };
 }

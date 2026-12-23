@@ -27,7 +27,11 @@ export interface RamoCatalogo { cramo: number; xramo: string; planes: PlanCatalo
 export interface CoberturaPlan { nombre: string; suma: number; prima: number; ccober?: string }
 export interface PlanSis2000 { cramo: number; cplan: string; nombre: string; suma: number; prima: number; coberturas: CoberturaPlan[] }
 export interface PrimaTarifaPlan { cplan: string; prima: number; primaMinimaAplicada: boolean }
-export interface ResultadoEmision { cnpoliza: string; cnrecibo: string; urlpoliza: string }
+export interface ResultadoEmision {
+  cnpoliza: string; cnrecibo: string; urlpoliza: string;
+  /** Frecuencia de pago con la que nest-api emitió (modo cotizador); un nest-api anterior no la devuelve y emite anual. */
+  ifrecuencia?: string;
+}
 
 type Obj = Record<string, unknown>;
 const esObj = (v: unknown): v is Obj => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -119,7 +123,10 @@ export function parsearEmision(body: unknown): ResultadoEmision {
   const o = esObj(d) ? d : {};
   const cnpoliza = String(o.cnpoliza ?? '').trim();
   if (!cnpoliza) throw new Error('Sis2000 no devolvió el número de póliza.');
-  return { cnpoliza, cnrecibo: String(o.cnrecibo ?? '').trim(), urlpoliza: String(o.urlpoliza ?? '').trim() };
+  return {
+    cnpoliza, cnrecibo: String(o.cnrecibo ?? '').trim(), urlpoliza: String(o.urlpoliza ?? '').trim(),
+    ...(typeof o.ifrecuencia === 'string' && o.ifrecuencia.trim() ? { ifrecuencia: o.ifrecuencia.trim() } : {}),
+  };
 }
 
 export interface DatosEmisionPlan {

@@ -119,6 +119,30 @@ describe.each([28, 27, 37] as RamoSolicitud[])('solicitud del ramo %i', (cramo) 
   });
 });
 
+describe('frecuencia de pago en la solicitud', () => {
+  /** Rótulos de las casillas marcadas en la fila «Frecuencia de pago» del formulario. */
+  const marcadas = (cramo: RamoSolicitud, frecuencia?: string) => {
+    const xml0 = documentoXml(plantilla(cramo));
+    const r = rellenoSolicitud(xml0, { ...ejemplo[cramo], ...(frecuencia ? { frecuencia } : {}) });
+    const campos = camposDe(xml0);
+    return (r.casillas ?? []).map((n) => campos[n]).filter((c) => /^Frecuencia de pago:/.test(c.fila)).map((c) => c.rotulo);
+  };
+
+  it.each([28, 27] as RamoSolicitud[])('ramo %i: marca la frecuencia con la que se emite la póliza (anual si no hay dato)', (cramo) => {
+    expect(marcadas(cramo)).toEqual(['Anual']);
+    expect(marcadas(cramo, 'A')).toEqual(['Anual']);
+    expect(marcadas(cramo, 'S')).toEqual(['Semestral']);
+    expect(marcadas(cramo, 'T')).toEqual(['Trimestral']);
+    expect(marcadas(cramo, 'M')).toEqual(['Mensual']);
+    // Un código que no existe (bimensual) no marca otra cosa que anual.
+    expect(marcadas(cramo, 'B')).toEqual(['Anual']);
+  });
+
+  it('la solicitud de RCE no trae la fila de frecuencia: no marca nada', () => {
+    expect(marcadas(37, 'M')).toEqual([]);
+  });
+});
+
 describe('coberturas en la solicitud', () => {
   it('RCG: todas las coberturas del cotizador (con y sin contrato) tienen su fila y quedan marcadas', () => {
     const nombres = [...new Set([...PARAMETROS_RCG.coberturasSinContrato, ...PARAMETROS_RCG.coberturasConContrato])];
