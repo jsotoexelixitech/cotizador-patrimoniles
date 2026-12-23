@@ -10,6 +10,7 @@ import { Casilla } from '../components/ui/Casilla';
 import { Monto } from '../components/ui/Monto';
 import { CheckTrazado } from '../components/ui/CheckTrazado';
 import { Segmented } from '../components/ui/Segmented';
+import { FrecuenciaPagoBloque } from './FrecuenciaPagoBloque';
 import { SectionCard } from '../components/ui/SectionCard';
 import { Field, Input, Select } from '../components/ui/FormField';
 import { StepActions } from '../components/ui/StepActions';
@@ -228,6 +229,7 @@ function CotizacionRcg({ pantalla }: { pantalla: IdPantalla }) {
               titulo="Condiciones especiales"
               detalle={esContrato ? `${elegidas} de ${prm.condicionesOpcionales.length} elegidas · 1 siempre incluida` : '1 siempre incluida · las adicionales, solo con contrato'} />
           </div>
+          <div {...entra(3)}><FrecuenciaPagoBloque /></div>
         </>
       )}
 
@@ -928,6 +930,9 @@ function CotizacionRc({ pantalla }: { pantalla: IdPantalla }) {
               </div>
             </div>
           )}
+
+          {/* La frecuencia es de toda la cotización (una o las dos pólizas): se elige en la última pantalla del paso. */}
+          {ultima && <div {...entra(5)}><FrecuenciaPagoBloque /></div>}
 
           <Hoja abierta={adicionalesAbierta} onCerrar={() => setAdicionalesAbierta(false)} titulo={`Coberturas adicionales · ${NOMBRES[r.k]}`}
             descripcion="Las básicas van siempre; marca las adicionales que quieras incluir: la prima se recalcula al instante."

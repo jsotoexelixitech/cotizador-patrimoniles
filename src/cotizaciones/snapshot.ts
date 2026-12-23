@@ -2,11 +2,13 @@
 // (tomador, riesgo, opciones I/II/III con suma y prima, coberturas), el descuento aplicado, el estado del cotizador
 // para reabrirla y, por opción, el body de emisión ya armado: con el pago confirmado Nexus emite con ese body, sin
 // pasar por el navegador del cliente. RCP + RCE («Ambas») son dos pólizas: la opción lleva un body por ramo (27 y 37)
-// y se paga la suma de las dos primas.
+// y se paga la suma de las dos primas. Con frecuencia de pago (comun.frecuencia: S, T o M) cada body lleva su
+// `ifrecuencia`: la póliza se emite fraccionada y lo que se paga es la 1.ª cuota (cotizaciones/frecuencia.ts).
 import type { CotizacionState } from '../store/cotizacionStore';
 import { rifCompleto } from './solicitud';
 import { bfDeComun, type BeneficiarioFinal } from './beneficiarioFinal';
 import { aseguradoDe, nombreAsegurado, otroAseguradoDe, rifAsegurado } from './asegurado';
+import { frecuenciaDe } from './frecuencia';
 import { pideUnidad, planesContenedor, type CoberturaRamo } from '../tarifas/combo';
 import { PLAN_RCG_POR_OPCION, RAMOS_RC } from '../tarifas/data/mapeo-sis2000';
 import { redondear } from '../tarifas/comun';
@@ -151,6 +153,7 @@ export function datosCotizacionRcg(
         apellido: x.emision.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: [s.rcg.indole, s.rcg.actividadEspecifica].filter(Boolean).join(' · ') || c.asegurado,
         apartamento: unidad, cproductor: x.emision.cproductor, datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
+        ifrecuencia: frecuenciaDe(c.frecuencia),
       });
     }
   }
@@ -229,6 +232,7 @@ function emisionesRc(
         apellido: e.esPersonaNatural ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: [s.rc.indole, r.riesgo?.[0]].filter(Boolean).join(' · ') || c.asegurado, cproductor: e.cproductor,
         datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
+        ifrecuencia: frecuenciaDe(c.frecuencia),
       }));
     }
     // Lo que se cobra es la prima de la opción: tiene que ser exactamente la suma de las pólizas que se emiten.
@@ -294,7 +298,9 @@ const SOLO_EMISION = new Set(['apartamento', 'representanteNombre', 'representan
 
 export function huellaCotizacion(s: EstadoCotizador, parametros: unknown): string {
   // Si entraran, cada tecla en el panel de emisión guardaría una cotización nueva en Nexus.
-  const comun = Object.fromEntries(Object.entries(s.comun).filter(([k]) => !SOLO_EMISION.has(k)));
+  // La frecuencia de pago sí cuenta (cambia lo que se emite y se paga); anual es lo mismo que no tenerla, así las
+  // cotizaciones anteriores a la frecuencia conservan su código.
+  const comun = Object.fromEntries(Object.entries(s.comun).filter(([k, v]) => !SOLO_EMISION.has(k) && !(k === 'frecuencia' && frecuenciaDe(v) === 'A')));
   return JSON.stringify([s.producto, comun, s.contrato, s.producto === 'rcg' ? { ...s.rcg, opcion: '' } : s.rc, parametros]);
 }
 

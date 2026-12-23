@@ -11,12 +11,18 @@ const BASE = rutaApi('/nexus/api/cotizaciones-rc');
 
 export type EstadoCotizacion = 'cotizada' | 'en_revision' | 'rechazada' | 'pendiente_pago' | 'pagada' | 'emitida';
 
-export interface CobroPoliza { ok: boolean; pendiente?: boolean; ingresoCaja?: string | null; error?: string; mpago?: number }
+export interface CobroPoliza {
+  ok: boolean; pendiente?: boolean; ingresoCaja?: string | null; error?: string; mpago?: number;
+  /** Emitida con cuotas y el primer recibo no es la cuota cobrada (o salió con otra frecuencia): Nexus no aplicó el pago; hay que revisarla. */
+  revisar?: boolean;
+}
 
 /** Una póliza de la cotización. Con RCP + RCE son dos: `cramo` (27 / 37) y `prima` dicen cuál es cada una. */
 export interface PolizaDeCotizacion {
   cnpoliza: string; cnrecibo: string; urlpoliza: string;
   cramo?: number; prima?: number;
+  /** Emitida con frecuencia de pago (S, T o M): n.º de cuotas y monto de la 1.ª, en la moneda de la cotización. */
+  ifrecuencia?: string; cuotas?: number; cuota?: number;
   cobro?: CobroPoliza;
   /** ISO de la emisión (Nexus): da la vigencia del Anexo de Emisión. */
   emitidaEn?: string;
@@ -45,7 +51,11 @@ export interface CotizacionGuardada {
   expiraEn: string;
   /** La lista no trae el JSON completo. */
   datos?: DatosCotizacion;
-  pago: { opcion?: Opcion; totalVes?: number; tasa?: number; checkoutUrl?: string; referencia?: string; monto?: number; fecha?: string } | null;
+  /** `ifrecuencia`, `cuotas` y `cuota`: solo si el enlace cobra la 1.ª cuota (frecuencia S, T o M); `totalVes` es esa cuota en Bs. */
+  pago: {
+    opcion?: Opcion; totalVes?: number; tasa?: number; checkoutUrl?: string; referencia?: string; monto?: number; fecha?: string;
+    ifrecuencia?: string; cuotas?: number; cuota?: number;
+  } | null;
   /**
    * Quién la cotizó (SSO de Sys2000): intermediario con su nombre y productor, o la web de La Mundial. Las cotizaciones
    * de antes del SSO no lo traen.
@@ -73,8 +83,13 @@ export const textoEmitidaPor = (e: EmitidaPor | null | undefined): string | null
 
 export interface Checkout {
   codigo: string; opcion: Opcion; prima: number; moneda: string; tasa: number; totalVes: number; checkoutUrl: string;
-  /** Pólizas que se emiten con ese pago (dos con RCP + RCE). */
-  polizas?: { cramo: number; producto: string; prima: number }[];
+  /**
+   * Solo con cuotas: Nexus confirma la frecuencia, el n.º de cuotas y el monto de la 1.ª (moneda de la cotización);
+   * `totalVes` es esa cuota en Bs. Sin este eco el cotizador no abre el pago de una cotización con cuotas.
+   */
+  ifrecuencia?: string; cuotas?: number; cuota?: number;
+  /** Pólizas que se emiten con ese pago (dos con RCP + RCE); `cuota`: la 1.ª cuota de cada una. */
+  polizas?: { cramo: number; producto: string; prima: number; cuota?: number }[];
 }
 
 /** Error de la API con su código HTTP (404 no existe, 410 vencida). */

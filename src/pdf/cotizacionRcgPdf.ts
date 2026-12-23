@@ -6,6 +6,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from 'pdf-lib';
 import { NOTA_MESA_TECNICA, type AlternativaRcg } from '../tarifas/rcg';
 import { ocultarLogoLm } from '../marca';
+import { datosFrecuencia, textoFrecuenciaPdf, textoRestantes, type FrecuenciaPago } from '../cotizaciones/frecuencia';
 import { agregarAnexosEmision, type AssetsAnexo, type DatosAnexoEmision } from './anexoEmision';
 import type { CondicionadoPdf } from './condicionadosRcg';
 
@@ -43,6 +44,11 @@ export interface DatosPdfRcg {
   plan?: PlanPdf;
   /** Actividad restringida: la cotización queda sujeta a aprobación de la mesa técnica. */
   mesaTecnica?: boolean;
+  /**
+   * Frecuencia de pago de la cotización (RCG). Con cuotas imprime la 1.ª de cada opción (`cuotas`, en el orden de
+   * `alternativas`; null = sin dato) debajo de la prima anual. `referencial`: alguna cuota no sale de la emisión armada.
+   */
+  pago?: { frecuencia: FrecuenciaPago; cuotas?: (number | null)[]; referencial?: boolean };
 }
 
 export interface PlanPdf {
@@ -237,7 +243,9 @@ export async function generarPdfRcg(d: DatosPdfRcg, a: AssetsPdfRcg): Promise<Ui
     const mitad = CW / 2 - 12;
     const filas: (Seg[] | [Seg[], Seg[]] | 'sep')[] = [
       [[{ t: d.aseguradoDistinto ? 'Tomador:' : 'Tomador / Asegurado:', b: true }, { t: d.asegurado }], [{ t: 'Moneda de Cuenta:', b: true }, { t: d.moneda }]],
-      [{ t: 'Cédula o RIF:', b: true }, { t: d.rif || 'N/A' }],
+      d.pago
+        ? [[{ t: 'Cédula o RIF:', b: true }, { t: d.rif || 'N/A' }], [{ t: 'Frecuencia de pago:', b: true }, { t: textoFrecuenciaPdf(d.pago.frecuencia) }]] as [Seg[], Seg[]]
+        : [{ t: 'Cédula o RIF:', b: true }, { t: d.rif || 'N/A' }],
       ...(d.aseguradoDistinto
         ? [[[{ t: 'Asegurado:', b: true }, { t: d.aseguradoDistinto.nombre }], [{ t: 'Cédula o RIF:', b: true }, { t: d.aseguradoDistinto.rif || 'N/A' }]]] as [Seg[], Seg[]][]
         : []),
@@ -360,12 +368,22 @@ export async function generarPdfRcg(d: DatosPdfRcg, a: AssetsPdfRcg): Promise<Ui
     y -= alto + 12;
   }
 
-  // Primas por opción
+  // Primas por opción. Con frecuencia de pago en cuotas: la prima anual y, debajo, la 1.ª cuota (lo que se paga al emitir).
   {
-    asegurar(26);
-    texto(page, plan?.combo ? 'Prima total del combo' : plan ? 'Prima anual del plan' : 'Prima a cobrar según la opción', L + 4, y - 10, 8, bold, C.tinta);
+    const fr = d.pago ? datosFrecuencia(d.pago.frecuencia) : null;
+    const enCuotas = !!fr && fr.cuotas > 1;
+    asegurar(enCuotas ? 44 : 26);
+    texto(page, plan?.combo ? 'Prima total del combo' : plan ? 'Prima anual del plan' : enCuotas ? 'Prima anual según la opción' : 'Prima a cobrar según la opción', L + 4, y - 10, 8, bold, C.tinta);
     d.alternativas.forEach((alt, i) => derecha(page, importe(alt.prima), xCol(i) + colOp - 4, y - 10, 8, bold, C.tinta));
     y -= 18;
+    if (enCuotas && fr) {
+      texto(page, `${d.pago?.referencial ? '1.ª cuota referencial' : '1.ª cuota'} · pago ${fr.nombre.toLowerCase()} en ${fr.cuotas} cuotas`, L + 4, y - 10, 8, bold, C.tinta);
+      d.alternativas.forEach((_, i) => {
+        const cuota = d.pago?.cuotas?.[i];
+        if (cuota != null) derecha(page, importe(cuota), xCol(i) + colOp - 4, y - 10, 8, bold, C.tinta);
+      });
+      y -= 18;
+    }
     linea(page, L, y, R, y, 1.4, C.primaLinea);
     y -= 14;
   }
@@ -387,6 +405,11 @@ export async function generarPdfRcg(d: DatosPdfRcg, a: AssetsPdfRcg): Promise<Ui
   parrafo([{ t: 'Ley y Jurisdicción:', b: true }, { t: 'Este seguro se regirá y queda sometido exclusivamente al ordenamiento jurídico y a la jurisdicción de los tribunales de Caracas - Venezuela.' }], 9, { justificar: true, despues: 8 });
   const dias = d.vigenciaDias ?? 15;
   parrafo([{ t: `Cotización válida por ${dias === 15 ? 'quince (15)' : dias} días continuos.`, b: true }], 9, { despues: 14 });
+  // Frecuencia de pago con cuotas: qué se paga al emitir (la 1.ª página solo lleva la fila con el monto).
+  const frPago = d.pago ? datosFrecuencia(d.pago.frecuencia) : null;
+  if (frPago && frPago.cuotas > 1) {
+    parrafo([{ t: 'Frecuencia de pago:', b: true }, { t: `La póliza es anual. Con pago ${frPago.nombre.toLowerCase()}, al emitir se paga la 1.ª cuota. ${textoRestantes(frPago.cuotas)} de la póliza.` }], 9, { justificar: true, despues: 8 });
+  }
   parrafo([{ t: 'DOCUMENTOS PARA LA EMISIÓN DE LA PÓLIZA:', b: true }], 9, { despues: 2 });
   parrafo([{ t: 'Solicitud de Seguros, llena en todas sus partes, la cual no debe contener tachaduras ni enmendaduras, incluyendo firma y huella del asegurado, así como los datos del intermediario de seguros.' }], 9, { justificar: true, despues: 8 });
   const lista = (tituloLista: string, items: string[]) => {

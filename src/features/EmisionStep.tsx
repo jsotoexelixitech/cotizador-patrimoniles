@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Copy, ListChecks } from 'lucide-react';
+import { CalendarClock, Copy, ListChecks } from 'lucide-react';
 import * as Tabs from '@radix-ui/react-tabs';
 import { Accion, Acciones } from '../components/ui/Accion';
 import { entra } from '../components/ui/Eleccion';
@@ -19,7 +19,7 @@ import { SectionCard } from '../components/ui/SectionCard';
 import { StepActions } from '../components/ui/StepActions';
 import { Button } from '../components/ui/Button';
 import { Badge } from '../components/ui/Badge';
-import { importe, porcentaje } from '../tarifas/comun';
+import { importe, porcentaje, redondear } from '../tarifas/comun';
 import { NOMBRES } from '../tarifas/rcp-rce';
 import { NOTA_MESA_TECNICA } from '../tarifas/rcg';
 import { rifCompleto, solicitudRc, useCotizacionPlanesRcg, useCotizacionRc, useCotizacionRcg, useCotizacionStore, useMesaTecnica } from '../store/cotizacionStore';
@@ -48,6 +48,7 @@ import { datosCotizacionRc, datosCotizacionRcg, huellaCotizacion } from '../coti
 import { aseguradoDe, contactoEmisionDe, nombreAsegurado, rifAsegurado } from '../cotizaciones/asegurado';
 import { faltantesContacto } from '../cotizaciones/contacto';
 import { bfDeComun } from '../cotizaciones/beneficiarioFinal';
+import { cuotasDe, frecuenciaDe, nombreFrecuencia, pagoDeOpcion, primeraCuota, textoFrecuencia, type FrecuenciaPago } from '../cotizaciones/frecuencia';
 import { MENSAJE_EN_REVISION } from '../cotizaciones/revision';
 import { useCotizacionGuardadaStore } from '../store/cotizacionGuardadaStore';
 import { productorActual } from '../store/sesionStore';
@@ -253,6 +254,33 @@ export function EmisionStep() {
   const codigo = huella && guardada.huella === huella ? guardada.codigo : null;
   const numero = codigo ?? provisional;
 
+  // Frecuencia de pago (RCG, RCP y RCE): con cuotas, al emitir se paga la 1.ª. El monto sale de la cotización ya armada
+  // (sus bodies de emisión son lo que cobra Nexus); mientras se arma solo se muestra la frecuencia.
+  const esRcPatronal = s.producto === 'rc';
+  const frecuencia: FrecuenciaPago = rcg || esRcPatronal ? frecuenciaDe(c.frecuencia) : 'A';
+  const datosCot = huella && guardada.huella === huella ? guardada.datos : null;
+  const pagoDe = (opcion: string | null | undefined) => (datosCot && opcion ? pagoDeOpcion(datosCot, opcion) : null);
+  const opcionRcg = (cotRcg.alternativas.find((a) => a.opcion === s.rcg.opcion) ?? cotRcg.alternativas[0])?.opcion;
+  // RCP / RCE en USD o EUR tienen opciones (I, II, III); en Bs. la cotización guarda una sola, la I.
+  const conOpcionesRc = cotRc.resultados.length > 0 && cotRc.resultados.every((r) => r.opciones?.length);
+  /** 1.ª cuota de la póliza de un producto de RCP / RCE con la opción dada (Bs.: null). */
+  const cuotaRc = (k: 'p' | 'e', opcion: string | null): { cuota: number; exacta: boolean } | null => {
+    const j = cotRc.resultados.findIndex((r) => r.k === k);
+    const p = pagoDe(conOpcionesRc ? opcion : 'I');
+    return p && p.cuotas > 1 && j >= 0 && p.porPoliza[j] != null ? { cuota: p.porPoliza[j], exacta: p.exacta } : null;
+  };
+  /** 1.ª cuota de lo que muestra el resumen: RCG, la opción marcada; RCP / RCE, la opción marcada en cada producto. */
+  const cuotaResumen = ((): { cuota: number; exacta: boolean } | null => {
+    if (frecuencia === 'A') return null;
+    if (rcg) {
+      const p = pagoDe(opcionRcg);
+      return p && p.cuotas > 1 ? { cuota: p.cuota, exacta: p.exacta } : null;
+    }
+    const partes = cotRc.resultados.map((r) => cuotaRc(r.k, r.opcion));
+    if (!partes.length || partes.some((x) => !x)) return null;
+    return { cuota: redondear(partes.reduce((t, x) => t + (x?.cuota ?? 0), 0)), exacta: partes.every((x) => x?.exacta) };
+  })();
+
   // Plan de Sis2000 o combo del ramo 28 (RCG): mismo condicionado y anexos que la cotización RCG, por ccober o por nombre.
   const planElegido = listaPlanes.find((p) => p.cplan === s.planSel);
   const docsSis2000: DocumentoRcg[] = planes
@@ -274,6 +302,10 @@ export function EmisionStep() {
         ubicacion: c.ubicacion, esContrato: k.esContrato, numeroContrato: k.numero, objetoObra: k.objeto, coasegurado: k.coasegurado,
         sucursal: MODO_CLIENTE ? EMISOR_CLIENTE.sucursal : c.sucursal, elaboradoPor: MODO_CLIENTE ? EMISOR_CLIENTE.emisor : c.emisor, alternativas: cotRcg.alternativas, coberturas: cotRcg.coberturas,
         deducible: cotRcg.deducible, notaIgtf: cotRcg.notaIgtf, condiciones: cotRcg.condiciones, vigenciaDias, mesaTecnica,
+        pago: {
+          frecuencia, cuotas: cotRcg.alternativas.map((a) => pagoDe(a.opcion)?.cuota ?? null),
+          referencial: cotRcg.alternativas.some((a) => pagoDe(a.opcion)?.exacta === false),
+        },
       }, assets);
       return {
         bytes, nombre: `Cotizacion_LaMundial_${c.asegurado.trim().replace(/\s+/g, '_') || 'RCG'}.pdf`,
@@ -352,6 +384,10 @@ export function EmisionStep() {
     const bytes = await generarPdfRc({
       numero, fecha: new Date(), solicitud: solicitudRc(s), cotizacion: cotRc, parametros: prmRc, aseguradoDistinto: aseguradoPdf,
       sucursal: MODO_CLIENTE ? EMISOR_CLIENTE.sucursal : c.sucursal, elaboradoPor: MODO_CLIENTE ? EMISOR_CLIENTE.emisor : c.emisor,
+      pago: {
+        frecuencia, cuota: (k, opcion) => cuotaRc(k, opcion)?.cuota ?? null,
+        referencial: res.some((r) => (r.opciones?.length ? r.opciones.map((o) => o.id) : [null]).some((o) => cuotaRc(r.k, o)?.exacta === false)),
+      },
     }, assets);
     return {
       bytes, nombre: `Cotizacion_LaMundial_${res.map((r) => (r.k === 'p' ? 'RCP' : 'RCE')).join('_')}_${c.asegurado.trim().replace(/\s+/g, '_') || 'RC'}.pdf`,
@@ -434,6 +470,16 @@ export function EmisionStep() {
             <p className="rc__sobre">Prima anual</p>
             <p className="fin__monto">{resumen.prima == null ? '—' : <Monto valor={resumen.prima} moneda={resumen.moneda} />}</p>
             <p className="rc__det">{[resumen.opcion, c.asegurado.trim()].filter(Boolean).join(' · ') || 'Prima total anual'}</p>
+            {/* Frecuencia de pago con cuotas: lo que se paga al emitir es la 1.ª cuota; la prima de arriba es la anual. */}
+            {frecuencia !== 'A' && (
+              <p className="fin__sig">
+                <CalendarClock size={14} />
+                <span>
+                  {textoFrecuencia({ frecuencia, cuotas: cuotasDe(frecuencia) })}
+                  {cuotaResumen && <> · 1.ª cuota <strong className="text-white tabular-nums">{resumen.moneda} {importe(cuotaResumen.cuota)}</strong>{cuotaResumen.exacta ? '' : ' (referencial)'}</>}
+                </span>
+              </p>
+            )}
             {puedePagar && <p className="fin__sig"><CreditCard size={14} /> La póliza se emite al confirmarse el pago.</p>}
           </div>
         </div>
@@ -500,6 +546,7 @@ export function EmisionStep() {
               {otroAseg?.telefono && <Dato label="Teléfono del asegurado">{otroAseg.telefono}</Dato>}
               {otroAseg?.direccion && <Dato label="Dirección del asegurado">{otroAseg.direccion}</Dato>}
               {k.esContrato && <Dato label="Contrato">{[k.numero, s.producto !== 'rc' ? k.coasegurado : k.vigencia, k.objeto].filter(Boolean).join(' · ')}</Dato>}
+              {(rcg || esRcPatronal) && <Dato label="Frecuencia de pago">{nombreFrecuencia(frecuencia)}</Dato>}
             </div>
           </Tabs.Content>
         </Tabs.Root>
@@ -1146,6 +1193,9 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
   const habilitada = import.meta.env.VITE_RC_EMITIR === '1';
   const planesRamo = planesContenedor(contenedores ?? [], cramo);
   const xramo = useNombreRamo(cramo);
+  // Frecuencia de pago de la cotización: la póliza se emite con ella (un recibo por cuota).
+  const frecuencia = frecuenciaDe(c.frecuencia);
+  const cuotas = cuotasDe(frecuencia);
 
   useEffect(() => { void cargarContenedores(); }, [cargarContenedores]);
   useEffect(() => { if (cramo != null) void cargarCatalogo(cramo); }, [cramo, cargarCatalogo]);
@@ -1159,7 +1209,7 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
       <PolizaEmitida emision={resultado} prima={emision ? `${moneda} ${importe(emision.primaTotal)}` : undefined} docs={docs} producto={producto}
         solicitud={emision ? {
           cramo: emision.cramo, referencia: `Según cotización N° ${ncotizacion}`, moneda, opcion: opcionEmitida, coberturas: coberturasSolicitud,
-          actividad: bien, cproductor: productorActual(),
+          actividad: bien, cproductor: productorActual(), frecuencia,
         } : undefined} />
     );
   }
@@ -1178,7 +1228,10 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
     const plan = planesRamo.find((p) => p.cplan === cplan);
     const aviso = `Se emitirá en Sis2000 QA (ramo ${emision.cramo}, plan contenedor ${plan?.xplan ?? cplan} (${cplan})) por una prima total de `
       + `${m(emision.primaTotal)}, la que calcula el cotizador (nest-api no la recalcula), a nombre de ${c.asegurado}. `
-      + 'El recibo queda pendiente de cobro. ¿Continuar?';
+      + (cuotas > 1
+        ? `Pago ${nombreFrecuencia(frecuencia).toLowerCase()} en ${cuotas} cuotas: la 1.ª es de ${m(primeraCuota(emision.lineas.map((l) => l.prima), cuotas))}. Los recibos quedan pendientes de cobro. `
+        : 'El recibo queda pendiente de cobro. ')
+      + '¿Continuar?';
     if (!window.confirm(aviso)) return;
     setEmitiendo(true);
     setError(null);
@@ -1188,15 +1241,20 @@ function EmitirInformada({ titulo, emision, valida, ncotizacion, moneda, sugerid
         apellido: esPersonaNatural(c.tipoDoc) ? c.apellido : '', correo: c.correo, telefono: c.telefono, direccion: c.ubicacion, direccionPersona: c.direccion,
         bien: bien || c.asegurado, apartamento: pideUnidad(emision.cramo) ? Number(c.apartamento) || undefined : undefined,
         cproductor: productorActual(), datosBien: datosBienContrato(contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
+        ifrecuencia: frecuencia,
       }));
       setResultado(r);
       onEmitida?.();
       toast.success('Póliza emitida en QA', `${r.cnpoliza} · recibo ${r.cnrecibo || '—'}`);
+      // Un nest-api sin la frecuencia de pago descarta el campo y emite anual: su respuesta no trae la frecuencia.
+      if (cuotas > 1 && r.ifrecuencia !== frecuencia) {
+        toast.error('Revisa la frecuencia de la póliza', `nest-api no confirmó el pago ${nombreFrecuencia(frecuencia).toLowerCase()}: la póliza pudo salir anual. Verifica la frecuencia y los recibos en Sis2000.`);
+      }
       // La cotización guardada en Nexus queda emitida (recibo pendiente); si falla el aviso, la póliza ya está emitida.
       if (esCodigoOficial(ncotizacion)) {
         const opcion = /opción (I{1,3})$/.exec(titulo)?.[1] as 'I' | 'II' | 'III' | undefined;
         const representante = /^[JG]/i.test(c.tipoDoc) ? { nombre: c.representanteNombre, cedula: c.representanteCedula } : null;
-        void registrarEmisionPendiente(ncotizacion, opcion ?? null, r, representante).catch(() => undefined);
+        void registrarEmisionPendiente(ncotizacion, opcion ?? null, { cnpoliza: r.cnpoliza, cnrecibo: r.cnrecibo, urlpoliza: r.urlpoliza }, representante).catch(() => undefined);
       }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

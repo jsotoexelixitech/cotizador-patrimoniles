@@ -3,6 +3,7 @@
 // dicen «Según cotización N° …» o «Según plan …», y a la persona solo le queda firmar (firmas, huellas y documentos de
 // identidad quedan vacíos). Los campos se ubican por su rótulo en la plantilla, no por posición fija.
 import { normalizar } from '../tarifas/comun';
+import { nombreFrecuencia } from '../cotizaciones/frecuencia';
 import { normalizarCedulaRepresentante } from './representante';
 import { camposDe, controlesDe, llenarXml, type CampoFormulario, type ControlContenido, type Relleno } from './docx';
 
@@ -50,6 +51,8 @@ export interface DatosSolicitud {
   /** Contrato y coasegurado (RCG con contrato): van en Observaciones cuando la solicitud la tiene. */
   contrato?: string;
   coasegurado?: string;
+  /** Frecuencia de pago con la que se emite la póliza (A, S, T o M); sin dato, anual. */
+  frecuencia?: string;
 }
 
 export const unAnio = (d: Date) => new Date(d.getFullYear() + 1, d.getMonth(), d.getDate());
@@ -220,8 +223,9 @@ export function rellenoSolicitud(xml: string, d: DatosSolicitud): Relleno {
     poner(campos[intermediario.n + 1]?.tipo === 'texto' ? campos[intermediario.n + 1] : undefined, d.intermediario.codigo);
   }
 
-  // Forma de pago: anual, en la moneda de la póliza (la forma concreta la elige quien paga)
-  marcar(buscar(campos, { tipo: 'casilla', fila: /^Frecuencia de pago:/, rotulo: /^Anual/ }));
+  // Frecuencia de pago de la póliza (anual si no se eligió otra), en su moneda; la forma concreta la elige quien paga.
+  // La solicitud de RCE no trae esta fila.
+  marcar(buscar(campos, { tipo: 'casilla', fila: /^Frecuencia de pago:/, rotulo: new RegExp(`^${nombreFrecuencia(d.frecuencia)}`) }));
   const monedaPago = monedaEn(controles, /Forma de pago:/);
   if (monedaPago) listas[monedaPago.n] = moneda;
 

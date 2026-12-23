@@ -16,19 +16,26 @@ interface GuardadaState {
   sobreTope: boolean;
   guardando: boolean;
   error: string | null;
+  /**
+   * La cotización tal como se armó para guardarla (o la que se reabrió): de sus bodies de emisión sale la cuota exacta
+   * de la frecuencia de pago que muestran el resumen y el PDF. null mientras se arma.
+   */
+  datos: DatosCotizacion | null;
   /** Guarda la cotización una sola vez por huella: volver al resumen sin cambios conserva el código. */
   guardar: (huella: string, armar: () => Promise<DatosCotizacion>) => Promise<void>;
   limpiar: () => void;
 }
 
 export const useCotizacionGuardadaStore = create<GuardadaState>((set, get) => ({
-  huella: null, codigo: null, expiraEn: null, estado: null, sobreTope: false, guardando: false, error: null,
+  huella: null, codigo: null, expiraEn: null, estado: null, sobreTope: false, guardando: false, error: null, datos: null,
   guardar: async (huella, armar) => {
     const s = get();
     if (s.huella === huella && (s.guardando || s.codigo)) return;
-    set({ huella, codigo: null, expiraEn: null, estado: null, sobreTope: false, guardando: true, error: null });
+    set({ huella, codigo: null, expiraEn: null, estado: null, sobreTope: false, guardando: true, error: null, datos: null });
     try {
       const datos = await armar();
+      // Se conserva aunque Nexus falle: el resumen y el PDF siguen con el número provisional.
+      if (get().huella === huella) set({ datos });
       const r = await guardarCotizacion(datos.producto, datos);
       // Si mientras tanto cambió lo cotizado, este resultado ya no corresponde.
       if (get().huella === huella) set({ codigo: r.codigo, expiraEn: r.expiraEn, estado: r.estado, guardando: false });
@@ -43,5 +50,5 @@ export const useCotizacionGuardadaStore = create<GuardadaState>((set, get) => ({
       if (get().huella === huella) set({ guardando: false, sobreTope: e instanceof ErrorCotizacion && e.status === 400 && /supera el máximo que se cotiza/.test(e.message), error: e instanceof Error ? e.message : String(e) });
     }
   },
-  limpiar: () => set({ huella: null, codigo: null, expiraEn: null, estado: null, sobreTope: false, guardando: false, error: null }),
+  limpiar: () => set({ huella: null, codigo: null, expiraEn: null, estado: null, sobreTope: false, guardando: false, error: null, datos: null }),
 }));

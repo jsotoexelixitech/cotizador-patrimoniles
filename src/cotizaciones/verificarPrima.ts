@@ -17,6 +17,7 @@ import { alternativasRc, estadoParaReabrir, type AlternativaGuardada, type Estad
 import { claseRc, EMISOR_CLIENTE, solicitudRc, solicitudRcg } from './solicitud';
 import { aseguradoDe, nombreAsegurado, rifAsegurado, type AseguradoDistinto } from './asegurado';
 import { bfDeComun, normalizarBf, type BeneficiarioFinal } from './beneficiarioFinal';
+import { frecuenciaDe, type FrecuenciaPago } from './frecuencia';
 
 export interface ConfigVerificacion {
   /**
@@ -149,6 +150,15 @@ function errorBfBody(b: unknown, esperado: BeneficiarioFinal | undefined): strin
   return JSON.stringify(del ?? null) === JSON.stringify(esperado ?? null) ? null : 'el beneficiario final de la emisión no coincide con la cotización.';
 }
 
+/**
+ * La frecuencia de pago del body es la del estado del cotizador (anual va sin el campo): Nexus cobra la 1.ª cuota y
+ * emite con la del body, así que no puede ser otra que la cotizada.
+ */
+function errorFrecuenciaBody(b: unknown, esperada: FrecuenciaPago): string | null {
+  const v = esObj(b) ? b.ifrecuencia : undefined;
+  return (v === undefined ? 'A' : v) === esperada ? null : 'la frecuencia de pago de la emisión no coincide con la cotización.';
+}
+
 function verificar(datos: unknown, cfg: ConfigVerificacion): string | null {
   if (!esObj(datos)) return 'Falta la cotización.';
   const estado = estadoParaReabrir(datos);
@@ -188,7 +198,8 @@ function verificar(datos: unknown, cfg: ConfigVerificacion): string | null {
     if (bodies.length !== esp.ramos.length) return `Opción ${opcion}: la emisión no trae una póliza por ramo cotizado.`;
     let total = 0;
     for (const [j, b] of bodies.entries()) {
-      const error = errorBody(b, esp.ramos[j], esp.moneda, x.limite, cfg, aseguradoDe(estado.comun)) ?? errorBfBody(b, bfDeComun(estado.comun));
+      const error = errorBody(b, esp.ramos[j], esp.moneda, x.limite, cfg, aseguradoDe(estado.comun)) ?? errorBfBody(b, bfDeComun(estado.comun))
+        ?? errorFrecuenciaBody(b, frecuenciaDe(estado.comun.frecuencia));
       if (error) return `Opción ${opcion}: ${error}`;
       total += (b as { prima_total: number }).prima_total;
     }

@@ -11,6 +11,7 @@ import { EMISOR_CLIENTE, MODO_CLIENTE } from '../config/modoCliente';
 import type { PrimaTecnica } from '../tarifas/combo';
 import { OTRO_ASEGURADO_VACIO, type OtroAsegurado } from '../cotizaciones/asegurado';
 import type { BeneficiarioFinal, DecisionBf } from '../cotizaciones/beneficiarioFinal';
+import type { FrecuenciaPago } from '../cotizaciones/frecuencia';
 
 /**
  * planes = planes de riesgos generales de Sis2000 (en el ramo 28, con las reglas del RCG);
@@ -46,6 +47,11 @@ export interface CotizacionState {
     beneficiarioFinal?: BeneficiarioFinal | null;
     /** J que ya tiene BF en Sis2000: «mismo» (no se envía bloque) o «cambio» (reemplazar: true). */
     bfDecision?: DecisionBf;
+    /**
+     * Frecuencia de pago de RCG, RCP y RCE: la póliza se emite con ella y al pagar se cobra la 1.ª cuota. Sin dato
+     * (cotizaciones anteriores) = anual.
+     */
+    frecuencia?: FrecuenciaPago;
   };
   contrato: { esContrato: boolean; numero: string; objeto: string; coasegurado: string; vigencia: string };
   rcg: { moneda: MonedaRcg; clase: number; indole: string; actividadEspecifica: string; limite: string; tasa: string; condiciones: number[]; opcion: 'I' | 'II' | 'III' };
