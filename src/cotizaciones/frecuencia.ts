@@ -1,8 +1,8 @@
-// Frecuencia de pago de la cotización. La póliza es anual; con Semestral, Trimestral o Mensual se emite fraccionada: al
-// pagar se cobra la 1.ª cuota y las demás quedan como recibos pendientes de la póliza en Sis2000. Mismos códigos que
-// nest-api (GET v1/riesgos-generales/frecuencias) y misma regla de cuota que el SP de emisión y que Nexus
-// (cotizaciones-rc.domain.ts, primeraCuota): cada cobertura paga su prima / n.º de cuotas a dos decimales, así que la
-// cuota no es la prima total dividida. Bimensual no existe en Sis2000 ni en nest-api: no se ofrece.
+// Frecuencia de pago de la cotización. Cada pago compra un periodo de póliza: con Semestral, Trimestral o Mensual la
+// póliza se emite con vigencia de 6, 3 o 1 mes y un solo recibo por la cuota de ese periodo (Anual: 12 meses y la prima
+// completa, como siempre). Mismos códigos que nest-api (GET v1/riesgos-generales/frecuencias) y misma regla de cuota
+// que Nexus (cotizaciones-rc.domain.ts, primeraCuota / bodyDeEmision): cada cobertura paga su prima / n.º de cuotas a
+// dos decimales, así que la cuota no es la prima total dividida. Bimensual no existe en Sis2000 ni en nest-api.
 // Módulo puro: sin React, zustand, window ni import.meta.env (lo usa servidor/proxyNexus.ts por verificarPrima).
 import { redondear } from '../tarifas/comun';
 
@@ -34,15 +34,33 @@ export const datosFrecuencia = (v: unknown): DatosFrecuencia => {
   return FRECUENCIAS_PAGO.find((x) => x.valor === f) ?? FRECUENCIAS_PAGO[0];
 };
 
-/** La regla que ve el usuario cuando la vigencia de la cotización no es de 12 meses. */
-export const AVISO_VIGENCIA_UN_PAGO = 'Con vigencia distinta de 12 meses el pago es en una sola cuota.';
+/** La regla que ve el usuario cuando el contrato adjudicado (RCP / RCE) fija una vigencia menor a 12 meses. */
+export const AVISO_VIGENCIA_UN_PAGO = 'Con un contrato de menos de 12 meses la póliza sale por la vigencia del contrato y el pago es en una sola cuota.';
 
 /**
- * Frecuencia con la que se emite según la vigencia. Sis2000 fracciona siempre sobre 12 meses (un recibo cada 12 / cuotas
- * meses): con una vigencia menor las cuotas pasarían del fin de la póliza, así que solo queda el pago único (A).
- * `meses`: vigencia menor a un año fijada en la cotización; undefined = 12 meses, todas las frecuencias.
+ * Frecuencia con la que se emite según el contrato. Con un contrato adjudicado de menos de un año (RCP / RCE) la póliza
+ * sale por la vigencia del contrato y solo queda el pago único (A).
+ * `mesesContrato`: vigencia menor a un año del contrato; undefined = sin contrato corto, todas las frecuencias.
  */
-export const frecuenciaConVigencia = (v: unknown, meses?: number): FrecuenciaPago => (meses ? 'A' : frecuenciaDe(v));
+export const frecuenciaConVigencia = (v: unknown, mesesContrato?: number): FrecuenciaPago => (mesesContrato ? 'A' : frecuenciaDe(v));
+
+/** «3 meses» / «1 mes». */
+const textoMeses = (meses: number): string => `${meses} ${meses === 1 ? 'mes' : 'meses'}`;
+
+/** Meses de póliza que compra cada pago con la frecuencia: S 6, T 3, M 1. undefined = anual. */
+export const mesesDeFrecuencia = (v: unknown): number | undefined => {
+  const f = datosFrecuencia(v);
+  return f.cuotas > 1 ? f.meses : undefined;
+};
+
+/**
+ * Meses de vigencia con que sale la póliza (`meses` del body de emisión): los del contrato corto de RCP / RCE (pago
+ * único) o, sin él, los del periodo de la frecuencia de pago. undefined = un año (anual).
+ */
+export const mesesDePoliza = (v: unknown, mesesContrato?: number): number | undefined => mesesContrato || mesesDeFrecuencia(v);
+
+/** «la póliza cubre 6 meses»: lo que compra el pago de una cuota. */
+export const textoPeriodo = (cuotas: number): string => `la póliza cubre ${textoMeses(Math.round(12 / Math.max(1, cuotas)))}`;
 
 /**
  * «23/12/2026 – 23/06/2027»: desde y hasta de la póliza si se emite hoy, como los arma nest-api (desde = día UTC de la
@@ -140,8 +158,8 @@ export interface PagoOpcion {
 }
 
 /**
- * Pago de una opción con la frecuencia de la cotización. Anual: la prima de la opción, como siempre. Con cuotas: la
- * 1.ª cuota de cada póliza (misma cuenta que Nexus al abrir el checkout). null si la opción no existe.
+ * Pago de una opción con la frecuencia de la cotización. Anual: la prima de la opción, como siempre. Con frecuencia de
+ * pago: la cuota del periodo de cada póliza (misma cuenta que Nexus al abrir el checkout). null si la opción no existe.
  */
 export function pagoDeOpcion(d: CotizacionConPago, opcion: string | null): PagoOpcion | null {
   const alt = d.alternativas.find((a) => a.opcion === opcion);
@@ -158,19 +176,37 @@ export function pagoDeOpcion(d: CotizacionConPago, opcion: string | null): PagoO
   return { frecuencia, cuotas, primaAnual: alt.prima, cuota: redondear(porPoliza.reduce((t, x) => t + x, 0)), porPoliza, exacta: bodies.length > 0 };
 }
 
-/** «Pago mensual · 12 cuotas»; con pago anual, «Pago anual». */
+/** «Pago mensual · vigencia 1 mes»; con pago anual, «Pago anual». */
 export const textoFrecuencia = (p: Pick<PagoOpcion, 'frecuencia' | 'cuotas'>): string =>
-  (p.cuotas > 1 ? `Pago ${nombreFrecuencia(p.frecuencia).toLowerCase()} · ${p.cuotas} cuotas` : 'Pago anual');
+  (p.cuotas > 1 ? `Pago ${nombreFrecuencia(p.frecuencia).toLowerCase()} · vigencia ${textoMeses(datosFrecuencia(p.frecuencia).meses)}` : 'Pago anual');
 
-/** «Anual» / «Mensual (12 cuotas)»: la frecuencia de pago tal como la imprimen los PDF de cotización. */
+/** «Anual» / «Mensual (vigencia 1 mes)»: la frecuencia de pago tal como la imprimen los PDF de cotización. */
 export const textoFrecuenciaPdf = (v: unknown): string => {
   const f = datosFrecuencia(v);
-  return f.cuotas > 1 ? `${f.nombre} (${f.cuotas} cuotas)` : f.nombre;
+  return f.cuotas > 1 ? `${f.nombre} (vigencia ${textoMeses(f.meses)})` : f.nombre;
 };
 
-/** Lo que no se paga al emitir: «La otra cuota queda como recibo pendiente» / «Las otras 11 cuotas quedan como recibos pendientes». */
-export const textoRestantes = (cuotas: number): string =>
-  (cuotas - 1 === 1 ? 'La otra cuota queda como recibo pendiente' : `Las otras ${cuotas - 1} cuotas quedan como recibos pendientes`);
+type BodyEmision = { ifrecuencia?: unknown; meses?: unknown; prima_total?: unknown; coberturas?: unknown };
+
+/**
+ * Body que recibe nest-api cuando el cotizador emite directo (sin Nexus). Igual que bodyDeEmision de Nexus: anual o
+ * contrato corto, tal cual; con frecuencia de pago se emite el periodo (`ifrecuencia` A: un solo recibo, `meses` =
+ * 12 / cuotas) y la prima de cada cobertura es su cuota, así el recibo es exactamente la cuota del periodo.
+ */
+export function bodyDePeriodo<T extends BodyEmision>(body: T): T {
+  const f = datosFrecuencia(body.ifrecuencia);
+  if (f.cuotas <= 1) return body;
+  const coberturas = (Array.isArray(body.coberturas) ? body.coberturas : []) as unknown[];
+  const cuotaDe = (c: unknown): number => {
+    const p = esObj(c) ? Number(c.prima) : 0;
+    return cuotaRegularCentimos(Number.isFinite(p) && p > 0 ? Math.round(redondear(p) * 100) : 0, f.cuotas) / 100;
+  };
+  return {
+    ...body, ifrecuencia: 'A', meses: f.meses,
+    coberturas: coberturas.map((c) => (esObj(c) ? { ...c, prima: cuotaDe(c) } : c)),
+    prima_total: redondear(coberturas.reduce<number>((t, c) => t + cuotaDe(c), 0)),
+  };
+}
 
 /**
  * ¿La respuesta de Nexus al abrir el pago corresponde a lo que se va a cobrar? Con cuotas, Nexus devuelve la
@@ -181,6 +217,6 @@ export function errorEcoCheckout(pago: PagoOpcion, eco: { ifrecuencia?: unknown;
   if (pago.cuotas <= 1) return eco.ifrecuencia === undefined || eco.ifrecuencia === 'A' ? null : 'El enlace de pago no corresponde al pago anual de la cotización.';
   const centimos = (n: number) => Math.round(n * 100);
   if (eco.ifrecuencia !== pago.frecuencia || Number(eco.cuotas) !== pago.cuotas) return 'El pago en cuotas no está disponible en este momento.';
-  if (!(Number(eco.cuota) > 0) || centimos(Number(eco.cuota)) !== centimos(pago.cuota)) return 'El monto de la 1.ª cuota del enlace de pago no coincide con el de la cotización.';
+  if (!(Number(eco.cuota) > 0) || centimos(Number(eco.cuota)) !== centimos(pago.cuota)) return 'El monto de la cuota del enlace de pago no coincide con el de la cotización.';
   return null;
 }

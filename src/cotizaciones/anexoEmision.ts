@@ -5,6 +5,7 @@ import type { DatosAnexoEmision, RamoAnexo } from '../pdf/anexoEmision';
 import { cotizarRc, NOMBRES, PARAMETROS_RC, type ParametrosRc } from '../tarifas/rcp-rce';
 import type { DatosCotizacion, Opcion } from './snapshot';
 import { mesesDeOpcion } from './polizas';
+import { nombreFrecuencia, pagoDeOpcion } from './frecuencia';
 import { EMISOR_CLIENTE, solicitudRc } from './solicitud';
 
 const texto = (v: unknown) => String(v ?? '').trim();
@@ -53,9 +54,12 @@ export function anexosDeCotizacion(d: DatosCotizacion, opcion: Opcion | null, x:
     notaIgtf: d.notaIgtf,
   };
   // Vigencia menor a un año fijada en la cotización: la que lleva el body de emisión de ese ramo.
-  const vigencia = (ramo: RamoAnexo) => {
+  // Con frecuencia de pago (S, T, M) esos meses son el periodo que compra el pago: el anexo dice la frecuencia y la cuota.
+  const pago = pagoDeOpcion(d, alt.opcion);
+  const vigencia = (ramo: RamoAnexo, n: number) => {
     const meses = mesesDeOpcion(d, alt.opcion, CRAMO[ramo]);
-    return meses ? { meses } : {};
+    if (!meses) return {};
+    return pago && pago.cuotas > 1 && pago.exacta ? { meses, frecuencia: nombreFrecuencia(pago.frecuencia), cuota: pago.porPoliza[n] } : { meses };
   };
   const emitida = (ramo: RamoAnexo, n: number) => {
     const lista = x.polizas ?? [];
@@ -67,7 +71,7 @@ export function anexosDeCotizacion(d: DatosCotizacion, opcion: Opcion | null, x:
 
   if (d.producto === 'rcg') {
     return [{
-      ramo: 'rcg', ...comunes, ...emitida('rcg', 0), ...vigencia('rcg'),
+      ramo: 'rcg', ...comunes, ...emitida('rcg', 0), ...vigencia('rcg', 0),
       limite: alt.limite, prima: alt.prima,
       coberturas: d.coberturas.filter((c) => !c.montos.length || (c.montos[idx] ?? 0) > 0).map((c) => c.nombre),
       deducible: d.deducible,
@@ -89,7 +93,7 @@ export function anexosDeCotizacion(d: DatosCotizacion, opcion: Opcion | null, x:
     const limites = o ? o.limites : r?.limites ?? [];
     const guardado = d.coberturas.find((c) => c.nombre.startsWith(NOMBRES[k]))?.montos[idx];
     return {
-      ramo, ...comunes, ...emitida(ramo, n), ...vigencia(ramo),
+      ramo, ...comunes, ...emitida(ramo, n), ...vigencia(ramo, n),
       limite: guardado ?? limites[2] ?? alt.limite,
       prima: alt.detalle?.find((q) => q.nombre === NOMBRES[k])?.prima ?? (ks.length === 1 ? alt.prima : (o?.prima ?? r?.prima ?? 0)),
       nomina: cot?.nomina,

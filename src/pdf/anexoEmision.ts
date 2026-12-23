@@ -16,6 +16,12 @@ export interface DatosAnexoEmision {
   emitidaEn?: Date;
   /** Meses de vigencia de la póliza cuando la cotización fijó menos de un año (hasta = desde + meses). */
   meses?: number;
+  /**
+   * Frecuencia de pago en cuotas (Semestral, Trimestral, Mensual): la póliza sale por el periodo (`meses`) y se paga
+   * `cuota`; `prima` sigue siendo la anual. Sin ella: pago único (anual o contrato corto).
+   */
+  frecuencia?: string;
+  cuota?: number;
   asegurado: string;
   indole: string;
   direccion: string;
@@ -343,7 +349,11 @@ function paginasAnexo(ctx: Ctx, d: DatosAnexoEmision) {
   }
 
   // Con vigencia menor a un año la prima es la de ese plazo: no se rotula como anual.
-  parrafo([{ t: d.meses ? 'Prima: ' : 'Prima Anual: ', b: true }, { t: `${mon} ${importe(d.prima)}`, b: true }], { antes: 8, size: 10.5, color: C.navy });
+  parrafo([{ t: d.meses && !d.frecuencia ? 'Prima: ' : 'Prima Anual: ', b: true }, { t: `${mon} ${importe(d.prima)}`, b: true }], { antes: 8, size: 10.5, color: C.navy });
+  // Frecuencia de pago: la póliza sale por el periodo que compra el pago y la prima de ese periodo es la cuota.
+  if (d.frecuencia && d.meses) {
+    parrafo([{ t: 'Frecuencia de Pago: ', b: true }, { t: limpiar(d.frecuencia) }, { t: ` · Prima del periodo (${d.meses} ${d.meses === 1 ? 'mes' : 'meses'}): `, b: true }, { t: d.cuota != null ? `${mon} ${importe(d.cuota)}` : '-', b: true }], { size: 10.5, color: C.navy });
+  }
   if (d.notaIgtf) {
     parrafo([{ t: 'No incluye 3 % del Impuesto a las Grandes Transacciones Financieras (IGTF), tomar en cuenta al momento de pagar la prima.' }], { size: 8.5, color: C.gris });
   }

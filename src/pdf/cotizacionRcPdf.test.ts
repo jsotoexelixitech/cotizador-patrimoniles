@@ -95,14 +95,14 @@ describe('PDF de cotización RCP / RCE (réplica del Google Sheet)', () => {
     // 1.ª cuota de cada póliza por opción (la calcula el cotizador con los bodies de emisión).
     const cuota = (k: 'p' | 'e', opcion: string | null) => (k === 'p' ? 11.11 : 22.22) + (opcion === 'II' ? 1 : opcion === 'III' ? 2 : 0);
     const mensual = textoDe(await generarPdfRc({ ...datos, pago: { frecuencia: 'M', cuota } }, assets));
-    for (const t of ['Frecuencia de pago: Mensual (12 cuotas)', 'PRIMA ANUAL', '1.ª CUOTA · PAGO MENSUAL EN 12 CUOTAS',
+    for (const t of ['Frecuencia de pago: Mensual (vigencia 1 mes)', 'PRIMA ANUAL', 'CUOTA MENSUAL · VIGENCIA 1 MES',
       'USD 11,11', 'USD 12,11', 'USD 13,11', 'USD 22,22', 'USD 23,22', 'USD 24,22']) expect(mensual).toContain(t);
     expect(mensual).not.toContain('PRIMA A PAGAR');
-    expect(mensual.split('1.ª CUOTA · PAGO MENSUAL EN 12 CUOTAS').length).toBe(3); // una fila por ramo
+    expect(mensual.split('CUOTA MENSUAL · VIGENCIA 1 MES').length).toBe(3); // una fila por ramo
 
     const referencial = textoDe(await generarPdfRc({ ...datos, pago: { frecuencia: 'T', cuota: () => null, referencial: true } }, assets));
-    expect(referencial).toContain('Frecuencia de pago: Trimestral (4 cuotas)');
-    expect(referencial).toContain('1.ª CUOTA REFERENCIAL · PAGO TRIMESTRAL EN 4 CUOTAS');
+    expect(referencial).toContain('Frecuencia de pago: Trimestral (vigencia 3 meses)');
+    expect(referencial).toContain('CUOTA REFERENCIAL TRIMESTRAL · VIGENCIA 3 MESES');
 
     const anual = textoDe(await generarPdfRc({ ...datos, pago: { frecuencia: 'A' } }, assets));
     expect(anual).toContain('Frecuencia de pago: Anual');
@@ -121,7 +121,7 @@ describe('PDF de cotización RCP / RCE (réplica del Google Sheet)', () => {
     const texto = textoDe(await generarPdfRc({
       numero: 'RCP-2026-000125', fecha: new Date(2026, 11, 23), solicitud, cotizacion, pago: { frecuencia: 'S', cuota: (_k, opcion) => (opcion === null ? 1234.56 : null) },
     }, assets));
-    for (const t of ['Frecuencia de pago: Semestral (2 cuotas)', 'PRIMA ANUAL', '1.ª CUOTA · PAGO SEMESTRAL EN 2 CUOTAS', 'Bs 1.234,56']) expect(texto).toContain(t);
+    for (const t of ['Frecuencia de pago: Semestral (vigencia 6 meses)', 'PRIMA ANUAL', 'CUOTA SEMESTRAL · VIGENCIA 6 MESES', 'Bs 1.234,56']) expect(texto).toContain(t);
     expect(texto).not.toContain('PRIMA A PAGAR');
   });
 

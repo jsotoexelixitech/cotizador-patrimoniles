@@ -106,13 +106,13 @@ describe('PDF de cotización RCG', () => {
       }
     };
     const mensual = await texto({ frecuencia: 'M', cuotas: [2.08, 4.17, 6.25] });
-    for (const t of ['Frecuencia de pago: Mensual (12 cuotas)', 'Prima anual según la opción', '1.ª cuota · pago mensual en 12 cuotas', '2,08', '4,17', '6,25',
-      'al emitir se paga la 1.ª cuota. Las otras 11 cuotas quedan como recibos pendientes de la póliza.']) expect(mensual).toContain(t);
+    for (const t of ['Frecuencia de pago: Mensual (vigencia 1 mes)', 'Prima anual según la opción', 'Cuota · pago mensual · vigencia 1 mes', '2,08', '4,17', '6,25',
+      'Con pago mensual la póliza se emite con vigencia de 1 mes y al emitir se paga la cuota de ese periodo.']) expect(mensual).toContain(t);
     expect(mensual).not.toContain('Prima a cobrar según la opción');
 
     const referencial = await texto({ frecuencia: 'S', cuotas: [12.5, null, 37.5], referencial: true });
-    expect(referencial).toContain('1.ª cuota referencial · pago semestral en 2 cuotas');
-    expect(referencial).toContain('La otra cuota queda como recibo pendiente de la póliza.');
+    expect(referencial).toContain('Cuota referencial · pago semestral · vigencia 6 meses');
+    expect(referencial).toContain('la póliza se emite con vigencia de 6 meses');
 
     const anual = await texto({ frecuencia: 'A' });
     expect(anual).toContain('Frecuencia de pago: Anual');

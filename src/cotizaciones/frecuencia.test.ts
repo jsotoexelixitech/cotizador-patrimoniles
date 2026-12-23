@@ -6,7 +6,12 @@ import { actividadesDeClase, cotizarRc, opcionalesDe, PARAMETROS_RC, tasaMedia }
 import { completarContactoDatos } from './contacto';
 import {
   cuotasDe, errorEcoCheckout, esFrecuencia, FRECUENCIAS_PAGO, frecuenciaDe, frecuenciaDeDatos, nombreFrecuencia, pagaEnTodasLasCuotas, pagoDeOpcion,
-  primeraCuota, textoFrecuencia, textoFrecuenciaPdf, textoRestantes, type FrecuenciaPago, AVISO_VIGENCIA_UN_PAGO, fechasVigencia, frecuenciaConVigencia } from './frecuencia';
+  primeraCuota, textoFrecuencia, textoFrecuenciaPdf, textoPeriodo, type FrecuenciaPago, AVISO_VIGENCIA_UN_PAGO, fechasVigencia, frecuenciaConVigencia,
+  bodyDePeriodo, mesesDeFrecuencia, mesesDePoliza } from './frecuencia';
+import { anexosDeCotizacion } from './anexoEmision';
+import { mesesDeOpcion } from './polizas';
+import { redondear } from '../tarifas/comun';
+import { vigenciaDeEmision } from '../pdf/anexoEmision';
 import { polizasDe } from './polizas';
 import { datosCotizacionRc, datosCotizacionRcg, estadoParaReabrir, huellaCotizacion, type DatosCotizacion, type EstadoCotizador } from './snapshot';
 import { EMISOR_CLIENTE, solicitudRc, solicitudRcg } from './solicitud';
@@ -109,11 +114,11 @@ describe('frecuencia de pago: códigos y cuotas', () => {
 
   it('textos de la frecuencia', () => {
     expect(textoFrecuencia({ frecuencia: 'A', cuotas: 1 })).toBe('Pago anual');
-    expect(textoFrecuencia({ frecuencia: 'M', cuotas: 12 })).toBe('Pago mensual · 12 cuotas');
+    expect(textoFrecuencia({ frecuencia: 'M', cuotas: 12 })).toBe('Pago mensual · vigencia 1 mes');
     expect(textoFrecuenciaPdf('A')).toBe('Anual');
-    expect(textoFrecuenciaPdf('S')).toBe('Semestral (2 cuotas)');
-    expect(textoRestantes(2)).toBe('La otra cuota queda como recibo pendiente');
-    expect(textoRestantes(12)).toBe('Las otras 11 cuotas quedan como recibos pendientes');
+    expect(textoFrecuenciaPdf('S')).toBe('Semestral (vigencia 6 meses)');
+    expect(textoPeriodo(2)).toBe('la póliza cubre 6 meses');
+    expect(textoPeriodo(12)).toBe('la póliza cubre 1 mes');
   });
 });
 
@@ -192,17 +197,17 @@ describe.each(PRODUCTOS)('cotización %s con frecuencia de pago', (producto) => 
     expect(verificarCotizacionCliente(viaJson(datosDe(estadoDe(producto, frecuencia))), cfg)).toBeNull();
   });
 
-  it('con contrato anual (12 meses) también lleva la frecuencia', () => {
+  it('con contrato anual (12 meses) también lleva la frecuencia, con la vigencia de su periodo', () => {
     const d = datosDe(estadoDe(producto, 'T', { esContrato: true, numero: 'CT-1', objeto: 'Obra', coasegurado: 'Otra C.A.', vigencia: 'Anual' }));
-    for (const a of d.alternativas) for (const b of bodiesDe(d, a.opcion)) { expect(b.ifrecuencia).toBe('T'); expect(b).not.toHaveProperty('meses'); }
+    for (const a of d.alternativas) for (const b of bodiesDe(d, a.opcion)) { expect(b.ifrecuencia).toBe('T'); expect((b as { meses?: number }).meses).toBe(3); }
     expect(pagoDeOpcion(d, d.alternativas[0].opcion)).toMatchObject({ frecuencia: 'T', cuotas: 4 });
   });
 
-  it('con vigencia distinta de 12 meses el pago es en una sola cuota (RCP / RCE); el RCG no tiene vigencia y sigue igual', () => {
+  it('contrato de menos de 12 meses (RCP / RCE): vigencia del contrato y pago en una sola cuota; el RCG no tiene contrato corto', () => {
     const d = datosDe(estadoDe(producto, 'T', { esContrato: true, numero: 'CT-1', objeto: 'Obra', coasegurado: 'Otra C.A.', vigencia: 'Semestral' }));
     const pago = pagoDeOpcion(d, d.alternativas[0].opcion);
     if (producto === 'rcg') {
-      for (const a of d.alternativas) for (const b of bodiesDe(d, a.opcion)) { expect(b.ifrecuencia).toBe('T'); expect(b).not.toHaveProperty('meses'); }
+      for (const a of d.alternativas) for (const b of bodiesDe(d, a.opcion)) { expect(b.ifrecuencia).toBe('T'); expect((b as { meses?: number }).meses).toBe(3); }
       expect(pago).toMatchObject({ frecuencia: 'T', cuotas: 4 });
       return;
     }
@@ -314,8 +319,8 @@ describe('eco de Nexus al abrir el pago', () => {
   it('con cuotas: sin el eco no se abre el pago (un Nexus anterior cobraría la prima anual completa)', () => {
     expect(errorEcoCheckout(mensual, {})).toContain('no está disponible');
     expect(errorEcoCheckout(mensual, { ifrecuencia: 'T', cuotas: 4, cuota: mensual.cuota })).toContain('no está disponible');
-    expect(errorEcoCheckout(mensual, { ifrecuencia: 'M', cuotas: 12 })).toContain('1.ª cuota');
-    expect(errorEcoCheckout(mensual, { ifrecuencia: 'M', cuotas: 12, cuota: mensual.primaAnual })).toContain('1.ª cuota');
+    expect(errorEcoCheckout(mensual, { ifrecuencia: 'M', cuotas: 12 })).toContain('monto de la cuota');
+    expect(errorEcoCheckout(mensual, { ifrecuencia: 'M', cuotas: 12, cuota: mensual.primaAnual })).toContain('monto de la cuota');
     expect(errorEcoCheckout(mensual, { ifrecuencia: 'M', cuotas: 12, cuota: mensual.cuota })).toBeNull();
   });
 });
@@ -328,11 +333,93 @@ describe('pólizas emitidas con frecuencia de pago', () => {
   });
 });
 
+// CRITERIO DE ACEPTACIÓN (emisión del 23/12/2026): la vigencia de la póliza sale de la frecuencia de pago.
+describe('vigencia según la frecuencia de pago · emisión del 23/12/2026', () => {
+  const HOY = new Date('2026-12-23T15:30:00.000Z');
+  const HASTA: Record<FrecuenciaPago, string> = { A: '23/12/2027', S: '23/06/2027', T: '23/03/2027', M: '23/01/2027' };
+  const NOMBRE: Record<FrecuenciaPago, string> = { A: 'Anual', S: 'Semestral', T: 'Trimestral', M: 'Mensual' };
+  const CONTRATOS: [string, Record<string, unknown>][] = [
+    ['sin contrato', { esContrato: false }],
+    ['con contrato anual', { esContrato: true, numero: 'CT-1', objeto: 'Obra', coasegurado: 'Otra C.A.', vigencia: 'Anual' }],
+  ];
+  const casos = PRODUCTOS.flatMap((producto) => FRECUENCIAS.flatMap((f) => CONTRATOS.map(([nombre, contrato]) => ({ producto, f, nombre, contrato }))));
+
+  it.each(casos)('$producto $f $nombre: vigencia en pantalla, body, verificación y anexo', ({ producto, f, contrato }) => {
+    const d = datosDe(estadoDe(producto, f, contrato));
+    const meses = mesesDeFrecuencia(f);
+    expect(meses).toBe({ A: undefined, S: 6, T: 3, M: 1 }[f]);
+    const vigencia = `23/12/2026 – ${HASTA[f]}`;
+    // Cotización y Emisión (antes de guardar): la vigencia sale de la frecuencia elegida.
+    expect(fechasVigencia(mesesDePoliza(f, undefined), HOY)).toBe(vigencia);
+    for (const a of d.alternativas) {
+      // Cotización guardada: la vigencia sale del body de emisión guardado.
+      expect(fechasVigencia(mesesDeOpcion(d, a.opcion), HOY)).toBe(vigencia);
+      const pago = pagoDeOpcion(d, a.opcion)!;
+      const bodies = bodiesDe(d, a.opcion) as (Body & { meses?: number })[];
+      expect(bodies.map((b) => b.cramo)).toEqual(RAMOS[producto]);
+      bodies.forEach((b, n) => {
+        expect(b.meses).toBe(meses);
+        expect(b.ifrecuencia).toBe(f === 'A' ? undefined : f);
+        // Lo que llega a nest-api: un solo recibo (A), el periodo en meses y cada cobertura con su cuota.
+        const emitido = bodyDePeriodo(b);
+        const v = vigenciaDeEmision(HOY, emitido.meses);
+        expect([v.desde, v.hasta]).toEqual(['23/12/2026', HASTA[f]]);
+        if (f === 'A') { expect(emitido).toBe(b); return; }
+        expect(emitido.ifrecuencia).toBe('A');
+        expect(emitido.prima_total).toBe(pago.porPoliza[n]);
+        expect(redondear(emitido.coberturas.reduce((t, c) => t + c.prima, 0))).toBe(pago.porPoliza[n]);
+        expect(emitido.coberturas.every((c) => c.prima >= 0.01)).toBe(true);
+      });
+      // Anexo de Emisión: VIGENCIA desde – hasta del periodo y la FRECUENCIA DE PAGO elegida, con su cuota.
+      const anexos = anexosDeCotizacion(d, a.opcion, { polizas: RAMOS[producto].map((cramo) => ({ cramo, cnpoliza: `${cramo}-1-1`, emitidaEn: HOY })) });
+      expect(anexos).toHaveLength(RAMOS[producto].length);
+      anexos.forEach((x, n) => {
+        const v = vigenciaDeEmision(x.emitidaEn!, x.meses);
+        expect([v.desde, v.hasta]).toEqual(['23/12/2026', HASTA[f]]);
+        if (f === 'A') { expect(x.frecuencia).toBeUndefined(); expect(x.cuota).toBeUndefined(); return; }
+        expect(x.frecuencia).toBe(NOMBRE[f]);
+        expect(x.cuota).toBe(pago.porPoliza[n]);
+      });
+    }
+    expect(verificarCotizacionCliente(viaJson(d), cfg)).toBeNull();
+  });
+
+  it('RCP con contrato de 3 meses: igual que antes (vigencia del contrato, pago único aunque se haya elegido cuotas)', () => {
+    const d = datosDe(estadoDe('rcp', 'M', { esContrato: true, numero: 'CT-1', objeto: 'Obra', coasegurado: 'Otra C.A.', vigencia: 'Trimestral' }));
+    const opcion = d.alternativas[0].opcion;
+    const [b] = bodiesDe(d, opcion) as (Body & { meses?: number })[];
+    expect(b).not.toHaveProperty('ifrecuencia');
+    expect(b.meses).toBe(3);
+    expect(bodyDePeriodo(b)).toBe(b);
+    expect(pagoDeOpcion(d, opcion)).toMatchObject({ frecuencia: 'A', cuotas: 1, cuota: d.alternativas[0].prima });
+    expect(fechasVigencia(mesesDeOpcion(d, opcion), HOY)).toBe('23/12/2026 – 23/03/2027');
+    const [anexo] = anexosDeCotizacion(d, opcion, { polizas: [{ cramo: 27, cnpoliza: '27-1-1', emitidaEn: HOY }] });
+    expect(anexo).toMatchObject({ meses: 3 });
+    expect(anexo.frecuencia).toBeUndefined();
+    expect(verificarCotizacionCliente(viaJson(d), cfg)).toBeNull();
+  });
+
+  it('el servidor no guarda una cotización en cuotas sin la vigencia de su periodo, ni con otra', () => {
+    const d = datosDe(estadoDe('rcg', 'S'));
+    const con = (meses: number | undefined) => {
+      const x = viaJson(d) as { emisiones: Record<string, Record<string, unknown>> };
+      for (const b of Object.values(x.emisiones)) { if (meses === undefined) delete b.meses; else b.meses = meses; }
+      return x;
+    };
+    expect(verificarCotizacionCliente(con(6), cfg)).toBeNull();
+    expect(verificarCotizacionCliente(con(undefined), cfg)).toMatch(/vigencia de la emisión/);
+    expect(verificarCotizacionCliente(con(3), cfg)).toMatch(/vigencia de la emisión/);
+    expect(verificarCotizacionCliente(con(12), cfg)).toMatch(/vigencia de la emisión/);
+  });
+});
+
 describe('vigencia de la póliza y frecuencia', () => {
-  it('con 12 meses (sin `meses`) valen todas las frecuencias; con otra vigencia, solo el pago único', () => {
+  it('sin contrato corto valen todas las frecuencias; con un contrato de menos de 12 meses, solo el pago único', () => {
     expect((['A', 'S', 'T', 'M'] as const).map((f) => frecuenciaConVigencia(f))).toEqual(['A', 'S', 'T', 'M']);
     expect((['A', 'S', 'T', 'M'] as const).map((f) => frecuenciaConVigencia(f, 6))).toEqual(['A', 'A', 'A', 'A']);
-    expect(AVISO_VIGENCIA_UN_PAGO).toBe('Con vigencia distinta de 12 meses el pago es en una sola cuota.');
+    expect((['A', 'S', 'T', 'M'] as const).map((f) => mesesDePoliza(f))).toEqual([undefined, 6, 3, 1]);
+    expect(mesesDePoliza('A', 2)).toBe(2);
+    expect(AVISO_VIGENCIA_UN_PAGO).toContain('contrato de menos de 12 meses');
   });
 
   it('desde – hasta si se emite hoy: un año sin `meses`; con meses respeta el fin de mes, como nest-api', () => {

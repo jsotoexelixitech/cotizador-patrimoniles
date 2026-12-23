@@ -283,7 +283,7 @@ export async function generarPdfRc(d: DatosPdfRc, a: AssetsPdfRc): Promise<Uint8
   // Frecuencia de pago con cuotas: la prima pasa a llamarse anual y debajo va la 1.ª cuota, que es lo que se paga al emitir.
   const frPago = d.pago ? datosFrecuencia(d.pago.frecuencia) : null;
   const enCuotas = !!frPago && frPago.cuotas > 1;
-  const rotuloCuota = frPago ? `${d.pago?.referencial ? '1.ª CUOTA REFERENCIAL' : '1.ª CUOTA'} · PAGO ${frPago.nombre.toUpperCase()} EN ${frPago.cuotas} CUOTAS` : '';
+  const rotuloCuota = frPago ? `${d.pago?.referencial ? 'CUOTA REFERENCIAL' : 'CUOTA'} ${frPago.nombre.toUpperCase()} · VIGENCIA ${frPago.meses} ${frPago.meses === 1 ? 'MES' : 'MESES'}` : '';
 
   /** En contrato el original puede mostrar U.T.; aquí no se captura esa elección: siempre el monto en la moneda. */
   const limiteContrato = (valor: string) => valor;
