@@ -8,7 +8,7 @@ import type { CotizacionState } from '../store/cotizacionStore';
 import { rifCompleto } from './solicitud';
 import { bfDeComun, type BeneficiarioFinal } from './beneficiarioFinal';
 import { aseguradoDe, nombreAsegurado, otroAseguradoDe, rifAsegurado } from './asegurado';
-import { frecuenciaDe } from './frecuencia';
+import { cuotasDe, frecuenciaDe } from './frecuencia';
 import { pideUnidad, planesContenedor, type CoberturaRamo } from '../tarifas/combo';
 import { PLAN_RCG_POR_OPCION, RAMOS_RC } from '../tarifas/data/mapeo-sis2000';
 import { redondear } from '../tarifas/comun';
@@ -140,7 +140,7 @@ export function datosCotizacionRcg(
   } else {
     const unidad = pideUnidad(RAMOS_RC.rcg) ? Number(c.apartamento) || 1 : undefined;
     for (const a of cot.alternativas) {
-      const emision = coberturasRcg(cot, a.opcion, s.rcg.moneda, x.emision.catalogo);
+      const emision = coberturasRcg(cot, a.opcion, s.rcg.moneda, x.emision.catalogo, cuotasDe(c.frecuencia));
       const cplan = planContenedorRcg(x.emision.contenedores, a.opcion, x.emision.planConfigurado);
       const faltan = faltantesEmisionRc({ emision, valida, documento: c.documento, cplan, apartamento: String(unidad ?? ''), direccion: c.ubicacion, asegurado: aseguradoDe(c) });
       if (!emision || faltan.length) {
@@ -223,7 +223,7 @@ function emisionesRc(
       // La emisión de la opción: los límites y la prima de esa opción (USD), o la única prima en Bs.
       const o = conOpciones ? r.opciones?.find((x) => x.id === a.opcion) : undefined;
       const delaOpcion: ResultadoProducto = o ? { ...r, opcion: o.id, prima: o.prima, limites: [...o.limites] } : r;
-      const emision = coberturasRc(delaOpcion, cot.simbolo, catalogo);
+      const emision = coberturasRc(delaOpcion, cot.simbolo, catalogo, cuotasDe(c.frecuencia));
       const f = faltantesEmisionRc({ emision, valida: !cot.errores.length, documento: c.documento, cplan: plan.cplan, apartamento: '', direccion: c.ubicacion, asegurado: aseguradoDe(c) });
       if (f.length) { faltan.push(`${NOMBRES[r.k]}: ${f.join(' ')}`); continue; }
       bodies.push(armarEmisionInformada({

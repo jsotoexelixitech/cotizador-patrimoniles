@@ -5,8 +5,8 @@ import { cotizarRcg, PARAMETROS_RCG, tasaPromedio } from '../tarifas/rcg';
 import { actividadesDeClase, cotizarRc, opcionalesDe, PARAMETROS_RC, tasaMedia } from '../tarifas/rcp-rce';
 import { completarContactoDatos } from './contacto';
 import {
-  cuotasDe, errorEcoCheckout, esFrecuencia, FRECUENCIAS_PAGO, frecuenciaDe, frecuenciaDeDatos, nombreFrecuencia, pagoDeOpcion, primeraCuota,
-  textoFrecuencia, textoFrecuenciaPdf, textoRestantes, type FrecuenciaPago,
+  cuotasDe, errorEcoCheckout, esFrecuencia, FRECUENCIAS_PAGO, frecuenciaDe, frecuenciaDeDatos, nombreFrecuencia, pagaEnTodasLasCuotas, pagoDeOpcion,
+  primeraCuota, textoFrecuencia, textoFrecuenciaPdf, textoRestantes, type FrecuenciaPago,
 } from './frecuencia';
 import { polizasDe } from './polizas';
 import { datosCotizacionRc, datosCotizacionRcg, estadoParaReabrir, huellaCotizacion, type DatosCotizacion, type EstadoCotizador } from './snapshot';
@@ -128,8 +128,14 @@ describe('1.ª cuota: regla del SP de emisión (cada cobertura, prima / cuotas a
   });
 
   it('las coberturas con la prima mínima (0,01) se redondean cada una por su lado', () => {
-    // RCG: básica con casi toda la prima y cada cobertura incluida con 0,01.
+    // Básica con casi toda la prima y cada cobertura incluida con 0,01 al año: en 12 cuotas no pagan nada hasta la última.
+    // Por eso, con cuotas, el cotizador lleva esas coberturas a 0,01 por recibo (emision-rc.ts, conPrimaMinima).
     expect(primeraCuota([399.96, 0.01, 0.01, 0.01, 0.01], 12)).toBe(33.33);
+    expect(pagaEnTodasLasCuotas(1, 12)).toBe(false);
+    expect(pagaEnTodasLasCuotas(1, 2)).toBe(false);
+    expect(pagaEnTodasLasCuotas(1, 1)).toBe(true);
+    expect(pagaEnTodasLasCuotas(12, 12)).toBe(true);
+    expect(pagaEnTodasLasCuotas(18, 12)).toBe(false); // 0,02 once veces pasan de 0,18: la última quedaría negativa
     // Semestral: 0,005 sube a 0,01 en cada cobertura mínima, así que la 1.ª cuota pasa de la mitad (la 2.ª absorbe el ajuste).
     expect(primeraCuota([399.96, 0.01, 0.01, 0.01, 0.01], 2)).toBe(200.02);
     expect(primeraCuota([0.06], 12)).toBe(0.01);
@@ -146,6 +152,7 @@ describe('1.ª cuota: regla del SP de emisión (cada cobertura, prima / cuotas a
 describe.each(PRODUCTOS)('cotización %s con frecuencia de pago', (producto) => {
   it.each(FRECUENCIAS)('frecuencia %s: cada body de emisión la lleva y la 1.ª cuota sale de sus coberturas', (frecuencia) => {
     const d = datosDe(estadoDe(producto, frecuencia));
+    const anual = datosDe(estadoDe(producto, 'A'));
     const n = CUOTAS[frecuencia];
     expect(d.sinPagoEnLinea).toEqual([]);
     expect(d.alternativas.length).toBeGreaterThan(0);
@@ -166,6 +173,10 @@ describe.each(PRODUCTOS)('cotización %s con frecuencia de pago', (producto) => 
         expect(pago.porPoliza).toEqual(bodies.map((b) => b.prima_total));
         continue;
       }
+      // La frecuencia no cambia la prima de la póliza, y ninguna cobertura queda en 0 en ningún recibo (Siniestros no la
+      // reconocería): las de prima mínima llevan 0,01 por cuota.
+      expect(bodies.map((b) => b.prima_total)).toEqual(bodiesDe(anual, a.opcion).map((b) => b.prima_total));
+      for (const b of bodies) for (const c of b.coberturas) expect(pagaEnTodasLasCuotas(Math.round(c.prima * 100), n)).toBe(true);
       // Misma cuenta que nest-api y Nexus, en céntimos enteros, por cobertura.
       const esperadas = bodies.map((b) => b.coberturas.reduce((t, c) => t + Math.floor((2 * Math.round(c.prima * 100) + n) / (2 * n)), 0) / 100);
       expect(pago.porPoliza).toEqual(esperadas);
