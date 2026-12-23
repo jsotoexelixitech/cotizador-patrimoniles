@@ -189,8 +189,9 @@ export function faltantesEmisionRc(x: {
 /**
  * Body de POST v1/riesgos-generales/emision en `modo: cotizador`: cada cobertura con su suma y su prima, la prima total
  * (= suma de las primas) y la cotización de origen. nest-api valida y no recalcula.
- * `ifrecuencia` (S, T o M): la póliza sigue siendo anual y sale fraccionada, con un recibo por cuota. Anual no se envía:
- * el body queda igual que antes de la frecuencia de pago.
+ * `ifrecuencia` (S, T o M) va con `meses` (6, 3 o 1): la póliza sale por ese periodo y se paga su cuota; las primas
+ * del body siguen siendo las anuales (Nexus, o bodyDePeriodo en la emisión directa, las lleva a la cuota). Anual no se
+ * envía: el body queda igual que antes de la frecuencia de pago.
  */
 export function armarEmisionInformada(
   x: Omit<DatosEmisionCoberturas, 'cot' | 'cramo'> & { emision: CoberturasEmision; ncotizacion: string; ifrecuencia?: FrecuenciaPago },

@@ -3,12 +3,12 @@
 // para reabrirla y, por opción, el body de emisión ya armado: con el pago confirmado Nexus emite con ese body, sin
 // pasar por el navegador del cliente. RCP + RCE («Ambas») son dos pólizas: la opción lleva un body por ramo (27 y 37)
 // y se paga la suma de las dos primas. Con frecuencia de pago (comun.frecuencia: S, T o M) cada body lleva su
-// `ifrecuencia`: la póliza se emite fraccionada y lo que se paga es la 1.ª cuota (cotizaciones/frecuencia.ts).
+// `ifrecuencia` y los `meses` de ese periodo: la póliza sale por ese periodo y se paga su cuota (cotizaciones/frecuencia.ts).
 import type { CotizacionState } from '../store/cotizacionStore';
 import { rifCompleto } from './solicitud';
 import { bfDeComun, type BeneficiarioFinal } from './beneficiarioFinal';
 import { aseguradoDe, nombreAsegurado, otroAseguradoDe, rifAsegurado } from './asegurado';
-import { cuotasDe, frecuenciaConVigencia, frecuenciaDe } from './frecuencia';
+import { cuotasDe, frecuenciaConVigencia, frecuenciaDe, mesesDeFrecuencia, mesesDePoliza } from './frecuencia';
 import { pideUnidad, planesContenedor, type CoberturaRamo } from '../tarifas/combo';
 import { PLAN_RCG_POR_OPCION, RAMOS_RC } from '../tarifas/data/mapeo-sis2000';
 import { redondear } from '../tarifas/comun';
@@ -154,6 +154,8 @@ export function datosCotizacionRcg(
         bien: [s.rcg.indole, s.rcg.actividadEspecifica].filter(Boolean).join(' · ') || c.asegurado,
         apartamento: unidad, cproductor: x.emision.cproductor, datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
         ifrecuencia: frecuenciaDe(c.frecuencia),
+        // Con frecuencia de pago la póliza sale por el periodo que compra el pago (6, 3 o 1 mes); anual, un año.
+        meses: mesesDeFrecuencia(c.frecuencia),
       });
     }
   }
@@ -236,8 +238,8 @@ function emisionesRc(
         bien: [s.rc.indole, r.riesgo?.[0]].filter(Boolean).join(' · ') || c.asegurado, cproductor: e.cproductor,
         datosBien: datosBienContrato(s.contrato), asegurado: aseguradoDe(c), beneficiarioFinal: bfDeComun(c),
         ifrecuencia: frecuencia,
-        // La póliza sale con la vigencia fijada en la cotización (contrato adjudicado no anual); sin ella, un año.
-        meses,
+        // Vigencia de la póliza: la del contrato adjudicado no anual (pago único) o el periodo de la frecuencia de pago.
+        meses: mesesDePoliza(frecuencia, meses),
       }));
     }
     // Lo que se cobra es la prima de la opción: tiene que ser exactamente la suma de las pólizas que se emiten.

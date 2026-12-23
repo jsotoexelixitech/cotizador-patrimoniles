@@ -6,7 +6,7 @@
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from 'pdf-lib';
 import { NOTA_MESA_TECNICA, type AlternativaRcg } from '../tarifas/rcg';
 import { ocultarLogoLm } from '../marca';
-import { datosFrecuencia, textoFrecuenciaPdf, textoRestantes, type FrecuenciaPago } from '../cotizaciones/frecuencia';
+import { datosFrecuencia, textoFrecuenciaPdf, type FrecuenciaPago } from '../cotizaciones/frecuencia';
 import { agregarAnexosEmision, type AssetsAnexo, type DatosAnexoEmision } from './anexoEmision';
 import type { CondicionadoPdf } from './condicionadosRcg';
 
@@ -377,7 +377,7 @@ export async function generarPdfRcg(d: DatosPdfRcg, a: AssetsPdfRcg): Promise<Ui
     d.alternativas.forEach((alt, i) => derecha(page, importe(alt.prima), xCol(i) + colOp - 4, y - 10, 8, bold, C.tinta));
     y -= 18;
     if (enCuotas && fr) {
-      texto(page, `${d.pago?.referencial ? '1.ª cuota referencial' : '1.ª cuota'} · pago ${fr.nombre.toLowerCase()} en ${fr.cuotas} cuotas`, L + 4, y - 10, 8, bold, C.tinta);
+      texto(page, `${d.pago?.referencial ? 'Cuota referencial' : 'Cuota'} · pago ${fr.nombre.toLowerCase()} · vigencia ${fr.meses} ${fr.meses === 1 ? 'mes' : 'meses'}`, L + 4, y - 10, 8, bold, C.tinta);
       d.alternativas.forEach((_, i) => {
         const cuota = d.pago?.cuotas?.[i];
         if (cuota != null) derecha(page, importe(cuota), xCol(i) + colOp - 4, y - 10, 8, bold, C.tinta);
@@ -408,7 +408,7 @@ export async function generarPdfRcg(d: DatosPdfRcg, a: AssetsPdfRcg): Promise<Ui
   // Frecuencia de pago con cuotas: qué se paga al emitir (la 1.ª página solo lleva la fila con el monto).
   const frPago = d.pago ? datosFrecuencia(d.pago.frecuencia) : null;
   if (frPago && frPago.cuotas > 1) {
-    parrafo([{ t: 'Frecuencia de pago:', b: true }, { t: `La póliza es anual. Con pago ${frPago.nombre.toLowerCase()}, al emitir se paga la 1.ª cuota. ${textoRestantes(frPago.cuotas)} de la póliza.` }], 9, { justificar: true, despues: 8 });
+    parrafo([{ t: 'Frecuencia de pago:', b: true }, { t: `Con pago ${frPago.nombre.toLowerCase()} la póliza se emite con vigencia de ${frPago.meses} ${frPago.meses === 1 ? 'mes' : 'meses'} y al emitir se paga la cuota de ese periodo.` }], 9, { justificar: true, despues: 8 });
   }
   parrafo([{ t: 'DOCUMENTOS PARA LA EMISIÓN DE LA PÓLIZA:', b: true }], 9, { despues: 2 });
   parrafo([{ t: 'Solicitud de Seguros, llena en todas sus partes, la cual no debe contener tachaduras ni enmendaduras, incluyendo firma y huella del asegurado, así como los datos del intermediario de seguros.' }], 9, { justificar: true, despues: 8 });

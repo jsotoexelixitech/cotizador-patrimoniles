@@ -1,14 +1,15 @@
 import { useEffect } from 'react';
 import { Segmented } from '../components/ui/Segmented';
-import { AVISO_VIGENCIA_UN_PAGO, datosFrecuencia, fechasVigencia, FRECUENCIAS_PAGO, frecuenciaConVigencia, frecuenciaDe, type FrecuenciaPago } from '../cotizaciones/frecuencia';
+import { AVISO_VIGENCIA_UN_PAGO, datosFrecuencia, fechasVigencia, FRECUENCIAS_PAGO, frecuenciaConVigencia, frecuenciaDe, mesesDePoliza, type FrecuenciaPago } from '../cotizaciones/frecuencia';
 import { textoMeses } from '../tarifas/rcp-rce';
 import { useCotizacionStore } from '../store/cotizacionStore';
 
 /**
  * «Frecuencia de pago» de RCG, RCP y RCE, con o sin contrato (Anual por defecto), y la vigencia con que sale la póliza.
- * `meses`: vigencia menor a un año fijada en la cotización (la del contrato adjudicado de RCP / RCE); sin él, un año.
- * Con 12 meses se ofrecen todas las frecuencias y al pagar se cobra la 1.ª cuota. Con otra vigencia el pago es en una
- * sola cuota: Sis2000 fracciona sobre 12 meses y las cuotas pasarían del fin de la póliza.
+ * Cada pago compra un periodo de póliza: Anual 12 meses, Semestral 6, Trimestral 3, Mensual 1; la póliza sale con esa
+ * vigencia y al emitir se paga la cuota de ese periodo.
+ * `meses`: vigencia menor a un año del contrato adjudicado de RCP / RCE; con ella la póliza sale por el contrato y el
+ * pago es en una sola cuota.
  */
 export function FrecuenciaPagoBloque({ meses }: { meses?: number }) {
   const guardada = useCotizacionStore((s) => frecuenciaDe(s.comun.frecuencia));
@@ -17,6 +18,7 @@ export function FrecuenciaPagoBloque({ meses }: { meses?: number }) {
   // Una frecuencia en cuotas elegida antes de fijar la vigencia no se conserva: queda el pago único, a la vista.
   useEffect(() => { if (guardada !== frecuencia) setComun({ frecuencia }); }, [guardada, frecuencia, setComun]);
   const f = datosFrecuencia(frecuencia);
+  const mesesPoliza = mesesDePoliza(frecuencia, meses);
   const opciones = FRECUENCIAS_PAGO.filter((x) => !meses || x.valor === 'A');
   return (
     <div>
@@ -27,10 +29,10 @@ export function FrecuenciaPagoBloque({ meses }: { meses?: number }) {
         {meses
           ? `${AVISO_VIGENCIA_UN_PAGO} La póliza se paga completa al emitir.`
           : f.cuotas > 1
-            ? `La póliza es anual y se paga en ${f.cuotas} cuotas, una cada ${f.meses === 1 ? 'mes' : `${f.meses} meses`}: al emitir se paga la primera. El monto de la cuota aparece en el resumen.`
+            ? `Con pago ${f.nombre.toLowerCase()} la póliza se emite por ${textoMeses(f.meses)} y al emitir se paga la cuota de ese periodo. El monto de la cuota aparece en el resumen.`
             : 'La póliza es anual y se paga completa al emitir.'}
       </p>
-      <p className="lm-ayuda mt-1">Vigencia de la póliza: {meses ? textoMeses(meses) : 'un año'} desde la emisión ({fechasVigencia(meses)} si se emite hoy).</p>
+      <p className="lm-ayuda mt-1">Vigencia de la póliza: {mesesPoliza ? textoMeses(mesesPoliza) : 'un año'} desde la emisión ({fechasVigencia(mesesPoliza)} si se emite hoy).</p>
     </div>
   );
 }
