@@ -2,7 +2,7 @@ import { UserCheck } from 'lucide-react';
 import { Field, Input, Select } from '../components/ui/FormField';
 import { Aviso } from '../components/ui/Aviso';
 import { Button } from '../components/ui/Button';
-import { BF_MAX_NIVELES, BF_VACIO, type BeneficiarioFinal, type ConsultaBf, type DecisionBf } from '../cotizaciones/beneficiarioFinal';
+import { BF_FNAC_MINIMA, BF_MAX_NIVELES, BF_VACIO, type BeneficiarioFinal, type ConsultaBf, type DecisionBf } from '../cotizaciones/beneficiarioFinal';
 
 const TITULOS = ['', 'Beneficiario final de la empresa', 'Beneficiario final de la segunda empresa', 'Beneficiario final de la tercera empresa'];
 
@@ -43,7 +43,7 @@ function Nivel({ bf, nivel, onChange, disabled, errores }: {
         )}
         {!esJ && (
           <Field label="Fecha de nacimiento (opcional)">
-            <Input type="date" value={bf.fnac ?? ''} disabled={disabled} max={new Date().toISOString().slice(0, 10)} onChange={(e) => set({ fnac: e.target.value })} />
+            <Input type="date" value={bf.fnac ?? ''} disabled={disabled} min={BF_FNAC_MINIMA} max={new Date().toISOString().slice(0, 10)} onChange={(e) => set({ fnac: e.target.value })} />
           </Field>
         )}
         {!esJ && (
