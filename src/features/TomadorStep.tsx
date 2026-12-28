@@ -4,7 +4,7 @@ import { AnimatePresence, motion } from 'motion/react';
 import { Field, Input, Select, Textarea } from '../components/ui/FormField';
 import { Casilla } from '../components/ui/Casilla';
 import { OTRO_ASEGURADO_VACIO, erroresAsegurado, otroAseguradoDe, type OtroAsegurado } from '../cotizaciones/asegurado';
-import { ERROR_TELEFONO, MAX_DIRECCION_PERSONA, telefonoValido } from '../cotizaciones/contacto';
+import { ERROR_DIRECCION_LARGA, ERROR_TELEFONO, MAX_DIRECCION_CLIENTE, MAX_DIRECCION_PERSONA, contadorDireccion, direccionDemasiadoLarga, telefonoValido } from '../cotizaciones/contacto';
 import { useAutocompletarCliente } from './useAutocompletarCliente';
 import { useConsultaBf } from './useConsultaBf';
 import { BeneficiarioFinalBloque } from './BeneficiarioFinalBloque';
@@ -63,6 +63,7 @@ function validar(s: CotizacionState): Errores {
     if (!telefonoValido(c.telefono)) e.telefono = ERROR_TELEFONO;
     if (!(c.direccion ?? '').trim()) e.direccion = 'Indica la dirección del asegurado.';
   } else if (c.telefono.trim() && !telefonoValido(c.telefono)) e.telefono = ERROR_TELEFONO;
+  if (direccionDemasiadoLarga(c.direccion)) e.direccion = ERROR_DIRECCION_LARGA;
   // Asegurado distinto del tomador (iTop R-101155): mismas reglas de documento que el tomador.
   Object.assign(e, erroresAsegurado(c, c, contactoObligatorio(s)));
   if (k.esContrato) {
@@ -201,8 +202,8 @@ export function TomadorStep({ pantalla }: { pantalla: IdPantalla }) {
                     <Input type="tel" value={otro.telefono} maxLength={20} onChange={(e) => setOtro({ telefono: e.target.value })} placeholder="0412 1234567" autoComplete="off" />
                   </Field>
                   <Field label={`Dirección del asegurado${obligatorio ? '' : ' (opcional)'}`} error={errores.asegDireccion} full
-                    hint={`No es la ubicación del riesgo. ${aviso ?? ''} Sis2000 guarda los primeros ${MAX_DIRECCION_PERSONA} caracteres.`.replace('  ', ' ')}>
-                    <Textarea rows={2} value={otro.direccion} maxLength={150} onChange={(e) => setOtro({ direccion: e.target.value })} placeholder="Estado, ciudad, urbanización, calle…" autoComplete="off" />
+                    hint={`No es la ubicación del riesgo. ${aviso ?? ''} Sis2000 guarda los primeros ${MAX_DIRECCION_PERSONA} caracteres. ${contadorDireccion(otro.direccion)}`.replace('  ', ' ')}>
+                    <Textarea rows={2} value={otro.direccion} maxLength={MAX_DIRECCION_CLIENTE} onChange={(e) => setOtro({ direccion: e.target.value })} placeholder="Estado, ciudad, urbanización, calle…" autoComplete="off" />
                   </Field>
                 </div>
               </motion.div>
@@ -236,8 +237,8 @@ export function TomadorStep({ pantalla }: { pantalla: IdPantalla }) {
             </Field>
           )}
           <Field label={`${otro.activo ? 'Dirección del tomador' : 'Dirección del asegurado'}${obligatorio ? '' : ' (opcional)'}`} error={errores.direccion} ok={ok('direccion', c.direccion ?? '')} full
-            hint={`No es la ubicación del riesgo. ${aviso ?? ''} Sis2000 guarda los primeros ${MAX_DIRECCION_PERSONA} caracteres.`.replace('  ', ' ')}>
-            <Textarea rows={2} value={c.direccion ?? ''} maxLength={150} onChange={(e) => setComun({ direccion: e.target.value })} placeholder="Estado, ciudad, urbanización, calle…" autoComplete="street-address" />
+            hint={`No es la ubicación del riesgo. ${aviso ?? ''} Sis2000 guarda los primeros ${MAX_DIRECCION_PERSONA} caracteres. ${contadorDireccion(c.direccion)}`.replace('  ', ' ')}>
+            <Textarea rows={2} value={c.direccion ?? ''} maxLength={MAX_DIRECCION_CLIENTE} onChange={(e) => setComun({ direccion: e.target.value })} placeholder="Estado, ciudad, urbanización, calle…" autoComplete="street-address" />
           </Field>
           <Field label={rcg && !planes && !MODO_CLIENTE ? 'Ubicación del riesgo (opcional)' : 'Ubicación del riesgo'} error={errores.ubicacion} ok={ok('ubicacion', c.ubicacion)} full>
             <Textarea rows={2} value={c.ubicacion} onChange={(e) => setComun({ ubicacion: e.target.value })} placeholder="Estado, ciudad, urbanización, calle…" />

@@ -4,6 +4,7 @@
 // suma y la prima del plan: el trigger Emision_Riesgos pisa las que se envían. En el ramo 28 (RCG) la prima
 // de tarifa RCG (suma del plan × tasa de la clase) es solo de referencia mientras La Mundial no cambie eso.
 import { redondear } from './comun';
+import { direccionDesdeUbicacion } from '../cotizaciones/contacto';
 import { campoProductorElegido } from '../sso/elegido';
 import { exigeBf, normalizarBf, type BeneficiarioFinal } from '../cotizaciones/beneficiarioFinal';
 import { PARAMETROS_RCG, type ParametrosRcg } from './rcg';
@@ -170,7 +171,7 @@ export function armarEmisionPlan(x: DatosEmisionPlan) {
     apellido: p.apellido.trim().toUpperCase(),
     telefono: (p.telefono ?? '').replace(/\D/g, '') || x.telefono.replace(/\D/g, ''),
     correo: x.correo.trim(),
-    direccion: (p.direccion ?? '').trim() || x.direccion.trim(),
+    direccion: (p.direccion ?? '').trim() || direccionDesdeUbicacion(x.direccion),
   });
   const persona = personaDe({ ...x, direccion: x.direccionPersona });
   const aseg = x.asegurado ? personaDe(x.asegurado) : persona;

@@ -45,6 +45,15 @@ describe('Cotización por coberturas (ramos 16 y 38)', () => {
   });
 });
 
+describe('dirección del tomador desde la ubicación del riesgo', () => {
+  it('sin dirección propia se normaliza y se corta a 100; con dirección propia no se toca', () => {
+    const cot = cotizarCoberturas(parsearTarifa(tarifa)!, ['4'], { '4': '20000' });
+    const base = { cramo: 38, cplan: '2', cot, tipoDoc: 'V', documento: '1', nombre: 'A', apellido: 'B', correo: '', telefono: '', bien: 'B', cproductor: 80080 };
+    expect(armarEmisionCoberturas({ ...base, direccion: ' ' + 'CCCCCC  '.repeat(30) }).tomador.direccion).toHaveLength(100);
+    expect(armarEmisionCoberturas({ ...base, direccion: 'D'.repeat(130), direccionPersona: 'Mi casa' }).tomador.direccion).toBe('Mi casa');
+  });
+});
+
 describe('datos del bien (descripción de la póliza)', () => {
   it('sin contrato no hay datos; con contrato van los que se cargaron, sin vacíos', () => {
     expect(datosBienContrato({ esContrato: false, numero: 'X', objeto: 'Y', coasegurado: 'Z', vigencia: 'Anual' })).toEqual([]);

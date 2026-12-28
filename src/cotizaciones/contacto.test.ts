@@ -3,7 +3,7 @@ import { faltantesEmisionCombo } from '../tarifas/combo';
 import { faltantesEmisionRc } from '../tarifas/emision-rc';
 import { contactoEmisionDe, erroresAsegurado } from './asegurado';
 import { completarAsegurado, completarTomador } from './autocompletar';
-import { completarContactoDatos, contactoDeDatos, direccionTomadorDe, faltantesContacto, telefonoValido } from './contacto';
+import { completarContactoDatos, contactoDeDatos, contadorDireccion, direccionDemasiadoLarga, direccionDesdeUbicacion, direccionTomadorDe, ERROR_DIRECCION_LARGA, faltantesContacto, MAX_DIRECCION_CLIENTE, telefonoValido } from './contacto';
 
 describe('teléfono y dirección (iTop R-102267)', () => {
   it('el teléfono admite los formatos habituales y rechaza lo que no es un número', () => {
@@ -120,5 +120,26 @@ describe('completar el contacto de una cotización guardada', () => {
     expect(datos.tomador).not.toHaveProperty('telefono');
     expect(faltantesContacto(contactoDeDatos(r))).toEqual([]);
     expect(faltantesContacto(contactoDeDatos(datos))).not.toEqual([]);
+  });
+});
+
+describe('dirección: tope de 100 caracteres (Sis2000 maclient_dir)', () => {
+  const larga = 'A'.repeat(130);
+  it('el respaldo desde la ubicación normaliza espacios y corta a 100', () => {
+    expect(MAX_DIRECCION_CLIENTE).toBe(100);
+    expect(direccionDesdeUbicacion(larga)).toHaveLength(100);
+    expect(direccionDesdeUbicacion('B'.repeat(60))).toBe('B'.repeat(60));
+    expect(direccionDesdeUbicacion('  CALLE   LAS  INDUSTRIAS \n LOCAL 1 ')).toBe('CALLE LAS INDUSTRIAS LOCAL 1');
+    expect(direccionTomadorDe({ direccion: '', ubicacion: larga })).toHaveLength(100);
+  });
+  it('detecta direcciones largas y cuenta caracteres', () => {
+    expect(direccionDemasiadoLarga('x'.repeat(100))).toBe(false);
+    expect(direccionDemasiadoLarga('x'.repeat(101))).toBe(true);
+    expect(contadorDireccion('x'.repeat(87))).toBe('87/100');
+  });
+  it('el asegurado y el contacto con dirección larga no pasan la validación', () => {
+    const otro = { otroAsegurado: { activo: true, nombre: 'Ana', apellido: 'Paz', tipoDoc: 'V', documento: '12345678', telefono: '0414 7654321', direccion: larga } };
+    expect(erroresAsegurado({ tipoDoc: 'J', documento: '987654321' }, otro).asegDireccion).toBe(ERROR_DIRECCION_LARGA);
+    expect(faltantesContacto({ tomador: { telefono: '0412 1234567', direccion: larga } })).toEqual([expect.stringContaining('hasta 100 caracteres')]);
   });
 });
