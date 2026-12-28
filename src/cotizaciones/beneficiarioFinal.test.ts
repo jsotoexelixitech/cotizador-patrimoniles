@@ -49,6 +49,16 @@ describe('beneficiario final: validación antes de cobrar', () => {
     expect(erroresBf(null, [])).toHaveLength(1);
   });
 
+  it('avisa del año mal escrito en la fecha de nacimiento (el navegador guarda «85» como año 0085)', () => {
+    const ana = { tipo_cedula: 'V', rif: '1', nombre: 'A', apellido: 'B' };
+    for (const fnac of ['0085-03-15', '1085-03-15', '1899-12-31']) {
+      expect(erroresBf({ ...ana, fnac }, [], '2026-12-28').join(' ')).toMatch(/revisa el año de la fecha de nacimiento/);
+    }
+    expect(erroresBf({ ...ana, fnac: '1900-01-01' }, [], '2026-12-28')).toEqual([]);
+    expect(erroresBf({ ...ana, fnac: '1985-03-15' }, [], '2026-12-28')).toEqual([]);
+    expect(erroresBf(ana, [], '2026-12-28')).toEqual([]);
+  });
+
   it('no puede ser el tomador ni repetirse en la cadena', () => {
     expect(erroresBf(normalizarBf({ ...ANA, rif: '123456789' }), ['J-123456789']).join(' ')).toMatch(/mismo cliente que el tomador/);
     const repetido = { ...EMPRESA_J, beneficiario_final: { ...EMPRESA_J.beneficiario_final!, rif: '987654321' } } as BeneficiarioFinal;

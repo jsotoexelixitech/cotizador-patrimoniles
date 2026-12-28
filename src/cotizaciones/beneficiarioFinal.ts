@@ -9,6 +9,9 @@
 // nest-api valida de nuevo al emitir; aquí se valida antes de cobrar para que nadie pague y quede sin póliza.
 
 export const BF_MAX_NIVELES = 3;
+/** Fecha de nacimiento más antigua que se acepta de una persona natural; a la empresa (J) solo el límite de Sis2000. */
+export const BF_FNAC_MINIMA = '1900-01-01';
+const BF_FNAC_MINIMA_SIS = '1753-01-01';
 const MAX_TEXTO = 120;
 
 export interface BeneficiarioFinal {
@@ -93,6 +96,9 @@ export function erroresBf(bf: BeneficiarioFinal | null | undefined, docsProhibid
     if ((tipo === 'V' || tipo === 'E') && !texto(actual.apellido)) out.push(`${q}: indica el primer apellido.`);
     const f = texto(actual.fnac);
     if (f && (!/^\d{4}-\d{2}-\d{2}$/.test(f) || f > hoyIso)) out.push(`${q}: la fecha de nacimiento no es válida.`);
+    // El campo de fecha acepta «85» como año 0085. Sis2000 no admite años tan antiguos y la emisión se caía al registrar
+    // al beneficiario final («Validation failed for parameter 'fnac'. Out of range.»): se avisa aquí, antes de emitir o cobrar.
+    else if (f && f < (tipo === 'J' ? BF_FNAC_MINIMA_SIS : BF_FNAC_MINIMA)) out.push(`${q}: revisa el año de la fecha de nacimiento (va con cuatro dígitos, por ejemplo 1985).`);
     if (tipo === 'J') {
       if (!actual.beneficiario_final) { out.push(`${q} es una empresa: indica también su beneficiario final (hasta llegar a una persona natural).`); break; }
       if (nivel >= BF_MAX_NIVELES) { out.push('La cadena de beneficiarios finales supera el máximo de 3 niveles.'); break; }
