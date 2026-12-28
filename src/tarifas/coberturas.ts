@@ -3,6 +3,7 @@
 // suma × tasa de matarifa_d / 100. Este cálculo es solo para mostrarlo al momento: nest-api lo repite en
 // /cotizacion y /emision (no acepta primas del cliente).
 import { redondear } from './comun';
+import { direccionDesdeUbicacion } from '../cotizaciones/contacto';
 import { campoProductorElegido } from '../sso/elegido';
 import { exigeBf, normalizarBf, type BeneficiarioFinal } from '../cotizaciones/beneficiarioFinal';
 
@@ -152,7 +153,7 @@ export function armarEmisionCoberturas(x: DatosEmisionCoberturas) {
     rif: p.documento.replace(/\D/g, ''),
     nombre: p.nombre.trim().toUpperCase(),
     apellido: p.apellido.trim().toUpperCase(),
-    direccion: (p.direccion ?? '').trim() || x.direccion.trim(),
+    direccion: (p.direccion ?? '').trim() || direccionDesdeUbicacion(x.direccion),
     telefono: (p.telefono ?? '').replace(/\D/g, '') || x.telefono.replace(/\D/g, ''),
     correo: x.correo.trim(),
   });
