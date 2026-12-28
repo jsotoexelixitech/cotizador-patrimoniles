@@ -1,6 +1,6 @@
 import { PhoneCall } from 'lucide-react';
 import { Field, Input, Textarea } from '../components/ui/FormField';
-import { faltantesContacto, MAX_DIRECCION_PERSONA, telefonoValido, ERROR_TELEFONO, type ContactoEmision } from '../cotizaciones/contacto';
+import { contadorDireccion, direccionDemasiadoLarga, ERROR_DIRECCION_LARGA, faltantesContacto, MAX_DIRECCION_CLIENTE, MAX_DIRECCION_PERSONA, telefonoValido, ERROR_TELEFONO, type ContactoEmision } from '../cotizaciones/contacto';
 
 /**
  * Bloque «Teléfono y dirección» para pagar o emitir una cotización guardada que no los trae (cotizaciones anteriores a
@@ -20,8 +20,9 @@ export function ContactoFaltanteBloque({ valor, onChange, hayAsegurado, disabled
           <Input type="tel" value={telefono} maxLength={20} disabled={disabled} autoComplete="off" placeholder="0412 1234567"
             onChange={(ev) => set({ telefono: ev.target.value })} />
         </Field>
-        <Field label={`Dirección del ${rol}`} hint={`Sis2000 guarda los primeros ${MAX_DIRECCION_PERSONA} caracteres.`}>
-          <Textarea rows={2} value={String(p.direccion ?? '')} maxLength={150} disabled={disabled} autoComplete="off" placeholder="Estado, ciudad, urbanización, calle…"
+        <Field label={`Dirección del ${rol}`} error={direccionDemasiadoLarga(p.direccion) ? ERROR_DIRECCION_LARGA : undefined}
+          hint={`Sis2000 guarda los primeros ${MAX_DIRECCION_PERSONA} caracteres. ${contadorDireccion(p.direccion)}`}>
+          <Textarea rows={2} value={String(p.direccion ?? '')} maxLength={MAX_DIRECCION_CLIENTE} disabled={disabled} autoComplete="off" placeholder="Estado, ciudad, urbanización, calle…"
             onChange={(ev) => set({ direccion: ev.target.value })} />
         </Field>
       </div>

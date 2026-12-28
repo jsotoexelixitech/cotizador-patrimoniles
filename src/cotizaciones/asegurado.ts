@@ -3,7 +3,7 @@
 // en el body de emisión (`asegurado` de POST v1/riesgos-generales/emision: Sis2000 guarda casegurado ≠ ctenedor) y en
 // los PDF. Módulo puro (sin React, zustand ni import.meta.env): lo usa también el proxy del servidor.
 // R-102267: también su teléfono y su dirección (opcionales); ver contacto.ts.
-import { ERROR_TELEFONO, telefonoValido, type ContactoEmision } from './contacto';
+import { ERROR_DIRECCION_LARGA, ERROR_TELEFONO, direccionDemasiadoLarga, telefonoValido, type ContactoEmision } from './contacto';
 
 export interface OtroAsegurado {
   activo: boolean;
@@ -62,6 +62,7 @@ export function erroresAsegurado(tomador: { tipoDoc: string; documento: string }
   // Teléfono y dirección: opcionales para cotizar, obligatorios donde se paga o emite en esta pantalla (vista cliente, planes).
   if (a.telefono ? !telefonoValido(a.telefono) : contactoObligatorio) e.asegTelefono = ERROR_TELEFONO;
   if (contactoObligatorio && !a.direccion) e.asegDireccion = 'Indica la dirección del asegurado.';
+  else if (direccionDemasiadoLarga(a.direccion)) e.asegDireccion = ERROR_DIRECCION_LARGA;
   if (!a.nombre) e.asegNombre = 'Indica el nombre o la razón social del asegurado.';
   if (naturalDe(a.tipoDoc) && !a.apellido) e.asegApellido = 'Indica el apellido del asegurado.';
   if (!a.documento || a.documento.length > 9) e.asegDocumento = 'Indica la cédula o el RIF del asegurado (hasta 9 dígitos).';

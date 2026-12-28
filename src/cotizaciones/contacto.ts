@@ -8,6 +8,22 @@
 /** Largo que guarda Sis2000 en la dirección de la persona (nest-api recorta a este tamaño). */
 export const MAX_DIRECCION_PERSONA = 60;
 
+/** Sis2000 rechaza direcciones de cliente de más de 100 caracteres (maclient_dir.xavecalle). */
+export const MAX_DIRECCION_CLIENTE = 100;
+
+/** Error del campo de dirección que pasa del tope. */
+export const ERROR_DIRECCION_LARGA = `La dirección admite hasta ${MAX_DIRECCION_CLIENTE} caracteres.`;
+
+/** true si la dirección de una persona pasa del tope (el maxLength no recorta lo autocompletado). */
+export const direccionDemasiadoLarga = (t: string | undefined | null): boolean => String(t ?? '').length > MAX_DIRECCION_CLIENTE;
+
+/** Contador visible del campo, p. ej. «87/100». */
+export const contadorDireccion = (t: string | undefined | null): string => `${String(t ?? '').length}/${MAX_DIRECCION_CLIENTE}`;
+
+/** Respaldo desde la ubicación del riesgo: espacios repetidos a uno, trim y corte al tope. */
+export const direccionDesdeUbicacion = (t: string | undefined | null): string =>
+  String(t ?? '').replace(/\s+/g, ' ').trim().slice(0, MAX_DIRECCION_CLIENTE).trim();
+
 /** Texto de error del teléfono mal escrito. */
 export const ERROR_TELEFONO = 'Indica un teléfono válido (ej. 0412 1234567).';
 
@@ -22,7 +38,7 @@ export const soloDigitos = (t: string | undefined | null): string => String(t ??
 
 /** Dirección del tomador para la emisión: la suya; si está vacía, la ubicación del riesgo (compatibilidad). */
 export function direccionTomadorDe(c: { direccion?: string; ubicacion: string }): string {
-  return (c.direccion ?? '').trim() || c.ubicacion.trim();
+  return (c.direccion ?? '').trim() || direccionDesdeUbicacion(c.ubicacion);
 }
 
 // ── Obligatorios para pagar y emitir (legitimación de capitales) ─────────────────────────────────────────────────────
@@ -39,6 +55,7 @@ export function faltantesContacto(c: ContactoEmision): string[] {
   const revisar = (p: ContactoPersona, rol: string) => {
     if (!telefonoValido(p.telefono)) f.push(`Indica el teléfono del ${rol} (ej. 0412 1234567): es obligatorio para pagar o emitir.`);
     if (!String(p.direccion ?? '').trim()) f.push(`Indica la dirección del ${rol}: es obligatoria para pagar o emitir.`);
+    else if (direccionDemasiadoLarga(p.direccion)) f.push(`${ERROR_DIRECCION_LARGA} Corrige la dirección del ${rol}.`);
   };
   revisar(c.tomador, c.asegurado ? 'tomador' : 'asegurado');
   if (c.asegurado) revisar(c.asegurado, 'asegurado');
